@@ -11,9 +11,9 @@ The original server software and databases were never available. The mock speaks
 
 - **39 simulated racers** with their own wallets, cars, parts, homes, styles and race results.
 - **6 seeded bot teams** plus any team you create in game, with up to **6 new bot-founded teams** appearing over time.
-- **Team play:** Team Rivals races, team chat rooms, leadership elections, badges and trophies, custom team avatar uploads.
+- **Team play:** Team Rivals races, team chat rooms, leadership elections, badges and trophies, custom team avatar uploads. Team Rivals races play inside the stock client's **Team Rivals Strip** room and race view; the room's chat window carries your team chat and election commands.
 - **151 dealership models**, **96 parts**, **6 crate engines** and **3 tournament classes**.
-- **35 documented milestones** and **22 offline test suites**.
+- **36 documented milestones** and **23 offline test suites**.
 
 ## What is in the game
 
@@ -26,13 +26,13 @@ The original server software and databases were never available. The mock speaks
 | Rivals Strip | Lobby and chat, friendly / wager / pink-slip / bracket dial-in challenges, spectator view and tree lights. Every bot-vs-bot PvP race is hosted in game by an always-on race director, even with nobody watching; joining mid-race plays the current race from the start. |
 | Simulated players | Bots race tournaments and Rivals, earn and lose money, pay rent, buy homes, parts and better cars, get teams and appear in a live ledger and dashboard. Their reaction times cannot go below 0.500 s. |
 | Teams | Create a team for 100 SC (no Membership or 14-day rule). Teammates can be leaders, co-leaders, dealers or regular members. Team Status, Team HQ tabs (Members, Applications, Funds, Trophy Room), team bank deposits and withdrawals, quit forfeiture, Viewer team search and profiles, team Leaderboards and Rivals team columns all read the real in-game team registry. Applying or joining has no SC minimum. |
-| Team play | Team Rivals races (2-4 head-to-head or bracket matches between two teams' bot racers; most match wins takes it), team chat rooms with bot teammates, team leadership elections with bot and player votes, team badges and trophies, leader-only custom JPEG team avatar upload and new bot-founded teams after the initial six (up to six, at most one every 3 cycles). Operated from the interactive **Team play** card on the dashboard; badges/trophies and W-L also show in Team HQ, team leaderboards and team XML. |
+| Team play | Team Rivals races (2-4 heads-up or bracket matches between two teams' bot racers; most match wins takes it), team chat rooms with bot teammates, team leadership elections with bot and player votes, team badges and trophies, leader-only custom JPEG team avatar upload and new bot-founded teams after the initial six (up to six, at most one every 3 cycles). **In the stock client:** Race Track -> Team Rivals Strip -> the Team Rivals Strip room plays every new simulator Team Rivals race (and replays the latest on entry) through the stock roster card, VS match card, two-car race view with team crests and dial-ins, match finish overlay and WINNING TEAM screen. The room's chat window is your team's chat room (history, live messages, bot replies); type `call election`, `election` or `vote <name>` there to run a team-leader election in the client. The dashboard's **Team play** card adds manual races, direct chat/election controls and full stats; badges/trophies and W-L also show in Team HQ, team leaderboards and team XML. |
 | Leaderboards and profiles | In-game racer and team boards (Street Credit, wealth, team size, reaction times and more), Viewer -> Racers search and profiles, real win/loss records and location badges. |
 | Dashboard | Simulated Players dashboard with money, ledger, car times, tournament breakdown, in-game teams and the interactive Team play card. |
 
 ### What the original game had
 
-The archived official guide (`nittoverse.com/teams_*.aspx`, mirrored at `open1320legends.com/game-guide.html`) documents team roles (leader, co-leader, dealers, members), the communal team bank with ownership shares, 2-4 match team races with combined team scores and dealer/member betting limits, and custom team avatars. Its **Team Racing** page was still "Coming Soon" / "more info coming soon", trophy badges were tournament awards (gold first, silver second), and the client's election UI (`SectionModElection`) was a **moderator election**, not a team-leader vote. This project keeps the documented team structure and funds rules and labels Team Rivals, team chat rooms, team-leader elections and the team badge catalogue as local mock rules built from the dormant client features.
+The archived official guide (`nittoverse.com/teams_*.aspx`, mirrored at `open1320legends.com/game-guide.html`) documents team roles (leader, co-leader, dealers, members), the communal team bank with ownership shares, 2-4 match team races with combined team scores and dealer/member betting limits, and custom team avatars. Its **Team Racing** page was still "Coming Soon" / "more info coming soon", trophy badges were tournament awards (gold first, silver second), and the client's election UI (`SectionModElection`) was a **moderator election**, not a team-leader vote. The 1.0.03 client still has a **Team Rivals Strip** area (Race Track -> Team Rivals Strip) with its own waiting screen, Team Challenge buttons and a complete team race presentation (roster card, VS match card, race view, winner screen), and the client's only chat window is the room chat. This project keeps the documented team structure and funds rules and labels Team Rivals, team chat rooms, team-leader elections and the team badge catalogue as local mock rules built from the dormant client features.
 
 ## How it fits together
 
@@ -132,7 +132,7 @@ Run every offline suite from the repository root:
 Get-ChildItem tools/test_*.py | ForEach-Object { python $_.FullName }
 ```
 
-With the game files and fixtures present (as in the original development folder), all 22 suites pass. On a clean clone without them, 16 pass (including the asset-free `test_team_play.py`); the other six need excluded files:
+With the game files and fixtures present (as in the original development folder), all 23 suites pass. On a clean clone without them, 17 pass (including the asset-free `test_team_play.py` and `test_team_client.py`); the other six need excluded files:
 
 | Suite | Missing it needs |
 |---|---|
@@ -149,7 +149,7 @@ With the game files and fixtures present (as in the original development folder)
 - **Everything is local mock state.** Numbers are placeholders unless a milestone labels them as recovered or sourced. There is no database, only the single JSON save slot.
 - **No authentication or anti-cheat.** Treat it as a local singleplayer sandbox.
 - **Some flows lack a live-client pass.** Friendly Rivals races, wagers, pink slips, bracket dial-in, tournaments, teams and team play have offline coverage; specific gaps are listed below.
-- **Team play is simulator-first.** Team Rivals races, team chat rooms, leadership elections, badges/trophies and bot-founded teams run in the simulator and the **Team play** dashboard card, and badges/W-L surface in Team HQ, team leaderboards and team XML. The stock client's dormant Team Challenge wizard lists eligible room teams and then points to the dashboard instead of playing a client-side team race; team chat/elections have no stock-client screens. Team badge IDs 21-29 and their art are mock placeholders, and custom crest uploads are leader-only JPGs up to 1 MB.
+- **Team play is simulator-first, now shown in the stock client.** Team Rivals races, team chat rooms, leadership elections, badges/trophies and bot-founded teams still run in the simulator. In the stock client, Race Track -> Team Rivals Strip joins the **Team Rivals Strip** room: new simulator Team Rivals races (automatic per cycle or started from the dashboard) play there through the stock roster card, VS match card, two-car race view and WINNING TEAM screen, and entering the idle room replays the latest race. Your own team's matches are played as the two teams' bot racers; Tester watches from the room (no human-driven team race, and a race that passes while nobody is in room 2 is not auto-replayed, only the latest on entry). The room's stock chat window shows your team's chat room and handles `call election` / `election` / `vote <name>`, with election notices, tallies and results posted there. Team elections use that chat window because the client's moderator-election section has no menu or button that opens it in build 1.0.03; there is no dedicated ballot screen. Manual races, direct controls, setup and full stats stay on the dashboard's **Team play** card, and badges/W-L surface in Team HQ, team leaderboards and team XML. Team badge IDs 21-29 and their art are mock placeholders, custom crest uploads are leader-only JPGs up to 1 MB, and Team Rivals races are friendly only (no wagers, pinks, SC or wallet moves).
 
 ## To-do list
 
@@ -164,8 +164,8 @@ With the game files and fixtures present (as in the original development folder)
 
 ### Finish in-game systems
 
-- [x] Team play: Team Rivals races, team chat rooms, team elections, team badges and trophies, team avatar upload, and new bot-founded teams after the initial six. (Simulator + dashboard card; see Current limits for the stock-client gaps.)
-- [ ] Play Team Rivals matches inside the stock client race view, and add stock-client screens for team chat and team elections.
+- [x] Team play: Team Rivals races, team chat rooms, team elections, team badges and trophies, team avatar upload, and new bot-founded teams after the initial six. (Simulator + dashboard card; see Current limits.)
+- [x] Play Team Rivals matches inside the stock client race view, and show team chat and team elections in the stock client. (Team Rivals Strip room 2, stock roster/VS/race/winner screens; team chat and election commands in the room's stock chat window. A dedicated ballot screen is not possible without changing the client: build 1.0.03 never opens its moderator-election section.)
 - [ ] Align the Team Status page wording with the 100 SC creation rule (the stock client still prints the old Member, 5,000 SC and 14-day sentence).
 - [ ] Remaining town services: Repair Shop and parts repair (`getrepairparts` / `repairparts`), garage diagnostics, Graphics Shop, License & Registration, and the separate Tires/CPR shop.
 - [ ] Remaining tuning and wear: nitrous, race gas, oil/coolant/radiator wear, saved engine damage, launch control, detune, flywheel and LSD Drivetrain entries, and rim-dependent gear ratios.

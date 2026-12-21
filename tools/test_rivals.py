@@ -162,8 +162,18 @@ try:
           f"LRCR2 lists the Rivals Strip room: {d}")
     # The same LRCR2 action is used by Spectator Arena (type 7), Team Rivals (8),
     # KOTH (3/6) and Live Tournaments (10/11/12). The Rivals Strip room (rt=5)
-    # must only appear in the Rivals Strip list (type 5), never in those areas.
-    for area_type in ("7", "8", "3", "6", "10", "11", "12", "20"):
+    # must only appear in the Rivals Strip list (type 5); Team Rivals (type 8)
+    # lists its own Team Rivals Strip room (seeded cid=2, rt=8) instead.
+    sink.clear()
+    c.on_command("LRCR2", ["LRCR2", "5", "8"])
+    team_area = msg(sink, "LRCR2")
+    txml = ET.fromstring(str(team_area["d"])) if team_area is not None else None
+    check(team_area is not None and txml is not None and len(txml) == 1
+          and txml[0].attrib.get("cid") == "2" and txml[0].attrib.get("rn") == "Team Rivals Strip"
+          and txml[0].attrib.get("rt") == "8"
+          and "Rivals Strip" not in str(team_area.get("d", "")).replace("Team Rivals Strip", ""),
+          f"LRCR2 type 8 lists only the Team Rivals Strip room: {team_area}")
+    for area_type in ("7", "3", "6", "10", "11", "12", "20"):
         sink.clear()
         c.on_command("LRCR2", ["LRCR2", "5", area_type])
         other = msg(sink, "LRCR2")
@@ -662,6 +672,9 @@ try:
     crc = msg(sink, "CRC")
     check(crc is not None and str(crc.get("s")) == "1" and 'rn="Test Room"' in str(crc.get("d")),
           f"CRC creates a named room: {crc}")
+    created_cid = ET.fromstring(str(crc["d"])).attrib.get("cid") if crc is not None else None
+    check(created_cid == "3",
+          f"CRC assigns the next room id after seeded Rivals Strip (1) and Team Rivals Strip (2): {crc}")
     sink.clear()
     c.on_command("LRCR2", ["LRCR2", "5", "5"])
     two = msg(sink, "LRCR2")
@@ -673,8 +686,9 @@ try:
     seven = msg(sink, "LRCR2")
     check(seven is not None and len(ET.fromstring(str(seven.get("d", "<rooms></rooms>")))) == 0,
           f"created Rivals Strip room stays out of Spectator Arena type 7: {seven}")
-    c.on_command("JRC", ["JRC", "5", "2", "", "0"])
-    check(c.room_id == 2 and str((msg(sink, "JR") or {}).get("s")) == "1", "human can join created room 2")
+    c.on_command("JRC", ["JRC", "5", str(created_cid), "", "0"])
+    check(str(c.room_id) == str(created_cid) and str((msg(sink, "JR") or {}).get("s")) == "1",
+          f"human can join created room {created_cid}")
     sink.clear()
     c.on_command("LRC", ["LRC"])
     check(c.room_id is None, "LRC leaves the chat room")

@@ -4975,10 +4975,14 @@ class AdminHandler(http.server.BaseHTTPRequestHandler):
             self._send(200, {"ok": True, "accounts": STORE.summary()})
         elif path == "/rivals":
             d = RIVALS_SERVICE.director
+            td = RIVALS_SERVICE.team_director
             self._send(200, {"ok": True,
                              "director": d.summary() if d is not None else {"attached": False, "running": False},
                              "race_log": RIVALS_SERVICE.race_log_snapshot(),
-                             "room_results": RIVALS_SERVICE.room_results_snapshot()})
+                             "room_results": RIVALS_SERVICE.room_results_snapshot(),
+                             "team_director": td.summary() if td is not None else {"attached": False, "running": False},
+                             "team_races_log": RIVALS_SERVICE.team_races_snapshot(),
+                             "team_results": RIVALS_SERVICE.team_results_snapshot()})
         elif path == "/health":
             self._send(200, {"ok": True})
         else:
@@ -5268,6 +5272,11 @@ def main() -> None:
         log("rivals director: always-on PvP race hosting in Rivals Strip room 1")
     except Exception as exc:
         log("rivals director failed to start:", repr(exc))
+    try:
+        RIVALS_SERVICE.attach_team_director(lambda: getattr(GAME, "sim", None), log)
+        log("team rivals director: stock Team Rivals Strip (room 2) hosting for simulator Team Rivals races")
+    except Exception as exc:
+        log("team rivals director failed to start:", repr(exc))
     log("mock game server starting", "http", args.http_port, "smus", args.smus_port,
         "admin", args.admin_port or "off", "models", len(GAME.models), "locations", len(GAME.locations))
     log("persistence:", persistence_note)

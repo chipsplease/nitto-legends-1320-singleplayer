@@ -25,6 +25,7 @@ _SIM_DIR = Path(__file__).resolve().parent.parent / "sim"
 if str(_SIM_DIR) not in sys.path:
     sys.path.insert(0, str(_SIM_DIR))
 import streetcred  # noqa: E402
+import economy  # noqa: E402
 
 
 def _attr(value: Any) -> str:
@@ -91,6 +92,25 @@ BOT_RACE_RETURN_HOLD_S = 12.0       # let result overlay / finish screen play be
 BOT_RACE_DIRECTOR_POLL_S = 0.4
 BOT_RACE_DIRECTOR_HOLD_TOKEN = "rivals-director"
 BOT_RACE_UNSPECTATED_MARGIN_S = 0.3   # result margin after both cars cross, no client UI wait
+# Team Rivals Strip (room 2, Race Track area type 8): the mock hosts simulator Team
+# Rivals races in the stock client's Team Rivals room and race view. The client has
+# its own fixed intro timings inside the room (9 s pre-announce + a ~271-frame match
+# announce before racePlay opens), so the server waits those out between messages.
+TEAM_RIVALS_ROOM_ID = 2
+TEAM_RIVALS_POLL_S = 0.45
+TEAM_RIVALS_TIMINGS: dict[str, float] = {
+    "poll": 0.45,
+    "roster": 6.5,            # team roster announce (182 frames) before the first match
+    "attach_grace": 0.8,      # roster intro for a client joining at a match boundary
+    "preroll": 19.5,          # TRA -> match announce (9 s) + 271-frame match card -> racePlay
+    "lights_after_traces": 3.4,
+    "play_lead": 4.0,
+    "margin": 0.8,
+    "match_hold": 5.0,        # finish overlay before the next match's TRA
+    "final_hold": 22.0,       # TRF -> 9 s result delay -> teamRivWin screen viewing
+}
+TEAM_CHAT_POLL_S = 0.4
+TEAM_CHAT_HISTORY_LINES = 12
 # Bot lobby chat role classes. The role colours come from mock/gameStyles.css:
 # player = black, member = green, admin = red (also used for the user-list colour .e0/.e1/.e2).
 CHAT_CLASS_BY_ROLE = {"player": 5, "member": 6, "admin": 7}
@@ -170,8 +190,12 @@ class RivalsService:
         self.lock = threading.RLock()
         self.rooms: dict[int, dict[str, Any]] = {
             1: {"id": 1, "name": "Rivals Strip", "rt": 5, "cy": 20, "sm": 1, "clients": []},
+            # Team Rivals Strip (Race Track area type 8): the stock client's own
+            # Team Rivals room. Team Rivals races are hosted here by the team
+            # rivals director below (see TeamRivalsDirector).
+            2: {"id": 2, "name": "Team Rivals Strip", "rt": 8, "cy": 20, "sm": 0, "clients": []},
         }
-        self.next_room = 2
+        self.next_room = 3
         self.next_race = 100001
         # Milestone 32: always-on in-game PvP race host (Rivals Strip room 1).
         # Every bot-vs-bot race the player-sim settles is hosted here as an
@@ -179,6 +203,11 @@ class RivalsService:
         self.director: "RivalsRaceDirector | None" = None
         self.race_log: list[dict[str, Any]] = []
         self.room_results: list[str] = []
+        # Team Rivals Strip (room 2) host: simulator Team Rivals races in the stock
+        # client's Team Rivals room / race view, plus a small hosted-race log.
+        self.team_director: "TeamRivalsDirector | None" = None
+        self.team_races_log: list[dict[str, Any]] = []
+        self.team_results: list[str] = []
 
     def attach_director(self, sim_getter: Callable[[], Any], log_fn: Callable[..., None] | None = None) -> "RivalsRaceDirector":
         """Attach (and start) the always-on bot PvP race director."""
@@ -194,6 +223,41 @@ class RivalsService:
     def director_active(self) -> bool:
         d = self.director
         return bool(d is not None and d.is_running())
+
+    def attach_team_director(self, sim_getter: Callable[[], Any],
+                             log_fn: Callable[..., None] | None = None,
+                             timings: dict[str, float] | None = None) -> "TeamRivalsDirector":
+        """Attach (and start) the Team Rivals Strip host for simulator Team Rivals races."""
+        with self.lock:
+            old = self.team_director
+            if old is not None:
+                old.stop()
+            director = TeamRivalsDirector(self, sim_getter, log_fn, timings)
+            self.team_director = director
+        director.start()
+        return director
+
+    def team_director_active(self) -> bool:
+        d = self.team_director
+        return bool(d is not None and d.is_running())
+
+    def record_team_race(self, rec: dict[str, Any], line: str) -> None:
+        """Store a finished in-game Team Rivals race and its room chat line."""
+        with self.lock:
+            self.team_races_log.append(copy.deepcopy(rec))
+            if len(self.team_races_log) > 60:
+                del self.team_races_log[:-60]
+            self.team_results.append(str(line))
+            if len(self.team_results) > 6:
+                del self.team_results[:-6]
+
+    def team_races_snapshot(self) -> list[dict[str, Any]]:
+        with self.lock:
+            return copy.deepcopy(self.team_races_log)
+
+    def team_results_snapshot(self) -> list[str]:
+        with self.lock:
+            return list(self.team_results)
 
     def record_bot_race(self, rec: dict[str, Any], line: str) -> None:
         """Store a finished in-game bot PvP race and its room result line."""
@@ -853,6 +917,454 @@ class RivalsRaceDirector:
             self.log("RIVALS host race #%d joiner %s error:" % (seq, name), repr(exc))
 
 
+def _dial_attr(value: Any) -> str:
+    try:
+        v = float(value)
+    except (TypeError, ValueError):
+        v = 0.0
+    return _short_num(v, 3) if v > 0 else "-1"
+
+
+def team_rivals_challenge_xml(race: dict[str, Any], sc1: int = 0, sc2: int = 0) -> str:
+    """Team Rivals challenge/match card XML (TRRA / TRYRA `d`; also kept in chatObj.challengeXML)."""
+    t1 = race.get("team1") or {}
+    t2 = race.get("team2") or {}
+    heads_up = 1 if str(race.get("mode") or "heads_up") != "bracket" else 0
+    parts = [
+        f'<m id="{int(race.get("id", 0) or 0)}" h="{heads_up}" r="0" b="0" '
+        f'ti1="{int(t1.get("id", 0) or 0)}" ti2="{int(t2.get("id", 0) or 0)}" '
+        f'sc1="{int(sc1)}" sc2="{int(sc2)}" t="30" td="0">'
+    ]
+    for mt in race.get("matches") or []:
+        if not isinstance(mt, dict):
+            continue
+        a = mt.get("a") or {}
+        b = mt.get("b") or {}
+        parts.append(
+            f'<r ai1="{int(a.get("id", 0) or 0)}" ai2="{int(b.get("id", 0) or 0)}" '
+            f'aci1="{int(a.get("car_id", 0) or 0)}" aci2="{int(b.get("car_id", 0) or 0)}" '
+            f'bt1="0" bt2="0" commited1="0" commited2="0"/>'
+        )
+    parts.append("</m>")
+    return "".join(parts)
+
+
+def team_rivals_tra_xml(race: dict[str, Any], match: dict[str, Any], td: int = 0) -> str:
+    """One match's TRA "your match is next" XML: the two racers and their cars for racePlay."""
+    a = match.get("a") or {}
+    b = match.get("b") or {}
+    bracket = str(race.get("mode") or "heads_up") == "bracket"
+    b1 = _dial_attr(a.get("dial_in")) if bracket else "-1"
+    b2 = _dial_attr(b.get("dial_in")) if bracket else "-1"
+    return (
+        f'<race r1id="{int(a.get("id", 0) or 0)}" r2id="{int(b.get("id", 0) or 0)}" '
+        f'r1cid="{int(a.get("car_id", 0) or 0)}" r2cid="{int(b.get("car_id", 0) or 0)}" '
+        f'b1="{b1}" b2="{b2}" sc1="{int(a.get("sc", 0) or 0)}" sc2="{int(b.get("sc", 0) or 0)}" '
+        f't="30" td="{int(td)}"/>'
+    )
+
+
+def team_rivals_rw_xml(match: dict[str, Any], tt1: int, tt2: int, td: int) -> str:
+    """Match result RW for the team room's onRaceResults (finish overlay on the stock race view)."""
+    a = match.get("a") or {}
+    b = match.get("b") or {}
+    winner_side = str(match.get("winner_side") or "a")
+    wid = int((a if winner_side == "a" else b).get("id", 0) or 0)
+    return (
+        f'<result wid="{wid}" r1id="{int(a.get("id", 0) or 0)}" r2id="{int(b.get("id", 0) or 0)}" '
+        f'r1cid="{int(a.get("car_id", 0) or 0)}" r2cid="{int(b.get("car_id", 0) or 0)}" '
+        f'rt1="{float(a.get("rt", 0.0) or 0.0):.3f}" rt2="{float(b.get("rt", 0.0) or 0.0):.3f}" '
+        f'et1="{float(a.get("et", 0.0) or 0.0):.3f}" et2="{float(b.get("et", 0.0) or 0.0):.3f}" '
+        f'ts1="{float(a.get("ts", 0.0) or 0.0):.2f}" ts2="{float(b.get("ts", 0.0) or 0.0):.2f}" '
+        f'tt1="{int(tt1)}" tt2="{int(tt2)}" c1="0" c2="0" m1="0" m2="0" h1="0" h2="0" td="{int(td)}"/>'
+    )
+
+
+def team_rivals_trf_xml(race: dict[str, Any], win_gap: int) -> str:
+    """Team result XML (TRF) shown in the stock teamRivWin screen after the last match."""
+    t1 = race.get("team1") or {}
+    t2 = race.get("team2") or {}
+    bracket = str(race.get("mode") or "heads_up") == "bracket"
+    parts = [
+        f'<m id="{int(race.get("id", 0) or 0)}" wid="{int(race.get("winner_id", 0) or 0)}" '
+        f'ti1="{int(t1.get("id", 0) or 0)}" ti2="{int(t2.get("id", 0) or 0)}" td="{int(win_gap)}" '
+        f'm1="0" m2="0" c1="0" c2="0">'
+    ]
+    for mt in race.get("matches") or []:
+        if not isinstance(mt, dict):
+            continue
+        a = mt.get("a") or {}
+        b = mt.get("b") or {}
+        bt1 = _short_num(float(a.get("dial_in", 0) or 0), 3) if bracket else "0"
+        bt2 = _short_num(float(b.get("dial_in", 0) or 0), 3) if bracket else "0"
+        parts.append(
+            f'<r ai1="{int(a.get("id", 0) or 0)}" ai2="{int(b.get("id", 0) or 0)}" '
+            f'aci1="{int(a.get("car_id", 0) or 0)}" aci2="{int(b.get("car_id", 0) or 0)}" '
+            f'rt1="{float(a.get("rt", 0.0) or 0.0):.3f}" rt2="{float(b.get("rt", 0.0) or 0.0):.3f}" '
+            f'et1="{float(a.get("et", 0.0) or 0.0):.3f}" et2="{float(b.get("et", 0.0) or 0.0):.3f}" '
+            f'ts1="{float(a.get("ts", 0.0) or 0.0):.2f}" ts2="{float(b.get("ts", 0.0) or 0.0):.2f}" '
+            f'bt1="{bt1}" bt2="{bt2}"/>'
+        )
+    parts.append("</m>")
+    return "".join(parts)
+
+
+class TeamRivalsDirector:
+    """Host Team Rivals races in the stock client's Team Rivals Strip room (room 2, area 8).
+
+    The player-simulation server records Team Rivals races (automatic once per economy
+    cycle, or manual from the dashboard). This director polls ``GET /teams/play`` for
+    new race ids and plays each one through the stock Team Rivals room protocol:
+
+    * ``TRRA`` (challenge card with both rosters/cars) starts the room's roster announce;
+    * per match: ``TRA`` (the two racers/cars) -> the client's own 9 s + match card ->
+      ``I`` traces for both lanes -> ``R3`` lights -> ``RW`` match result overlay;
+    * ``TRF`` at the end -> the stock teamRivWin screen with the team result.
+
+    A client entering the empty room gets the latest race replayed. A client entering
+    while a session is live joins at the next match boundary. Races that end while no
+    player is in the room are not replayed automatically; the next entry replays the
+    latest one. All race data is mock simulator state.
+    """
+
+    def __init__(self, service: RivalsService, sim_getter: Callable[[], Any] | None,
+                 log_fn: Callable[..., None] | None = None,
+                 timings: dict[str, float] | None = None) -> None:
+        self.service = service
+        self._sim_getter = sim_getter
+        self.log = log_fn or (lambda *parts: None)
+        self.lock = threading.RLock()
+        self._stop = threading.Event()
+        self._thread: threading.Thread | None = None
+        self._host_thread: threading.Thread | None = None
+        self.last_race_id: int | None = None
+        self.latest_race: dict[str, Any] | None = None
+        self.pending: deque[dict[str, Any]] = deque()
+        self.current: dict[str, Any] | None = None
+        self.hosted = 0
+        self.replays = 0
+        self._last_served_ids: set[int] = set()
+        self.t: dict[str, float] = dict(TEAM_RIVALS_TIMINGS)
+        if timings:
+            self.t.update({str(k): float(v) for k, v in timings.items()})
+
+    # --- lifecycle ----------------------------------------------------------
+    def is_running(self) -> bool:
+        th = self._thread
+        return bool(th is not None and th.is_alive() and not self._stop.is_set())
+
+    def start(self) -> None:
+        if self.is_running():
+            return
+        self._stop.clear()
+        self._thread = threading.Thread(target=self._run, name="team-rivals-director", daemon=True)
+        self._thread.start()
+
+    def stop(self) -> None:
+        self._stop.set()
+        th, hth = self._thread, self._host_thread
+        self._thread = None
+        self._host_thread = None
+        self.pending.clear()
+        if th is not None and th is not threading.current_thread():
+            th.join(timeout=3.0)
+        if hth is not None and hth is not threading.current_thread():
+            hth.join(timeout=3.0)
+
+    def summary(self) -> dict[str, Any]:
+        with self.lock:
+            return {"running": self.is_running(), "last_race_id": self.last_race_id,
+                    "latest_race_id": int((self.latest_race or {}).get("id", 0) or 0),
+                    "pending": len(self.pending), "current": copy.deepcopy(self.current),
+                    "hosted": self.hosted, "replays": self.replays,
+                    "races_logged": len(self.service.team_races_log)}
+
+    def _sim(self) -> Any:
+        return self._sim_getter() if callable(self._sim_getter) else None
+
+    # --- polling the simulator ---------------------------------------------
+    def _run(self) -> None:
+        while not self._stop.is_set():
+            try:
+                self.poll_once()
+            except Exception as exc:
+                self.log("TEAM RIVALS poll error:", repr(exc))
+            self._stop.wait(max(0.05, float(self.t["poll"])))
+
+    def poll_once(self) -> list[dict[str, Any]]:
+        """Check the simulator for Team Rivals races newer than the last seen id."""
+        sim = self._sim()
+        if sim is None:
+            return []
+        try:
+            tp = sim.team_play() or {}
+        except Exception:
+            return []
+        races = [r for r in (tp.get("rivals") or []) if isinstance(r, dict) and int(r.get("id", 0) or 0) > 0]
+        races.sort(key=lambda r: int(r["id"]))
+        if not races:
+            return []
+        newest = int(races[-1]["id"])
+        if self.last_race_id is None:
+            # Baseline: races recorded before the mock started are not replayed on a loop;
+            # the latest is kept so a player entering the room can watch it.
+            self.last_race_id = newest
+            self.latest_race = copy.deepcopy(races[-1])
+            return []
+        new = [r for r in races if int(r["id"]) > int(self.last_race_id)]
+        self.last_race_id = max(int(self.last_race_id), newest)
+        if not new:
+            return []
+        self.latest_race = copy.deepcopy(new[-1])
+        with self.lock:
+            self.pending.append({"race": copy.deepcopy(new[-1]), "only": None})
+        self.log("TEAM RIVALS director saw new simulator race(s):", [int(r["id"]) for r in new],
+                 "latest", newest)
+        self._ensure_host()
+        return new
+
+    def request_replay_for(self, client: "RivalsClient") -> None:
+        """A client entered the Team Rivals Strip: replay the latest race if the room is idle."""
+        if self._stop.is_set() or client is None or client.closed or client.room_id != TEAM_RIVALS_ROOM_ID:
+            return
+        with self.lock:
+            if self._host_thread is not None and self._host_thread.is_alive():
+                return  # the running session picks this client up at its next match boundary
+            race = self.latest_race
+            if not race:
+                return
+            self.pending.append({"race": copy.deepcopy(race), "only": client})
+        self._ensure_host()
+
+    # --- hosting ------------------------------------------------------------
+    def _client_ok(self, c: Any) -> bool:
+        return bool(c is not None and not getattr(c, "closed", False)
+                    and getattr(c, "room_id", None) == TEAM_RIVALS_ROOM_ID
+                    and getattr(c, "state", None) is not None
+                    and getattr(c, "team_room_ready", False))
+
+    def _ready_clients(self) -> list["RivalsClient"]:
+        with self.service.lock:
+            room = self.service.rooms.get(TEAM_RIVALS_ROOM_ID)
+            clients = list(room["clients"]) if room else []
+        return [c for c in clients if self._client_ok(c)]
+
+    def _ensure_host(self) -> None:
+        with self.lock:
+            th = self._host_thread
+            if th is not None and th.is_alive():
+                return
+            th = threading.Thread(target=self._host_loop, name="team-rivals-host", daemon=True)
+            self._host_thread = th
+            th.start()
+
+    def _host_loop(self) -> None:
+        try:
+            while not self._stop.is_set():
+                with self.lock:
+                    job = self.pending.popleft() if self.pending else None
+                    if job is None:
+                        if self._host_thread is threading.current_thread():
+                            self._host_thread = None
+                        return
+                try:
+                    self._run_job(job)
+                except Exception as exc:
+                    self.log("TEAM RIVALS host error:", repr(exc))
+                    with self.lock:
+                        self.current = None
+                # A player who walked in after the last match boundary got no race:
+                # queue the latest replay for them once the room is idle again.
+                with self.lock:
+                    if self.pending or self._stop.is_set() or self.latest_race is None:
+                        continue
+                    waiting = [c for c in self._ready_clients() if id(c) not in self._last_served_ids]
+                    if waiting:
+                        self.pending.append({"race": copy.deepcopy(self.latest_race), "only": waiting[0]})
+        finally:
+            with self.lock:
+                if self._host_thread is threading.current_thread():
+                    self._host_thread = None
+
+    def _run_job(self, job: dict[str, Any]) -> None:
+        race = job["race"]
+        rid = int(race.get("id", 0) or 0)
+        only = job.get("only")
+        if only is not None:
+            if not self._client_ok(only):
+                return
+            initial = [only]
+        else:
+            initial = self._ready_clients()
+        if not initial:
+            self.log("TEAM RIVALS race #%d: nobody in the Team Rivals Strip right now; "
+                     "it stays available as the latest replay" % rid)
+            return
+        self._run_session(race, initial, replay=only is not None)
+
+    def _team_sc(self, race: dict[str, Any]) -> tuple[int, int]:
+        t1 = int((race.get("team1") or {}).get("id", 0) or 0)
+        t2 = int((race.get("team2") or {}).get("id", 0) or 0)
+        sc = {t1: 0, t2: 0}
+        sim = self._sim()
+        try:
+            for tv in (sim.teams() if sim is not None else []):
+                tid = int(tv.get("id", 0) or 0)
+                if tid in sc:
+                    sc[tid] = int(tv.get("sc", 0) or 0)
+        except Exception:
+            pass
+        return sc.get(t1, 0), sc.get(t2, 0)
+
+    def _run_session(self, race: dict[str, Any], initial: list["RivalsClient"], replay: bool = False) -> None:
+        rid = int(race.get("id", 0) or 0)
+        matches = [m for m in (race.get("matches") or []) if isinstance(m, dict)]
+        if not matches:
+            return
+        stop = self._stop
+        t = self.t
+        started = time.time()
+        state: dict[str, Any] = {"viewers": set(initial), "served": set(initial), "played": 0}
+        with self.lock:
+            self._last_served_ids = {id(c) for c in initial}
+        with self.lock:
+            self.current = {"id": rid, "summary": str(race.get("summary") or ""), "status": "playing",
+                            "match": 0, "matches": len(matches), "viewers": len(state["viewers"]),
+                            "replay": bool(replay), "started_at": started}
+        t1 = race.get("team1") or {}
+        t2 = race.get("team2") or {}
+        sc1, sc2 = self._team_sc(race)
+        chal = team_rivals_challenge_xml(race, sc1, sc2)
+
+        def live() -> list["RivalsClient"]:
+            return [c for c in state["viewers"] if self._client_ok(c)]
+
+        def send(fields: list[tuple[str, Any]]) -> None:
+            for c in live():
+                try:
+                    c.send(fields)
+                except Exception:
+                    pass
+
+        def wait(seconds: float) -> bool:
+            end = time.monotonic() + max(0.0, float(seconds))
+            while True:
+                if stop.is_set() or not live():
+                    return False
+                rem = end - time.monotonic()
+                if rem <= 0:
+                    return True
+                if stop.wait(min(0.1, rem)):
+                    return False
+
+        completed = False
+        try:
+            send([("ac", "TRRA"), ("d", chal), ("t", 30)])
+            self.log("TEAM RIVALS race #%d%s -> TRRA %s vs %s (%d matches, %s) to %d viewer(s)"
+                     % (rid, " (replay)" if replay else "", t1.get("name", "?"), t2.get("name", "?"),
+                        len(matches), race.get("mode", "heads_up"), len(live())))
+            if not wait(float(t["roster"])):
+                return
+            wins1 = wins2 = 0
+            for i, mt in enumerate(matches):
+                # New players in the room join at the next match boundary: roster card first.
+                newcomers = [c for c in self._ready_clients() if c not in state["served"]]
+                if newcomers:
+                    for c in newcomers:
+                        state["served"].add(c)
+                        state["viewers"].add(c)
+                    with self.lock:
+                        self._last_served_ids |= {id(c) for c in newcomers}
+                    for c in newcomers:
+                        try:
+                            c.send([("ac", "TRRA"), ("d", chal), ("t", 30)])
+                        except Exception:
+                            pass
+                    self.log("TEAM RIVALS race #%d -> %d newcomer(s) joined at match %d"
+                             % (rid, len(newcomers), i + 1))
+                    if not wait(float(t["attach_grace"])):
+                        return
+                a = mt.get("a") or {}
+                b = mt.get("b") or {}
+                td = wins2 - wins1
+                send([("ac", "TRA"), ("d", team_rivals_tra_xml(race, mt, td))])
+                with self.lock:
+                    if self.current is not None and self.current.get("id") == rid:
+                        self.current["match"] = i + 1
+                self.log("TEAM RIVALS race #%d match %d/%d -> TRA %s vs %s"
+                         % (rid, i + 1, len(matches), a.get("name", "?"), b.get("name", "?")))
+                if not wait(float(t["preroll"])):
+                    return
+                traces = economy.race_traces(
+                    {"rt": float(a.get("rt", 0.0) or 0.0), "et": max(0.01, float(a.get("et", 0.0) or 0.0))},
+                    {"rt": float(b.get("rt", 0.0) or 0.0), "et": max(0.01, float(b.get("et", 0.0) or 0.0))})
+                for lane, key in ((1, "r1"), (2, "r2")):
+                    arr = traces.get(key) or []
+                    if not arr:
+                        continue
+                    d_attr = ",".join(_short_num(v, 2) for v in arr)
+                    send([("ac", "I"), ("d", f'<i r="{lane}" t="0" d="{d_attr}"/>')])
+                self.log("TEAM RIVALS race #%d match %d -> I traces r1 %d, r2 %d samples (t=0)"
+                         % (rid, i + 1, len(traces.get("r1") or []), len(traces.get("r2") or [])))
+                if not wait(float(t["lights_after_traces"])):
+                    return
+                send([("ac", "R3"), ("guid", f"team-rivals-{rid}-m{i + 1}"), ("td", 0)])
+                self.log("TEAM RIVALS race #%d match %d -> R3 lights td=0" % (rid, i + 1))
+                duration_s = float(traces.get("duration_ms", 0) or 0) / 1000.0
+                post_lights = (max(0.0, float(t["play_lead"]) - float(t["lights_after_traces"]))
+                               + duration_s + float(t["margin"]))
+                if not wait(post_lights):
+                    return
+                total_a = float(a.get("rt", 0.0) or 0.0) + float(a.get("et", 0.0) or 0.0)
+                total_b = float(b.get("rt", 0.0) or 0.0) + float(b.get("et", 0.0) or 0.0)
+                gap_ms = int(round(abs(total_a - total_b) * 1000.0))
+                if str(mt.get("winner_side") or "a") == "a":
+                    wins1 += 1
+                    td_rw, tt1, tt2 = -gap_ms, gap_ms, 0
+                else:
+                    wins2 += 1
+                    td_rw, tt1, tt2 = gap_ms, 0, gap_ms
+                send([("ac", "RW"), ("d", team_rivals_rw_xml(mt, tt1, tt2, td_rw))])
+                state["played"] = i + 1
+                self.log("TEAM RIVALS race #%d match %d -> RW %s beat %s (%.3f vs %.3f, +%d ms)"
+                         % (rid, i + 1, str((a if str(mt.get("winner_side") or "a") == "a" else b).get("name", "?")),
+                            str((b if str(mt.get("winner_side") or "a") == "a" else a).get("name", "?")),
+                            total_a, total_b, gap_ms))
+                if not wait(float(t["match_hold"])):
+                    return
+            completed = True
+            try:
+                gap_total = int(round(abs(float(t1.get("total_time", 0.0) or 0.0)
+                                          - float(t2.get("total_time", 0.0) or 0.0)) * 1000.0))
+            except (TypeError, ValueError):
+                gap_total = 0
+            send([("ac", "TRF"), ("d", team_rivals_trf_xml(race, gap_total))])
+            line = str(race.get("summary") or "Team Rivals race finished.")
+            for c in live():
+                try:
+                    c.send_gc("Team Rivals", line, role="admin")
+                except Exception:
+                    pass
+            self.log("TEAM RIVALS race #%d -> TRF %s (%d-%d, %d matches played)"
+                     % (rid, line, wins1, wins2, state["played"]))
+            wait(float(t["final_hold"]))
+        finally:
+            if state["played"] > 0:
+                rec = {"race_id": rid, "summary": str(race.get("summary") or ""),
+                       "started_at": started, "finished_at": time.time(),
+                       "viewers": len(live()), "matches_played": int(state["played"]),
+                       "completed": bool(completed), "replay": bool(replay)}
+                line = str(race.get("summary") or "Team Rivals race finished.")
+                self.service.record_team_race(rec, line)
+                with self.lock:
+                    self.hosted += 1
+                    if replay:
+                        self.replays += 1
+            with self.lock:
+                if self.current is not None and self.current.get("id") == rid:
+                    self.current = None
+
+
 class RivalsClient:
     """Per-socket Rivals Strip state and message handling."""
 
@@ -906,6 +1418,17 @@ class RivalsClient:
         # client currently has, in order, as {key, seq, uid1, car1, uid2, car2}.
         self.queue_ready = False
         self.queue_sent: list[dict[str, Any]] = []
+        # Team Rivals Strip room (room 2, area 8): the stock TEAMR room's chat window
+        # carries the player's simulator team chat room and election notices/commands.
+        self.team_room_ready = False
+        self.team_chat_tid = 0
+        self.team_chat_name = ""
+        self._team_stop: threading.Event | None = None
+        self._team_thread: threading.Thread | None = None
+        self._team_last_msg_id = 0
+        self._team_primed = False
+        self._team_election_sig: dict[int, tuple] = {}
+        self._team_election_hist_seen: set[int] = set()
 
     # --- live lobby bot-race watcher/display --------------------------------
     def bot_display_active(self) -> bool:
@@ -1316,6 +1839,8 @@ class RivalsClient:
         self.state = state
         self.room_id = None
         self.room_ready = False
+        self.team_room_ready = False
+        self._stop_team_room()
         self.pending = None
         self.closed = False
 
@@ -1373,6 +1898,7 @@ class RivalsClient:
     def close(self) -> None:
         self._stop_bot_activity()
         self._stop_staging(self.pending)
+        self._stop_team_room()
         self.close_timers()
         if self.room_id is not None:
             room = self.service.room(self.room_id)
@@ -1396,11 +1922,260 @@ class RivalsClient:
             self.log("RIVALS player sim unavailable:", exc)
             return []
 
+    def sim_all_players(self) -> list[dict[str, Any]]:
+        """All simulated racers (not only the Rivals-active lobby roster)."""
+        if self.state is None:
+            return []
+        try:
+            sim = getattr(self.state, "sim", None)
+            if sim is None:
+                return []
+            return [dict(p) for p in (sim.players() or [])]
+        except Exception as exc:
+            self.log("RIVALS player sim unavailable (all players):", exc)
+            return []
+
     def aid_value(self) -> str:
         try:
             return str(int(getattr(self.state, "aid", "1")))
         except (TypeError, ValueError):
             return "1"
+
+    # --- Team Rivals Strip room: team chat + elections in the stock chat window ---
+    def _stop_team_room(self) -> None:
+        ev = self._team_stop
+        self._team_stop = None
+        if ev is not None:
+            ev.set()
+        self._team_thread = None
+
+    def _sync_team_membership(self) -> int:
+        st = self.state
+        if st is None:
+            return 0
+        try:
+            st.reconcile_team()
+        except Exception:
+            pass
+        tid = int(getattr(st, "team_id", 0) or 0)
+        self.team_chat_tid = tid if tid > 0 else 0
+        self.team_chat_name = str(getattr(st, "team_name", "") or "") if tid > 0 else ""
+        return self.team_chat_tid
+
+    def _team_action(self, sim: Any, action: str, payload: dict[str, Any]) -> dict[str, Any]:
+        try:
+            res = sim.team_action(action, payload)
+            return res if isinstance(res, dict) else {"ok": False, "code": 0}
+        except Exception as exc:
+            self.log("RIVALS team action failed:", action, repr(exc))
+            return {"ok": False, "code": 0}
+
+    def _begin_team_room(self) -> None:
+        self._stop_team_room()
+        self._sync_team_membership()
+        self._team_primed = False
+        self._team_last_msg_id = 0
+        self._team_election_sig = {}
+        self._team_election_hist_seen = set()
+        ev = threading.Event()
+        self._team_stop = ev
+        th = threading.Thread(target=self._team_room_loop, args=(ev,), name="team-room-chat", daemon=True)
+        self._team_thread = th
+        th.start()
+
+    def _team_room_loop(self, ev: threading.Event) -> None:
+        # Let the client finish checkForData (users -> teamInfo -> chat window) first.
+        if ev.wait(1.1):
+            return
+        while not ev.is_set() and not self.closed:
+            if self.room_id != TEAM_RIVALS_ROOM_ID:
+                break
+            sim = getattr(self.state, "sim", None) if self.state is not None else None
+            tp = None
+            if sim is not None:
+                try:
+                    tp = sim.team_play()
+                except Exception:
+                    tp = None
+            if isinstance(tp, dict):
+                try:
+                    self._team_room_tick(tp, first=not self._team_primed)
+                    self._team_primed = True
+                except Exception as exc:
+                    self.log("RIVALS team room tick failed:", repr(exc))
+            ev.wait(TEAM_CHAT_POLL_S)
+
+    def _send_team_chat_line(self, m: dict[str, Any]) -> None:
+        name = str(m.get("name") or "?")
+        text = str(m.get("text") or "")
+        if not text:
+            return
+        self.send_gc(name, text, role="member")
+
+    def _team_room_tick(self, tp: dict[str, Any], first: bool = False) -> None:
+        tid = self.team_chat_tid
+        if tid <= 0:
+            tid = self._sync_team_membership()
+        if tid <= 0:
+            if first:
+                self.send_gc("Team Rivals", "You are not on a team yet. Join or create one from Team HQ; this chat window then carries your team's room chat and elections.",
+                             role="admin")
+            return
+        room = next((r for r in (tp.get("chat_rooms") or [])
+                     if int(r.get("team_id", 0) or 0) == tid), None)
+        name = self.team_chat_name or str((room or {}).get("team_name") or "your team")
+        msgs = [m for m in ((room or {}).get("messages") or []) if isinstance(m, dict)]
+        if first:
+            self.send_gc("Team Rivals", "Team chat: %s. Type here to talk to your team. Commands: 'vote <name>' votes in an open team election, 'call election' opens one, 'election' shows candidates and tally." % name,
+                         role="admin")
+            for m in msgs[-TEAM_CHAT_HISTORY_LINES:]:
+                self._send_team_chat_line(m)
+            self._team_last_msg_id = max([int(m.get("id", 0) or 0) for m in msgs] + [0])
+            for h in ((tp.get("elections") or {}).get("history") or []):
+                if int(h.get("team_id", 0) or 0) == tid:
+                    self._team_election_hist_seen.add(int(h.get("id", 0) or 0))
+        else:
+            new_msgs = [m for m in msgs if int(m.get("id", 0) or 0) > self._team_last_msg_id]
+            new_msgs.sort(key=lambda m: int(m.get("id", 0) or 0))
+            for m in new_msgs:
+                self._send_team_chat_line(m)
+            if new_msgs:
+                self._team_last_msg_id = max(self._team_last_msg_id,
+                                             max(int(m.get("id", 0) or 0) for m in new_msgs))
+        self._team_room_elections(tp, tid, name, first)
+
+    def _team_room_elections(self, tp: dict[str, Any], tid: int, name: str, first: bool) -> None:
+        elections = tp.get("elections") or {}
+        active_list = [e for e in (elections.get("active") or []) if int(e.get("team_id", 0) or 0) == tid]
+        active = active_list[0] if active_list else None
+        if active is not None:
+            eid = int(active.get("id", 0) or 0)
+            counts = tuple((str(c.get("aid")), int(c.get("votes", 0) or 0)) for c in (active.get("candidates") or []))
+            sig = (int(active.get("votes_cast", 0) or 0), counts)
+            prev = self._team_election_sig.get(eid)
+            if prev is None:
+                cands = ", ".join(str(c.get("name") or "?") for c in (active.get("candidates") or []))
+                self.send_gc("Team election", "Election #%d is open for %s. Candidates: %s. Closes in %d s." % (
+                    eid, name, cands, int(active.get("closes_in", 0) or 0)), role="admin")
+                self.send_gc("Team election", "Type 'vote <name>' in this chat to cast or change your vote. Type 'election' for the live tally.",
+                             role="admin")
+                self._team_election_sig[eid] = sig
+            elif prev != sig:
+                tally = ", ".join("%s %d" % (c.get("name"), int(c.get("votes", 0) or 0))
+                                  for c in (active.get("candidates") or []))
+                self.send_gc("Team election", "Election #%d tally: %s (%d/%d voted, %d s left)." % (
+                    eid, tally, int(active.get("votes_cast", 0) or 0), int(active.get("eligible", 0) or 0),
+                    int(active.get("closes_in", 0) or 0)), role="admin")
+                self._team_election_sig[eid] = sig
+        for h in (elections.get("history") or []):
+            if int(h.get("team_id", 0) or 0) != tid:
+                continue
+            hid = int(h.get("id", 0) or 0)
+            if hid in self._team_election_hist_seen:
+                continue
+            self._team_election_hist_seen.add(hid)
+            self._team_election_sig.pop(hid, None)
+            winner = str(h.get("winner_name") or "?")
+            votes_cast = int(h.get("votes_cast", 0) or 0)
+            if bool(h.get("leader_changed")) and h.get("previous_leader_name"):
+                self.send_gc("Team election", "Election #%d result: %s is the new leader of %s, replacing %s (%d votes cast)." % (
+                    hid, winner, name, h.get("previous_leader_name"), votes_cast), role="admin")
+            else:
+                self.send_gc("Team election", "Election #%d result: %s stays leader of %s (%d votes cast)." % (
+                    hid, winner, name, votes_cast), role="admin")
+
+    def _team_election_help(self) -> None:
+        self.send_gc("Team Rivals", "Team chat commands: type a message to talk to your team; 'vote <candidate>' votes in the open team election; 'call election' opens one; 'election' shows candidates and the tally.",
+                     role="admin")
+
+    def _team_vote_command(self, sim: Any, tid: int, aid: str, target: str) -> None:
+        try:
+            tp = sim.team_play()
+        except Exception:
+            tp = {}
+        active = next((e for e in ((tp.get("elections") or {}).get("active") or [])
+                       if int(e.get("team_id", 0) or 0) == tid), None)
+        if active is None:
+            self.send_gc("Team election", "No team election is open. Type 'call election' to open one.", role="admin")
+            return
+        cands = active.get("candidates") or []
+        want = target.strip().lower()
+        match = next((c for c in cands if str(c.get("aid")) == target.strip()), None)
+        if match is None and want:
+            exact = [c for c in cands if str(c.get("name", "")).lower() == want]
+            prefix = [c for c in cands if str(c.get("name", "")).lower().startswith(want)]
+            match = exact[0] if len(exact) == 1 else (prefix[0] if len(prefix) == 1 else None)
+        if match is None:
+            self.send_gc("Team election", "Candidates: " + ", ".join(str(c.get("name")) for c in cands) + ". Type 'vote <name>'.",
+                         role="admin")
+            return
+        res = self._team_action(sim, "election_vote", {"tid": tid, "actor": aid, "candidate": match.get("aid")})
+        code = int(res.get("code", 0) or 0)
+        if code == 1:
+            self.send_gc("Team election", "Vote recorded for %s in election #%d. Type 'vote <name>' again to change it until the election closes." % (
+                match.get("name"), int(active.get("id", 0) or 0)), role="admin")
+        elif code == -2:
+            self.send_gc("Team election", "That election just closed.", role="admin")
+        else:
+            self.send_gc("Team election", "Vote not accepted (you must be a team member and the candidate must be on your team).",
+                         role="admin")
+
+    def _team_room_src(self, msg: str) -> None:
+        text = " ".join(str(msg or "").split())
+        if not text:
+            return
+        tid = self.team_chat_tid or self._sync_team_membership()
+        if tid <= 0:
+            self.send_gc("Team Rivals", "You are not on a team yet. Only team members can use team chat and vote in team elections.",
+                         role="admin")
+            return
+        aid = self.aid_value()
+        uname = str(getattr(self.state, "username", "Tester") or "Tester")
+        sim = getattr(self.state, "sim", None) if self.state is not None else None
+        if sim is None:
+            return
+        low = text.lower()
+        if low in ("call election", "start election", "call team election"):
+            res = self._team_action(sim, "election_start", {"tid": tid, "actor": aid, "name": uname})
+            code = int(res.get("code", 0) or 0)
+            if code == 1:
+                e = res.get("election") or {}
+                self.send_gc("Team election", "Election #%d opened for %s. Type 'vote <name>' to vote." % (
+                    int(e.get("id", 0) or 0), self.team_chat_name or "your team"), role="admin")
+            elif code == -1:
+                self.send_gc("Team election", "An election is already open for your team. Type 'election' for candidates and the tally.",
+                             role="admin")
+            else:
+                self.send_gc("Team election", "Could not open an election (you must be a team member and the team needs at least two members).",
+                             role="admin")
+            return
+        if low in ("election", "election status", "tally"):
+            try:
+                tp = sim.team_play()
+            except Exception:
+                tp = {}
+            active = next((e for e in ((tp.get("elections") or {}).get("active") or [])
+                           if int(e.get("team_id", 0) or 0) == tid), None)
+            if active is None:
+                self.send_gc("Team election", "No team election is open. Type 'call election' to open one.", role="admin")
+                return
+            tally = ", ".join("%s (%d)" % (c.get("name"), int(c.get("votes", 0) or 0))
+                              for c in (active.get("candidates") or []))
+            self.send_gc("Team election", "Election #%d: %s. %d/%d voted, %d s left. Type 'vote <name>'." % (
+                int(active.get("id", 0) or 0), tally, int(active.get("votes_cast", 0) or 0),
+                int(active.get("eligible", 0) or 0), int(active.get("closes_in", 0) or 0)), role="admin")
+            return
+        if low.startswith("vote "):
+            self._team_vote_command(sim, tid, aid, text[5:].strip())
+            return
+        if low in ("help", "?", "team help"):
+            self._team_election_help()
+            return
+        res = self._team_action(sim, "chat", {"tid": tid, "aid": aid, "name": uname, "text": text})
+        code = int(res.get("code", 1) or 0) if isinstance(res, dict) else 1
+        if code != 1:
+            reasons = {0: "team not found", -1: "you are not a member of that team", -2: "empty message"}
+            self.send_gc("Team Rivals", "Team chat error: " + reasons.get(code, "could not post"), role="admin")
 
     # --- rooms and roster --------------------------------------------------
     def on_lrcr2(self, fields: list[str]) -> None:
@@ -1414,13 +2189,19 @@ class RivalsClient:
         except (IndexError, TypeError, ValueError):
             want_type = None
         sim_count = len(self.sim_players())
+        team_count: int | None = None
         all_rooms = self.service.rooms_snapshot()
         rooms = [r for r in all_rooms
                  if want_type is not None and int(r.get("rt", 5)) == want_type]
         nodes = []
         for r in rooms:
             human = len(self.service.room_clients(r))
-            rc = human + (sim_count if int(r["id"]) == 1 else 0)
+            if int(r.get("rt", 5)) == 8:
+                if team_count is None:
+                    team_count = len(self.sim_all_players()) or sim_count
+                rc = human + team_count if int(r["id"]) == TEAM_RIVALS_ROOM_ID else human
+            else:
+                rc = human + (sim_count if int(r["id"]) == 1 else 0)
             nodes.append(
                 f'<r cid="{int(r["id"])}" cy="{int(r["cy"])}" rc="{rc}" rn="{_attr(r["name"])}" '
                 f'rt="{int(r["rt"])}" ip="0" mo="0" sm="{int(r["sm"])}" pro="0"/>'
@@ -1445,6 +2226,8 @@ class RivalsClient:
         except (IndexError, ValueError):
             cid = 1
         room = self.service.room(cid) or self.service.default_room()
+        self._stop_team_room()
+        self.team_room_ready = False
         if self.room_id is not None and self.room_id != room["id"]:
             old = self.service.room(self.room_id)
             if old:
@@ -1457,12 +2240,18 @@ class RivalsClient:
         self.pending = None
         self.send([("ac", "JR"), ("s", 1)])
         self.log("RIVALS JRC -> joined room", self.room_id, room["name"])
+        if int(room.get("rt", 5) or 5) == 8:
+            # The stock TEAMR room controller asks GTR (team-rivals queue) once its
+            # room frame is up; the users list is pushed from on_gtr then.
+            return
         if self.room_id == 1:
             self._ensure_bot_watch()
 
     def on_lrc(self, fields: list[str]) -> None:
         self._stop_bot_activity()
         self._stop_staging(self.pending)
+        self._stop_team_room()
+        self.team_room_ready = False
         self.close_timers()
         if self.room_id is not None:
             room = self.service.room(self.room_id)
@@ -1492,8 +2281,14 @@ class RivalsClient:
             h_ti = int(getattr(c.state, "team_id", 0) or 0)
             entries.append(f'<u i="{uid}" un="{un}" ti="{h_ti}" ms="{ms}" iv="0" tf="0" tid="{h_ti}"/>')
         # Only simulated players currently doing head-to-head activity are in the lobby.
-        if int(room["id"]) == 1:
-            for p in self.sim_players():
+        # Team Rivals Strip (rt=8) lists every simulated racer with its team id so
+        # team crests/members show in the Teams column and Lookup knows their names.
+        if int(room["id"]) == 1 or int(room.get("rt", 5)) == 8:
+            try:
+                players = self.sim_players() if int(room["id"]) == 1 else self.sim_all_players()
+            except Exception:
+                players = []
+            for p in players:
                 uid = str(int(p["id"]))
                 if uid in seen:
                     continue
@@ -1513,6 +2308,9 @@ class RivalsClient:
         self.service.add_client(room, self)
         self.room_id = int(room["id"])
         self.send_users(room)
+        if int(room.get("rt", 5)) == 8:
+            self.room_ready = True
+            return
         if self.room_id == 1:
             self._ensure_bot_watch()
 
@@ -1523,8 +2321,15 @@ class RivalsClient:
             self.room_id = int(room["id"])
             self.service.add_client(room, self)
         room = self.service.room(self.room_id) or self.service.default_room()
+        rt = int(room.get("rt", 5) or 5)
         # Users first so the client has Lookup names ready when the queue arrives.
         self.send_users(room)
+        if rt == 8:
+            # Team Rivals Strip room: the TEAMR client controller waits for LRCU (users
+            # -> teaminfo) and the GTR reply (team-rivals queue), not the Rivals LR.
+            self.room_ready = True
+            self.log("RIVALS GR (Team Rivals room", room["id"], ") -> sent", len(self.service.room_clients(room)), "human(s)")
+            return
         self.send([("ac", "LR"), ("d", "<queue></queue>")])
         if int(room["id"]) == 1:
             # The client asks GR once its room is up. Start with an empty queue and
@@ -1567,6 +2372,11 @@ class RivalsClient:
         if not msg.strip():
             return
         room = self.service.room(self.room_id or 1) or self.service.default_room()
+        if int(room.get("rt", 5) or 5) == 8:
+            # Team Rivals Strip room chat window = the player's team chat room, plus
+            # team election commands, all applied to the simulator.
+            self._team_room_src(msg)
+            return
         for c in self.service.room_clients(room):
             c.send_gc(getattr(c.state, "username", "Tester"), msg, role=state_chat_role(c.state))
         players = self.sim_players()
@@ -2133,6 +2943,25 @@ class RivalsClient:
         self.log("RIVALS TRGT ->", len(nodes), "team(s) with 2+ racers in room", self.room_id or 1)
 
     def on_gtr(self, fields: list[str]) -> None:
+        room = self.service.room(self.room_id or 1)
+        if room is not None and int(room.get("rt", 5) or 5) == 8:
+            # Team Rivals Strip room ready: GTR asks for the team-rivals queue (empty
+            # here; races are pushed by the team rivals director). Start the room chat
+            # (team chat + election notices) and replay the latest race if the room is idle.
+            self.send([("ac", "GTR"), ("d", "<queue></queue>")])
+            self.room_ready = True
+            self.team_room_ready = True
+            # Push the users list now that the TEAMR room frame exists: chatListUsersCB ->
+            # CB_listUsers -> teamInfo -> checkForData builds the Teams/Individuals list,
+            # the chat window and the waiting container.
+            self.timer(0.15, self.send_users, room)
+            self._begin_team_room()
+            self.log("RIVALS GTR (Team Rivals room", room["id"], ") -> queue; team chat tid",
+                     self.team_chat_tid, "team", self.team_chat_name or "-")
+            director = self.service.team_director
+            if director is not None and self.service.team_director_active():
+                self.timer(2.4, director.request_replay_for, self)
+            return
         self.send([("ac", "GTR"), ("d", "<queue></queue>")])
         self.log("RIVALS GTR -> empty team-rivals queue")
 
@@ -2148,11 +2977,12 @@ class RivalsClient:
 
     def on_trrq(self, fields: list[str]) -> None:
         # The stock Team Challenge wizard is dormant in the original game
-        # ("Team Racing: Coming Soon"). This build runs Team Rivals races in the
-        # simulator and dashboard, so tell a client user instead of hanging.
-        msg = "Team Rivals races run from the local Team play dashboard in this singleplayer build."
+        # ("Team Racing: Coming Soon"). Team Rivals races now play in the Team
+        # Rivals Strip room's own race view, so point the wizard there.
+        msg = ("Team Rivals races play in the Team Rivals Strip room (Race Track, then Team Rivals Strip). "
+               "Join the room's Team Rivals match; start a manual race from the Team play dashboard.")
         self.send([("ac", "TRRQ"), ("s", 0), ("d", "<e>" + _attr(msg) + "</e>")])
-        self.log("RIVALS TRRQ -> guided to the Team play dashboard")
+        self.log("RIVALS TRRQ -> guided to the Team Rivals Strip room")
 
     # --- dispatch -----------------------------------------------------------
     def on_command(self, cmd: str, fields: list[str]) -> None:
