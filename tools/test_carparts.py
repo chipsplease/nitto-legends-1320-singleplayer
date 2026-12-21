@@ -409,6 +409,7 @@ try:
     sim = playersim.PlayerSim(save_path=save_file, now_fn=lambda: clock[0])
     with sim.lock:
         sim.bot_race_at = clock[0] + 1_000_000.0
+    plan1 = dict(sim.activities)
     clock[0] += 360.0
     check(sim.tick() is True and sim.economy_cycle == 1, "parts rig: first boundary settles")
     snap = sim.dashboard()
@@ -426,11 +427,13 @@ try:
         all(int(e["part_id"]) in stock[int(v["location_id"])] and int(e["town_id"]) == int(v["location_id"])
             for e in v["parts_history"]) for v in snap["racers"]),
         f"first boundary purchases all came from each bot's own town shop and are varied: {dict(part_names)}")
-    check(totals["timing_runs_total"] == 39 and snap["timing"]["times_total"] == 39
-          and len(snap["recent_times"]) == 39 and len(snap["recent_part_history"]) == totals["parts_bought"]
+    tour1_ids = {rid for rid, act in plan1.items() if act == "tournament"}
+    check(totals["timing_runs_total"] == len(tour1_ids) and snap["timing"]["times_total"] == len(tour1_ids)
+          and len(snap["recent_times"]) == len(tour1_ids) and len(snap["recent_part_history"]) == totals["parts_bought"]
+          and all(v["timing"]["runs"] == (1 if v["id"] in tour1_ids else 0) for v in snap["racers"])
           and all(v["car"]["hp"] >= v["car"]["stock_hp"] and v["car"]["et"] <= round(v["car"]["bt"] + v["car"]["et_offset"] + 1e-6, 3)
                   for v in snap["racers"]),
-          "first boundary snapshot carries 39 time slips, the parts purchase feed and per-bot car build stats")
+          f"first boundary snapshot carries one tournament time slip per tournament bot ({len(tour1_ids)}), the parts purchase feed and per-bot car build stats")
     # Save/load round-trip keeps fitted parts, history, stock base and timing.
     clock[0] += 2.0
     reloaded = playersim.PlayerSim(save_path=save_file, now_fn=lambda: clock[0])

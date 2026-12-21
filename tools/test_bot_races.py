@@ -117,10 +117,15 @@ try:
     sim = playersim.PlayerSim(save_path=save_file, now_fn=lambda: clock[0])
     check(30.0 <= sim.bot_race_at - clock[0] <= 60.0,
           f"fresh sim schedules first bot race 30-60 s from now: {sim.bot_race_at - clock[0]}")
-    # Rookie opening state: $0 wallets, so the Rivals lobby is empty and every bot is in a tournament.
-    check(sim.rivals_players() == [] and sim.summary()["rivals_lobby_ids"] == []
-          and all(p["activity"] == "tournament" and p["wallet"] == 0 for p in sim.players()),
-          "fresh rookies: nobody is in the Rivals lobby; all 39 start in tournaments")
+    # Rookie opening state: $0 wallets, so the Rivals lobby is empty; the cycle's two
+    # whole teams are on team_race and every other rookie is in a tournament.
+    team1_ids = set(int(x) for x in (sim.team_race or {}).get("racer_ids") or [])
+    check(len(team1_ids) >= 4 and sim.rivals_players() == [] and sim.summary()["rivals_lobby_ids"] == []
+          and all(p["wallet"] == 0
+                  and p["activity"] == ("team_race" if p["id"] in team1_ids else "tournament")
+                  and p["in_lobby"] is False for p in sim.players())
+          and len(sim.team_race["team_ids"]) == 2,
+          "fresh rookies: nobody is in the Rivals lobby; the two whole teams are on team_race and the other rookies start in tournaments")
     # Test rig from here: fund the Strip regulars ($1,000 each) and pin cycle 4 so the
     # style-weighted roll gives the 9-bot lobby the race checks below rely on.
     with sim.lock:
@@ -282,15 +287,19 @@ try:
     # Parts buying is isolated here (buy_parts=False) so this block checks only payouts,
     # cars, homes and the next-cycle plan; Milestone 24 parts/times have their own suite.
     sim_c = playersim.PlayerSim(save_path=tmp / "playersim_cycle.json", now_fn=lambda: clock2[0], buy_parts=False)
-    # Opening cycle: all 39 rookies are at $0 in Amateur tournaments and the Rivals lobby is empty,
-    # even for Strip regulars whose pure style roll would have been 'rivals'.
+    # Opening cycle: all 39 rookies are at $0, the Rivals lobby is empty, the two whole
+    # teams picked for the automatic Team Rivals race are on team_race and the other
+    # 29 bots are in Amateur tournaments (pure style roll would have put some in the lobby).
+    team1_c = set(int(x) for x in (sim_c.team_race or {}).get("racer_ids") or [])
+    tour1_c = {rid for rid in range(5001, 5040) if rid not in team1_c}
     opening = {int(r["id"]): dict(r) for r in sim_c.players()}
     c1_lobby = set(sim_c.rivals_lobby_ids(1))
     raw_roll_c1 = {rid for rid, r in opening.items() if economy.activity_for(r, 1) == "rivals"}
-    check(c1_lobby == set() and len(raw_roll_c1) >= 1 and all(r["activity"] == "tournament" for r in opening.values())
+    check(c1_lobby == set() and len(raw_roll_c1) >= 1 and len(team1_c) >= 4
+          and all(r["activity"] == ("team_race" if rid in team1_c else "tournament") for rid, r in opening.items())
           and all(r["wallet"] == 0 for r in opening.values())
           and sim_c.summary()["rivals_lobby_ids"] == [] and sim_c.rivals_players() == [],
-          f"cycle 1 opening: empty Rivals lobby and all 39 rookies in tournaments to earn money (the pure style roll would have put {len(raw_roll_c1)} Strip regular(s) in the lobby)")
+          f"cycle 1 opening: empty Rivals lobby, {len(team1_c)} team racers on team_race and {len(tour1_c)} rookies in tournaments to earn money (the pure style roll would have put {len(raw_roll_c1)} Strip regular(s) in the lobby)")
     # A bot-race slot that comes due in the opening cycle is skipped at $0: the sequence counts
     # it, but no race, wallet movement or W-L is booked.
     with sim_c.lock:
@@ -321,7 +330,7 @@ try:
     clock2[0] += 359.95        # exactly 360 s after sim_c started
     check(sim_c.tick() is True and sim_c.economy_cycle == 1, "first 6-minute cycle completes")
     r1_races = {int(r["id"]): dict(r) for r in sim_c.racers}
-    delta1 = {rid: int(cycle1_res[rid]["prize"]) for rid in w_before}
+    delta1 = {rid: (int(cycle1_res[rid]["prize"]) if rid in tour1_c else 0) for rid in w_before}
     expected1 = {rid: after_cycle(w_before[rid], int(base_before[rid]["cars_owned"]),
                                   int(base_before[rid]["location_id"]), delta1[rid]) for rid in w_before}
     cyc_mismatch = [(rid, int(r1_races[rid]["wallet"]), int(r1_races[rid]["cars_owned"]),
@@ -330,7 +339,7 @@ try:
                     if (int(r1_races[rid]["wallet"]), int(r1_races[rid]["cars_owned"]),
                         int(r1_races[rid]["location_id"])) != expected1[rid]]
     check(not cyc_mismatch,
-          f"cycle 1: all 39 rookies get their simulated bracket payout, then bots with $500+ buy Newburge: {cyc_mismatch[:5]}")
+          f"cycle 1: the {len(tour1_c)} tournament rookies get their simulated bracket payout, team racers stay at $0, then bots with $500+ buy Newburge: {cyc_mismatch[:5]}")
     movers1 = sorted(rid for rid in expected1 if expected1[rid][2] == 200)
     check(len(movers1) >= 1 and all(delta1[rid] >= 500 for rid in movers1)
           and all(int(r1_races[rid]["location_id"]) == 200 for rid in movers1),
@@ -356,14 +365,19 @@ try:
     # The cycle-2 plan is decided after the boundary from the new wallets: funded Strip
     # regulars whose cycle-2 roll is rivals enter the lobby; everyone else stays in a tournament.
     after1 = {int(r["id"]): dict(r) for r in sim_c.racers}
+    team2_c = set(int(x) for x in (sim_c.team_race or {}).get("racer_ids") or [])
     expected_c2 = {rid for rid, r in after1.items()
                    if rid in economy.STRIP_REGULAR_IDS and economy.activity_for(r, 2) == "rivals"
-                   and int(r["wallet"]) >= economy.style_stake(str(r["style"]))}
+                   and int(r["wallet"]) >= economy.style_stake(str(r["style"]))
+                   and rid not in team2_c}
     c2_lobby = set(sim_c.rivals_lobby_ids())
-    check(len(expected_c2) >= 1 and c2_lobby == expected_c2 and c2_lobby <= set(economy.STRIP_REGULAR_IDS)
+    check(len(expected_c2) >= 1 and len(team2_c) >= 4 and c2_lobby == expected_c2
+          and c2_lobby.isdisjoint(team2_c) and c2_lobby <= set(economy.STRIP_REGULAR_IDS)
           and sim_c.activity_cycle == 2
-          and all((sim_c.activities[rid] == "rivals") == (rid in c2_lobby) for rid in after1),
-          f"after the boundary the saved cycle-2 plan opens the lobby for {len(c2_lobby)} Strip regular(s) who earned enough and rolled rivals; the rest stay in tournaments: {sorted(c2_lobby)}")
+          and all(((sim_c.activities[rid] == "rivals") == (rid in c2_lobby))
+                  and ((sim_c.activities[rid] == "team_race") == (rid in team2_c))
+                  for rid in after1),
+          f"after the boundary the saved cycle-2 plan opens the lobby for {len(c2_lobby)} funded Strip regular(s), puts {len(team2_c)} on team_race and keeps the rest in tournaments: lobby={sorted(c2_lobby)} team={sorted(team2_c)}")
     check([p["id"] for p in sim_c.rivals_players()] == [rid for rid in after1 if rid in c2_lobby],
           "after the cycle boundary /rivals/players shows the new cycle-2 head-to-head roster")
     plan_c2 = dict(sim_c.activities)

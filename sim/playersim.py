@@ -17,20 +17,27 @@ Each simulated racer has a tracked wallet and a personal money-making style
 (sim/economy.py). Milestone 23: the 39 bots are new rookies (sim/roster.py,
 sim/tournaments.json) that start like a fresh account - $0 wallet, 0 Street
 Credit, Toreno and one random starter car. Every 6-minute cycle a bot does
-exactly one activity: it is either in the Rivals Strip lobby racing head-to-head
-for wagers (no passive payout) or in a 24/7 tournament (Amateur, Sport or Pro:
-it enters the highest tier it can realistically win with its current car and
-plays a simulated seeded five-round bracket at that event's difficulty, earning
-per-round prizes and the stacked first-place purse on a championship). Strip
-regulars roll a style-weighted chance each
-cycle (hustlers/high rollers 75% Rivals, grinders/savers 25% Rivals), but only
-enter the lobby when their wallet covers their own style stake; otherwise they
-stay in a tournament to earn money. Non-Strip racers are always in tournaments.
-The plan is made when a cycle starts (wallets at that moment) and saved with the
-state, so every bot starts in a tournament and a mid-cycle race result never
-changes the activity of the cycle it is already in. Every 30-60 s of live server
-time two random bots currently in the lobby race heads-up for the higher of
-their style stakes and symmetric Street Credit; events are offered to the game
+exactly one of three activities (Milestone 37, no overlap): it is either in a
+24/7 computer tournament to earn money (Amateur, Sport or Pro: the highest tier
+it can realistically win with its current car, a simulated seeded five-round
+bracket at that event's difficulty, paying per-round prizes and the stacked
+first-place purse on a championship), in the Rivals Strip lobby racing
+head-to-head (no passive payout), or on one of the two whole bot teams picked
+for that cycle's automatic Team Rivals match (team_race, no passive payout).
+The whole-team pairing for a cycle is drawn first (seeded random pair of
+eligible all-bot teams with 2+ racers); every racer on both teams gets
+team_race. Everyone else uses the individual activity roll: Strip regulars
+roll a style-weighted chance each cycle (hustlers/high rollers 75% Rivals,
+grinders/savers 25% Rivals), but only enter the lobby when their wallet covers
+their own style stake; otherwise they stay in a tournament. Non-Strip racers
+are always tournament or team_race, never in the Rivals lobby. The plan is
+made when a cycle starts (wallets and teams at that moment) and saved with the
+state, along with the cycle's team pairing, so a mid-cycle race result never
+changes the activity of the cycle it is already in. Every 30-60 s of live
+server time two random bots currently in the Rivals lobby race heads-up; the
+pairing is style-based friendly (no wager, no wallet move, SC still moves and
+W-L counts) or a cash race for the higher of their two style stakes (both
+wallets must cover it or the slot is skipped). Events are offered to the game
 mock for full live display when a human is in the Rivals Strip lobby
 (outcome-only otherwise), and wallets/SC auto-save.
 
@@ -165,10 +172,13 @@ class PlayerSim:
         self.cfg: dict[str, Any] = {}
         self.economy_at = 0.0
         self.economy_cycle = 0
-        # Activity plan for the current cycle (decided from wallets when the cycle
-        # starts; persisted as "activity": {"cycle", "bots"} in the save file).
+        # Activity plan for the current cycle (decided from wallets and the
+        # cycle's Team Rivals team pairing when the cycle starts; persisted as
+        # "activity": {"cycle", "bots", "team_race"} in the save file). Every bot
+        # has exactly one activity: tournament, rivals or team_race.
         self.activity_cycle = 0
         self.activities: dict[int, str] = {}
+        self.team_race: dict[str, Any] | None = None
         self.bot_race_at = 0.0
         self.bot_race_seq = 0
         self.bot_races: deque[dict[str, Any]] = deque(maxlen=32)
@@ -430,7 +440,8 @@ class PlayerSim:
                 "config": self._export_config_locked(),
                 "ledger": copy.deepcopy(self.ledger),
                 "activity": {"cycle": int(self.activity_cycle),
-                             "bots": {str(rid): act for rid, act in sorted(self.activities.items())}},
+                             "bots": {str(rid): act for rid, act in sorted(self.activities.items())},
+                             "team_race": copy.deepcopy(self.team_race)},
             }
             return out
 
@@ -539,15 +550,59 @@ class PlayerSim:
 
     # --- economy and bot races ----------------------------------------------
 
+    def _team_race_plan_locked(self, cycle: int) -> dict[str, Any] | None:
+        """Pick the two whole bot teams for a cycle's automatic Team Rivals race."""
+        block = self.ledger.get("teams") if isinstance(self.ledger, dict) else None
+        try:
+            return teams.auto_rivals_pair(block, self.racers, int(cycle))
+        except Exception:
+            return None
+
     def _plan_activity_locked(self) -> dict[int, str]:
-        """Decide every bot's activity for the current cycle from wallets right now."""
+        """Decide every bot's one activity for the next cycle.
+
+        The cycle's automatic Team Rivals pairing is drawn first from the current
+        team registry; every bot racer on those two whole teams gets ``team_race``
+        for the cycle. Everyone else rolls the existing wallet-gated Rivals vs
+        tournament activity, so no racer is in a tournament, the Rivals lobby and
+        a team match at the same time.
+        """
         cycle = int(self.economy_cycle) + 1
+        team_plan = self._team_race_plan_locked(cycle)
+        self.team_race = copy.deepcopy(team_plan) if isinstance(team_plan, dict) else None
         self.activity_cycle = cycle
-        self.activities = economy.plan_activities(self.racers, cycle)
+        team_ids = (team_plan or {}).get("racer_ids") or []
+        self.activities = economy.plan_activities(self.racers, cycle, team_racer_ids=team_ids)
         return dict(self.activities)
 
+    @staticmethod
+    def _valid_team_race_plan(raw: Any, cycle: int, racer_ids: set[int]) -> dict[str, Any] | None:
+        """Validate a saved whole-team pairing for a cycle; None when unusable."""
+        if not isinstance(raw, dict):
+            return None
+        try:
+            if int(raw.get("cycle", -1)) != int(cycle):
+                return None
+            tids = [int(x) for x in (raw.get("team_ids") or [])[:2]]
+            rids = sorted({int(x) for x in (raw.get("racer_ids") or [])})
+        except (TypeError, ValueError):
+            return None
+        if len(tids) != 2 or tids[0] <= 0 or tids[1] <= 0 or tids[0] == tids[1]:
+            return None
+        if not rids or not set(rids).issubset(racer_ids):
+            return None
+        mode = str(raw.get("mode") or "heads_up")
+        if mode not in ("heads_up", "bracket"):
+            return None
+        names = [str(x) for x in (raw.get("team_names") or [])[:2]]
+        while len(names) < 2:
+            names.append("")
+        return {"cycle": int(cycle), "team_ids": tids, "team_names": names, "racer_ids": rids,
+                "mode": mode, "seed": str(raw.get("seed") or ("auto-%d" % int(cycle))),
+                "signed_up": True}
+
     def _restore_activity_locked(self, raw: Any) -> bool:
-        """Load a saved plan for the current cycle; otherwise plan fresh and return False."""
+        """Load a saved single-activity plan for this cycle; otherwise plan fresh."""
         cycle = int(self.economy_cycle) + 1
         if isinstance(raw, dict) and isinstance(raw.get("bots"), dict):
             try:
@@ -556,15 +611,23 @@ class PlayerSim:
                 saved_cycle = -1
             if saved_cycle == cycle:
                 plan: dict[int, str] = {}
+                ok = True
+                known = {int(r["id"]) for r in self.racers}
                 for racer in self.racers:
                     act = raw["bots"].get(str(int(racer["id"])))
-                    if act not in ("rivals", "tournament"):
-                        plan = {}
+                    if act not in ("rivals", "tournament", "team_race"):
+                        ok = False
                         break
                     plan[int(racer["id"])] = str(act)
-                if plan:
+                team_plan = (self._valid_team_race_plan(raw.get("team_race"), cycle, known)
+                             if ok else None)
+                team_act_ids = {rid for rid, act in plan.items() if act == "team_race"}
+                # Older saves have no whole-team pairing: replan so the cycle's two
+                # teams get team-race activity instead of being in tournaments/lobby.
+                if ok and team_plan is not None and team_act_ids == set(team_plan["racer_ids"]):
                     self.activity_cycle = cycle
                     self.activities = plan
+                    self.team_race = team_plan
                     return True
         self._plan_activity_locked()
         return False
@@ -574,7 +637,7 @@ class PlayerSim:
         cycle = int(self.economy_cycle) + 1
         if cycle == int(self.activity_cycle):
             act = self.activities.get(int(racer["id"]))
-            if act in ("rivals", "tournament"):
+            if act in ("rivals", "tournament", "team_race"):
                 return str(act)
         return economy.planned_activity(racer, cycle)
 
@@ -660,6 +723,7 @@ class PlayerSim:
         """
         current = float(self._now() if now is None else now)
         applied_cycles = 0
+        latest_team_plan: dict[str, Any] | None = None
         bought: list[dict[str, Any]] = []
         moved: list[dict[str, Any]] = []
         part_purchases: list[dict[str, Any]] = []
@@ -677,19 +741,36 @@ class PlayerSim:
                 elapsed = current - self.economy_at
                 cycles = int(elapsed // economy.ECONOMY_CYCLE_SECONDS)
                 if cycles > 0:
-                    # Pay each cycle according to the activity fixed when that cycle began:
-                    # the first cycle uses the saved plan, any extra catch-up cycles are
-                    # decided from the wallets at that point.
+                    # Pay each cycle according to the single activity fixed when that
+                    # cycle began: the current cycle uses the saved plan (including its
+                    # whole-team pairing); any extra catch-up cycles draw their own
+                    # team pairing and wallet-gated Rivals/tournament roll.
                     first_cycle = self.economy_cycle + 1
                     fixed_cycle = int(self.activity_cycle)
                     fixed_plan = dict(self.activities)
+                    cycle_plans: dict[int, dict[str, Any] | None] = {}
+                    cycle_team_ids: dict[int, set[int]] = {}
+                    for cyc_i in range(first_cycle, first_cycle + cycles):
+                        plan_i = None
+                        if (cyc_i == fixed_cycle and isinstance(self.team_race, dict)
+                                and int(self.team_race.get("cycle", -1)) == cyc_i):
+                            plan_i = copy.deepcopy(self.team_race)
+                        else:
+                            plan_i = self._team_race_plan_locked(cyc_i)
+                        cycle_plans[cyc_i] = plan_i
+                        cycle_team_ids[cyc_i] = {int(x) for x in ((plan_i or {}).get("racer_ids") or [])}
+                    latest_team_plan = cycle_plans.get(first_cycle + cycles - 1)
 
                     def decide_activity(racer: dict[str, Any], cycle: int) -> str:
-                        if int(cycle) == fixed_cycle:
-                            act = fixed_plan.get(int(racer["id"]))
-                            if act in ("rivals", "tournament"):
+                        cyc_i = int(cycle)
+                        rid = int(racer["id"])
+                        if rid in cycle_team_ids.get(cyc_i, set()):
+                            return "team_race"
+                        if cyc_i == fixed_cycle:
+                            act = fixed_plan.get(rid)
+                            if act in ("rivals", "tournament", "team_race"):
                                 return str(act)
-                        return economy.planned_activity(racer, cycle)
+                        return economy.planned_activity(racer, cyc_i)
 
                     details = economy.advance_detailed(self.racers, first_cycle, cycles,
                                                        activity=decide_activity, events=self.tournaments)
@@ -805,7 +886,8 @@ class PlayerSim:
                 team_changed = True
             if applied_cycles:
                 cyc = int(self.economy_cycle)
-                ev = teams.simulate_cycle(block, self.racers, current, cyc)
+                ev = teams.simulate_cycle(block, self.racers, current, cyc,
+                                          team_race_plan=latest_team_plan)
                 team_changed = True
                 if ev.get("founded"):
                     f = ev["founded"]
@@ -877,15 +959,15 @@ class PlayerSim:
             return [int(r["id"]) for r in self._rivals_lobby_racers_locked(cycle)]
 
     def _run_bot_race_locked(self, now: float, seq: int) -> dict[str, Any] | None:
-        """One heads-up lobby-money race for SC and wallets; caller holds lock.
+        """One heads-up Rivals Strip race: friendly (SC only) or a cash stake; caller holds lock.
 
         Only Strip regulars assigned to Rivals for the current cycle are in the
         lobby; if fewer than two are present, the slot is skipped. Pair and
         race-day RT/ET variation are deterministic for the persisted race
-        sequence number. Both wallets must cover the higher of the two style
-        stakes, otherwise the slot is skipped with no wallet/SC change. Applies
-        the same symmetric Street Credit rule used everywhere else and moves
-        the stake from loser to winner; returns the event used by live display.
+        sequence number. The style-based friendly roll runs before the stake
+        check: a friendly race needs no wallet balance, moves no cash and still
+        changes Street Credit and W-L; a cash race needs both wallets to cover
+        the higher of the two style stakes or the slot is skipped.
         """
         lobby_bots = self._rivals_lobby_racers_locked()
         if len(lobby_bots) < 2:
@@ -894,10 +976,11 @@ class PlayerSim:
             return None
         rng = economy.race_rng(seq)
         a, b = rng.sample(lobby_bots, 2)
-        stake = economy.pair_stake(str(a.get("style", "")), str(b.get("style", "")))
+        friendly = economy.race_friendly(str(a.get("style", "")), str(b.get("style", "")), rng)
+        stake = 0 if friendly else economy.pair_stake(str(a.get("style", "")), str(b.get("style", "")))
         w1_before = max(0, int(a.get("wallet", 0)))
         w2_before = max(0, int(b.get("wallet", 0)))
-        if w1_before < stake or w2_before < stake:
+        if not friendly and (w1_before < stake or w2_before < stake):
             log("bot race #%d skipped: %s ($%d) vs %s ($%d) cannot cover $%d stake"
                 % (seq, a["name"], w1_before, b["name"], w2_before, stake))
             return None
@@ -910,8 +993,11 @@ class PlayerSim:
         sc = streetcred.sc_deltas(sc1_before, sc2_before, win1, bet=stake, crowd=crowd)
         sc1_after = max(0, sc1_before + int(sc["player_delta"]))
         sc2_after = max(0, sc2_before + int(sc["opponent_delta"]))
-        w1_after = w1_before + stake if win1 else w1_before - stake
-        w2_after = w2_before - stake if win1 else w2_before + stake
+        if friendly:
+            w1_after, w2_after = w1_before, w2_before
+        else:
+            w1_after = w1_before + stake if win1 else w1_before - stake
+            w2_after = w2_before - stake if win1 else w2_before + stake
         a["sc"], a["wallet"] = sc1_after, w1_after
         b["sc"], b["wallet"] = sc2_after, w2_after
         traces = economy.race_traces(p1, p2)
@@ -940,6 +1026,7 @@ class PlayerSim:
             "cycle": int(self.economy_cycle) + 1,
             "bet": int(stake),
             "stake": int(stake),
+            "friendly": bool(friendly),
             "crowd": int(crowd),
             "winner_id": int(winner["id"]),
             "loser_id": int(loser["id"]),
@@ -962,11 +1049,16 @@ class PlayerSim:
         winner_perf, loser_perf = (p1, p2) if win1 else (p2, p1)
         ledger.record_bot_race(self.ledger, seq=int(seq), now=float(now), cycle=race_cycle,
                                winner=winner, loser=loser, stake=int(stake), sc_stake=int(sc["stake"]),
-                               winner_perf=winner_perf, loser_perf=loser_perf)
-        log("bot race #%d: %s beat %s for $%d | rt/et %.3f/%.3f vs %.3f/%.3f | sc %d->%d vs %d->%d | wallets %d->%d vs %d->%d"
-            % (seq, winner["name"], loser["name"], stake, p1["rt"], p1["et"], p2["rt"], p2["et"],
-               sc1_before, sc1_after, sc2_before, sc2_after,
-               w1_before, w1_after, w2_before, w2_after))
+                               winner_perf=winner_perf, loser_perf=loser_perf, friendly=bool(friendly))
+        if friendly:
+            log("bot race #%d: %s beat %s in a friendly race | rt/et %.3f/%.3f vs %.3f/%.3f | sc %d->%d vs %d->%d | wallets unchanged %d/%d"
+                % (seq, winner["name"], loser["name"], p1["rt"], p1["et"], p2["rt"], p2["et"],
+                   sc1_before, sc1_after, sc2_before, sc2_after, w1_after, w2_after))
+        else:
+            log("bot race #%d: %s beat %s for $%d | rt/et %.3f/%.3f vs %.3f/%.3f | sc %d->%d vs %d->%d | wallets %d->%d vs %d->%d"
+                % (seq, winner["name"], loser["name"], stake, p1["rt"], p1["et"], p2["rt"], p2["et"],
+                   sc1_before, sc1_after, sc2_before, sc2_after,
+                   w1_before, w1_after, w2_before, w2_after))
         return event
 
     def bot_race_event(self, after: int | None = None) -> dict[str, Any]:
@@ -1024,17 +1116,20 @@ class PlayerSim:
                     scanned += 1
                     rng = economy.race_rng(seq)
                     a, b = rng.sample(copies, 2)
-                    stake = economy.pair_stake(str(a.get("style", "")), str(b.get("style", "")))
+                    friendly = economy.race_friendly(str(a.get("style", "")), str(b.get("style", "")), rng)
+                    stake = 0 if friendly else economy.pair_stake(str(a.get("style", "")), str(b.get("style", "")))
                     w1 = max(0, int(a.get("wallet", 0)))
                     w2 = max(0, int(b.get("wallet", 0)))
-                    if w1 < stake or w2 < stake:
+                    if not friendly and (w1 < stake or w2 < stake):
                         continue
                     p1 = economy.race_performance(a, rng)
                     p2 = economy.race_performance(b, rng)
                     win1 = p1["total"] <= p2["total"]
-                    # Track the same wallet movement the real race will apply on copies.
-                    a["wallet"] = w1 + stake if win1 else w1 - stake
-                    b["wallet"] = w2 - stake if win1 else w2 + stake
+                    # Track the same wallet movement the real race will apply on copies
+                    # (a friendly race moves no cash).
+                    if not friendly:
+                        a["wallet"] = w1 + stake if win1 else w1 - stake
+                        b["wallet"] = w2 - stake if win1 else w2 + stake
                     id1, id2 = int(a["id"]), int(b["id"])
                     # A racer can be in only one pending race in the queue preview.
                     # This slot still settles the copied wallets above because the real
@@ -1055,7 +1150,8 @@ class PlayerSim:
                             "color": str(r.get("color", "")), "style": str(r.get("style", "")),
                         }
 
-                    races.append({"seq": int(seq), "stake": int(stake),
+                    races.append({"seq": int(seq), "stake": int(stake), "bet": int(stake),
+                                  "friendly": bool(friendly),
                                   "r1": preview(a), "r2": preview(b)})
             return {
                 "ok": True,
@@ -1089,6 +1185,8 @@ class PlayerSim:
                 "bot_race_held": bool(self._bot_holds_active_locked(now)),
                 "current_cycle": int(self.economy_cycle) + 1,
                 "rivals_lobby_ids": [int(r["id"]) for r in self._rivals_lobby_racers_locked()],
+                "team_race_plan": copy.deepcopy(self.team_race),
+                "team_race_ids": list((self.team_race or {}).get("racer_ids") or []),
                 "ledger_started_at": float(self.ledger.get("started_at", 0) or 0),
                 "rent_next_at": float(self.ledger.get("rent_next_at", 0) or 0),
                 "bots_with_home": sum(1 for r in self.racers
@@ -1305,6 +1403,7 @@ class PlayerSim:
         p = dict(racer)
         p["activity"] = activity
         p["in_lobby"] = activity == "rivals"
+        p["in_team_race"] = activity == "team_race"
         p["cycle"] = cycle
         p.update(self._team_fields_locked(racer.get("id")))
         return p

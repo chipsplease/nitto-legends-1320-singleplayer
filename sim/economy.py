@@ -10,13 +10,17 @@ wins, and gets the stacked first-place purse only when it wins all five rounds.
 The numbers are mock placeholders, not recovered server data.
 
 Milestone 23: every rookie bot starts with $0, so seed wallets are $0. Activity
-for a cycle is decided when the cycle starts (the style roll below plus a wallet
-check): a Strip regular only enters the Rivals lobby when its wallet covers its
+for a cycle is fixed when the cycle starts, and every bot has exactly one of
+three activities (Milestone 37): ``tournament`` (bracket payout at the end),
+``rivals`` (in the Rivals Strip lobby racing heads-up cash or friendly races;
+no passive payout) or ``team_race`` (a bot racer on one of the two whole bot
+teams picked for that cycle's automatic Team Rivals match; no passive payout).
+Individual rivals/tournament choices use the style roll below plus a wallet
+check: a Strip regular only enters the Rivals lobby when its wallet covers its
 own style's race stake, otherwise it spends the cycle in a tournament earning
-tournament money. With every wallet at $0 all 39 rookies start in tournaments
-and the Rivals lobby is empty. PlayerSim keeps that cycle plan fixed until the
-next boundary so a mid-cycle race result cannot change a bot's activity for the
-cycle it is already in (see economy.plan_activities).
+tournament money. PlayerSim keeps the whole plan fixed until the next boundary
+so a mid-cycle race result cannot change a bot's activity for the cycle it is
+already in (see economy.plan_activities).
 """
 from __future__ import annotations
 
@@ -34,19 +38,30 @@ AMATEUR_ROUND_PRIZE = 100
 AMATEUR_ROUNDS = 5
 
 # Milestone 18 placeholder bot activities (user-confirmed, not recovered server
-# constants): every bot spends a 6-minute cycle doing exactly one thing. Each
-# cycle every Strip regular (5001-5008 and the extra 5032-5039 lobby regulars)
+# constants): every bot spends a 6-minute cycle doing exactly one of three things:
+#   1. tournament   - a computer tournament bracket that cycle, paid at the end;
+#   2. rivals       - in the Rivals Strip lobby racing heads-up (cash or friendly);
+#   3. team_race    - one of the two whole bot teams picked for that cycle's
+#                     automatic Team Rivals race (no passive cycle payout).
+# Each cycle every Strip regular (5001-5008 and the extra 5032-5039 lobby regulars)
 # rolls a style-weighted chance to be in the Rivals Strip lobby (hustler/high
 # roller 75% Rivals, grinder/saver 25% Rivals); bots not in the lobby are in an
 # Amateur tournament that cycle and receive their style's cycle payout at the
 # 6-minute mark. Lobby bots earn/lose money only through actual heads-up bot
-# races (never a passive payout). Only the Rivals-activity bots appear in the
-# lobby. Non-Strip roster racers (5009-5031) are always in tournaments and never
-# in this lobby. The extra 5032-5039 regulars are lobby/economy bots outside the
-# 31-seat tournament ladder (they carry tournament=false in sim/tournaments.json).
+# races (never a passive payout); friendly races move Street Credit only. Only the
+# Rivals-activity bots appear in room 1; only match racers appear in Team Rivals
+# Strip room 2 while their match runs. Non-Strip roster racers (5009-5031) are
+# never in the Rivals lobby (tournament, or team race when their team is picked).
+# The extra 5032-5039 regulars are lobby/economy bots outside the 31-seat
+# tournament ladder (they carry tournament=false in sim/tournaments.json).
 STRIP_REGULAR_IDS = frozenset(range(5001, 5009)) | frozenset(range(5032, 5040))
 HEAD_TO_HEAD_STYLES = frozenset({"hustler", "high_roller"})
 RIVALS_CHANCE_PCT = {"hustler": 75, "high_roller": 75, "grinder": 25, "saver": 25}
+# Style-based friendly preference (user-confirmed): cautious styles ask for a
+# no-wager friendly about half the time, aggressive styles mostly race for cash.
+# A pairing is friendly when either racer's style roll succeeds (so the pairing's
+# chance is the higher of the two style chances; overall roughly 30% of lobby races).
+RIVALS_FRIENDLY_CHANCE_PCT = {"grinder": 50, "saver": 50, "hustler": 10, "high_roller": 10}
 
 # Bot races between lobby bots flow every 30-60 s of live server time; both
 # bots must cover the higher of their two style stakes or the slot is skipped.
@@ -202,9 +217,18 @@ def planned_activity(racer: dict[str, Any], cycle: int) -> str:
     return "rivals" if can_afford_rivals(racer) else "tournament"
 
 
-def plan_activities(racers: list[dict[str, Any]], cycle: int) -> dict[int, str]:
-    """Decide every racer's activity for one cycle from the wallets right now."""
-    return {int(r["id"]): planned_activity(r, cycle) for r in racers}
+def plan_activities(racers: list[dict[str, Any]], cycle: int,
+                    team_racer_ids: Any | None = None) -> dict[int, str]:
+    """Decide every racer's single activity for one cycle from the wallets right now.
+
+    ``team_racer_ids`` are the bot racers on the two whole teams picked for that
+    cycle's Team Rivals match; they get ``team_race`` instead of the individual
+    Rivals/tournament roll, so nobody is in a tournament bracket, the Rivals
+    lobby and a team match at the same time.
+    """
+    team_ids = {int(x) for x in (team_racer_ids or ())}
+    return {int(r["id"]): ("team_race" if int(r["id"]) in team_ids else planned_activity(r, cycle))
+            for r in racers}
 
 
 def in_rivals_lobby(racer: dict[str, Any], cycle: int) -> bool:
@@ -314,6 +338,21 @@ def style_stake(style: str) -> int:
 def pair_stake(style_a: str, style_b: str) -> int:
     """Both racers bet one equal stake: the higher of their two style tiers."""
     return max(style_stake(style_a), style_stake(style_b))
+
+
+def friendly_chance(style: str) -> float:
+    """A style's chance (0..1) to propose a no-wager friendly Rivals race."""
+    return float(RIVALS_FRIENDLY_CHANCE_PCT.get(str(style), 10)) / 100.0
+
+
+def pair_friendly_chance(style_a: str, style_b: str) -> float:
+    """Chance a pairing is friendly: the higher of the two styles' friendly lean."""
+    return max(friendly_chance(style_a), friendly_chance(style_b))
+
+
+def race_friendly(style_a: str, style_b: str, rng: random.Random) -> bool:
+    """Seeded style-based decision: friendly (True) or a cash-stake race (False)."""
+    return rng.random() < pair_friendly_chance(style_a, style_b)
 
 
 def race_gap_seconds(rng: random.Random | None = None) -> float:

@@ -137,6 +137,14 @@ class Viewer:
         self.team_room_ready = True
         self.sent: list[dict] = []
         self.gcs: list[tuple] = []
+        self.team_roster_ids: set[int] = set()
+        self.roster_events: list[list[int]] = []
+
+    def sync_team_roster(self, entries):
+        desired = {int(p["id"]): p for p in (entries or []) if isinstance(p, dict) and p.get("id") is not None}
+        if set(desired) != self.team_roster_ids:
+            self.roster_events.append(sorted(desired))
+        self.team_roster_ids = set(desired)
 
     def send(self, fields):
         self.sent.append(parse_props(fields))
@@ -224,6 +232,10 @@ check(wait_until(lambda: len(svc.team_races_log) >= 1 and director.current is No
 acs = v_a.acs()
 check(acs == ["TRRA", "TRA", "I", "I", "R3", "RW", "TRA", "I", "I", "R3", "RW", "TRF"],
       f"stock race sequence for a 2-match race: TRRA, then TRA/I/I/R3/RW per match, then TRF (got {acs})")
+p6 = [5003, 5011, 5014, 5017]
+check(v_a.roster_events == [p6, []] and director.summary()["active_racer_ids"] == []
+      and svc.team_races_log[0]["racer_ids"] == p6,
+      f"Team Rivals Strip room list: the 4 match racers enter for race 6 and leave after the result; record lists them (events={v_a.roster_events})")
 trra = ET.fromstring(str(v_a.of("TRRA")[0]["d"]))
 check(trra.tag == "m" and trra.attrib["id"] == "6" and trra.attrib["h"] == "1" and trra.attrib["ti1"] == "4"
       and trra.attrib["ti2"] == "9" and trra.attrib["sc1"] == "30" and trra.attrib["sc2"] == "20"
@@ -290,6 +302,8 @@ check(wait_until(lambda: len(svc2.team_races_log) >= 1 and dir2.current is None)
 bacs = v_b.acs()
 check(bacs == ["TRRA", "TRA", "I", "I", "R3", "RW", "TRA", "I", "I", "R3", "RW", "TRF"],
       f"replay uses the same full stock sequence (got {bacs})")
+check(v_b.roster_events == [p6, []] and dir2.summary()["active_racer_ids"] == [],
+      "replayed race also adds only its 4 match racers to the room and removes them after the result")
 btras = [ET.fromstring(str(m["d"])) for m in v_b.of("TRA")]
 check(btras[0].attrib["b1"] == "13.444" and btras[0].attrib["b2"] == "15.675"
       and btras[1].attrib["b1"] == "14.693" and btras[1].attrib["b2"] == "15.411",
@@ -322,6 +336,10 @@ r9 = make_race(9, "heads_up", "team1", tiny=True)
 sim3.tp = {"rivals": [copy.deepcopy(r8), copy.deepcopy(r5)]}
 dir3.poll_once()
 time.sleep(0.06)
+check(dir3.current is not None and int(dir3.current["id"]) == 8
+      and dir3.summary()["active_racer_ids"] == p6
+      and v_c.roster_events and v_c.roster_events[-1] == p6,
+      f"while race 8 is playing its 4 match racers are the active Team Rivals Strip roster (events={v_c.roster_events})")
 v_d = Viewer("D")
 svc3.add_client(svc3.rooms[2], v_d)
 # race 9 arrives while race 8 is still being hosted: it must wait in the queue.
@@ -562,6 +580,78 @@ rc1.on_command("GTR", ["GTR"])
 check(sent1[-1].get("ac") == "GTR" and sent1[-1].get("d") == "<queue></queue>" and not rc1.team_room_ready,
       "GTR outside the Team Rivals Strip keeps the old queue reply and does not start team room chat")
 
+
+# --- room 2 roster: only humans plus racers in the active match; UCU adds/removes them ---
+svc_r = rivals_mod.RivalsService()
+dir_r = rivals_mod.TeamRivalsDirector(svc_r, None, lambda *a, **k: None, timings=FAST)
+svc_r.team_director = dir_r
+sink_r: list[dict] = []
+rc_human = rivals_mod.RivalsClient(lambda fields: sink_r.append(parse_props(fields)), lambda *a, **k: None, svc_r)
+rc_human.bind("HUMAN", FakeTeamState(tsim))
+rc_human.room_id = 2
+svc_r.add_client(svc_r.rooms[2], rc_human)
+sink_v: list[dict] = []
+rc_view = rivals_mod.RivalsClient(lambda fields: sink_v.append(parse_props(fields)), lambda *a, **k: None, svc_r)
+rc_view.bind("VIEW", FakeTeamState(tsim))
+rc_view.room_id = 2
+room2 = svc_r.rooms[2]
+idle_users = ET.fromstring(rc_view.users_xml(room2))
+idle_ids = [u.attrib["i"] for u in idle_users]
+check(idle_ids == ["1"] and not any(i in rc_view.users_xml(room2) for i in ("5001", "5003", "5039")),
+      f"Team Rivals Strip is empty between matches: only the human Tester is listed, none of the 39 simulated racers: {idle_ids}")
+act = [
+    {"id": 5003, "name": "ClutchCody", "team_id": 4, "car_id": 90003, "role": "player"},
+    {"id": 5011, "name": "SleeperSeth", "team_id": 9, "car_id": 90011, "role": "player"},
+]
+with dir_r.lock:
+    dir_r.active_racers = {int(p["id"]): p for p in act}
+active_users = ET.fromstring(rc_view.users_xml(room2))
+by_id = {u.attrib["i"]: u.attrib for u in active_users}
+check(list(by_id) == ["1", "5003", "5011"] and by_id["5003"]["ti"] == "4" and by_id["5011"]["ti"] == "9"
+      and len(active_users) == 3,
+      f"during a match the Team Rivals Strip lists only Tester and the match racers with their team ids: {list(by_id)}")
+rc_view.team_roster_ids = set()
+sink_v.clear()
+rc_view.sync_team_roster(act)
+ucu_add = [m for m in sink_v if m.get("ac") == "UCU"]
+add_nodes = ET.fromstring(str(ucu_add[0]["d"])) if ucu_add else ET.Element("empty")
+check(len(ucu_add) == 1 and [u.attrib["i"] for u in add_nodes] == ["5003", "5011"]
+      and all(u.attrib.get("ul") == "0" and u.attrib.get("ti") in ("4", "9") and u.attrib.get("un") for u in add_nodes)
+      and rc_view.team_roster_ids == {5003, 5011},
+      "sync_team_roster adds only new match racers with stock UCU ul=0 nodes carrying id, name, team and member status")
+sink_v.clear()
+rc_view.sync_team_roster(act)
+check(not sink_v, "syncing the same match roster again sends nothing (no duplicate UCU adds for a mid-race newcomer)")
+sink_v.clear()
+rc_view.sync_team_roster([])
+ucu_del = [m for m in sink_v if m.get("ac") == "UCU"]
+del_nodes = ET.fromstring(str(ucu_del[0]["d"])) if ucu_del else ET.Element("empty")
+check(len(ucu_del) == 1 and [(u.attrib["i"], u.attrib.get("ul")) for u in del_nodes] == [("5003", "1"), ("5011", "1")]
+      and rc_view.team_roster_ids == set(),
+      "after the WINNING TEAM hold sync_team_roster removes both match racers with stock UCU ul=1 nodes")
+sink_v.clear()
+rc_view.send_users(room2)
+lrcu = [m for m in sink_v if m.get("ac") == "LRCU"]
+lrcu_ids = [u.attrib["i"] for u in ET.fromstring(str(lrcu[0]["d"]))] if lrcu else []
+check(lrcu_ids == ["1", "5003", "5011"] and rc_view.team_roster_ids == {5003, 5011},
+      f"full LRCU sent to a client entering mid-match already includes the active match racers: {lrcu_ids}")
+sink_v.clear()
+rc_view.sync_team_roster(act)
+check(not sink_v, "a client whose LRCU already listed the active match racers gets no duplicate UCU when attached at the next boundary")
+rc_view.on_lrcr2(["LRCR2", "5", "8"])
+lr = [m for m in sink_v if m.get("ac") == "LRCR2"]
+node = ET.fromstring(str(lr[0]["d"])) if lr else ET.Element("empty")
+r2node = [r for r in node if r.attrib.get("cid") == "2"]
+check(bool(r2node) and r2node[0].attrib.get("rc") == "3",
+      f"LRCR2 area 8 counts Team Rivals Strip occupants as humans + active match racers only (Tester + 2): {r2node[0].attrib if r2node else None}")
+with dir_r.lock:
+    dir_r.active_racers = {}
+sink_v.clear()
+rc_view.on_lrcr2(["LRCR2", "5", "8"])
+node_idle = ET.fromstring(str([m for m in sink_v if m.get("ac") == "LRCR2"][0]["d"]))
+r2idle = [r for r in node_idle if r.attrib.get("cid") == "2"]
+check(bool(r2idle) and r2idle[0].attrib.get("rc") == "1",
+      f"between matches the room count drops back to just the human(s) in the room: {r2idle[0].attrib if r2idle else None}")
 
 print(f"test_team_client: {CHECKS[0]} checks, {len(FAILS)} failed")
 if FAILS:

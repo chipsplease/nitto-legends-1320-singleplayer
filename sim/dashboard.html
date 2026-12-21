@@ -1124,6 +1124,7 @@ tr.detail-row td { padding: 0 10px 12px; background: rgba(245, 185, 66, .045); b
     all: { label: "All", fn: () => true },
     team: { label: "In a team", fn: v => !!teamFor(v) },
     lobby: { label: "In Rivals lobby", fn: v => v.in_lobby },
+    teamrace: { label: "In a team race", fn: v => v.activity === "team_race" },
     parts: { label: "Fitted parts", fn: v => (v.parts_count || 0) > 0 },
     home: { label: "Bought a home", fn: v => v.location_id !== 100 },
     cars: { label: "2+ cars", fn: v => v.cars_owned >= 2 },
@@ -1135,7 +1136,7 @@ tr.detail-row td { padding: 0 10px 12px; background: rgba(245, 185, 66, .045); b
     location: v => v.location_id, cars: v => v.cars_owned,
     wallet: v => v.wallet, profit: v => v.profit, income: v => v.income, spending: v => v.spending,
     record: v => { const g = v.wins + v.losses; return g ? v.wins / g : -1; },
-    streak: v => v.streak, sc: v => v.sc, activity: v => v.in_lobby ? 1 : 0,
+    streak: v => v.streak, sc: v => v.sc, activity: v => ({tournament: 0, rivals: 1, team_race: 2}[v.activity] || 0),
     bestet: v => (v.timing && v.timing.best_et != null) ? v.timing.best_et : 999,
     parts: v => v.parts_count || 0,
   };
@@ -1295,7 +1296,8 @@ tr.detail-row td { padding: 0 10px 12px; background: rgba(245, 185, 66, .045); b
       const carsTag = v.cars_owned > 1
         ? '<span class="mini-tag teal">' + v.cars_owned + ' cars</span><small>' + (v.cars_bought > 0 ? v.cars_bought + " bought" : "already owned") + "</small>"
         : '<span class="muted">' + v.cars_owned + "</span>";
-      const act = v.in_lobby ? '<span class="mini-tag green">RIVALS</span>' : '<span class="mini-tag blue">TOURNAMENT</span>';
+      const act = v.activity === "rivals" ? '<span class="mini-tag green">RIVALS</span>'
+        : (v.activity === "team_race" ? '<span class="mini-tag teal">TEAM RACE</span>' : '<span class="mini-tag blue">TOURNAMENT</span>');
       const tm = v.timing || {};
       const bestEt = (tm.best_et != null) ? (esc(fmtSec(tm.best_et)) + " s") : '<span class="muted">-</span>';
       const partsTag = (v.parts_count || 0)

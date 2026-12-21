@@ -1849,24 +1849,64 @@ def start_team_rivals(block: dict[str, Any], racers: list[dict[str, Any]], team1
     return 1, {"race": race}
 
 
-def _auto_team_rivals(block: dict[str, Any], racers: list[dict[str, Any]], now: float, cycle: int) -> dict[str, Any] | None:
+def auto_rivals_pair(block: dict[str, Any], racers: list[dict[str, Any]], cycle: int) -> dict[str, Any] | None:
+    """Pick the two whole bot teams that play the automatic Team Rivals race for a cycle.
+
+    Eligible teams have only bot members and at least two bot racers. The pair is
+    a deterministic seeded sample of eligible teams (one match per cycle; repeat
+    matchups are possible). The returned plan names both teams, every bot racer on
+    them (the activity assignment for the cycle), the race mode and the seed.
+    """
+    if not isinstance(block, dict) or not isinstance(block.get("teams"), dict):
+        return None
+    rmap = _racer_map(racers)
+    eligible: list[tuple[dict[str, Any], list[dict[str, Any]]]] = []
+    for t in iter_teams(block):
+        members = list((t.get("members") or {}).values())
+        bots = _team_bots(t, rmap)
+        if members and all(m.get("kind") == "bot" for m in members) and len(bots) >= TEAM_RIVALS_MIN_MATCHES:
+            eligible.append((t, bots))
+    if len(eligible) < 2:
+        return None
+    rng = random.Random("nitto-team-rivals-auto-%d" % int(cycle))
+    pick1, pick2 = rng.sample(eligible, 2)
+    t1, bots1 = pick1
+    t2, bots2 = pick2
+    bracket = (int(cycle) % 3 == 0)
+    return {
+        "cycle": int(cycle),
+        "team_ids": [int(t1["id"]), int(t2["id"])],
+        "team_names": [str(t1.get("name") or ""), str(t2.get("name") or "")],
+        "racer_ids": sorted(int(m["i"]) for m in bots1 + bots2),
+        "mode": "bracket" if bracket else "heads_up",
+        "seed": "auto-%d" % int(cycle),
+        "signed_up": True,
+    }
+
+
+def _auto_team_rivals(block: dict[str, Any], racers: list[dict[str, Any]], now: float, cycle: int,
+                      plan: dict[str, Any] | None = None) -> dict[str, Any] | None:
     rivals = block.setdefault("rivals", {"next_id": 1, "last_cycle": 0, "races": [], "total_races": 0})
     last = _int(rivals.get("last_cycle"), 0)
     rivals["last_cycle"] = max(last, int(cycle))
     if last >= int(cycle):
         return None
-    rmap = _racer_map(racers)
-    eligible = []
-    for t in iter_teams(block):
-        members = list(t["members"].values())
-        if members and all(m.get("kind") == "bot" for m in members) and len(_team_bots(t, rmap)) >= TEAM_RIVALS_MIN_MATCHES:
-            eligible.append(t)
-    if len(eligible) < 2:
+    if plan is None:
+        plan = auto_rivals_pair(block, racers, cycle)
+    if not isinstance(plan, dict):
         return None
-    rng = random.Random("nitto-team-rivals-auto-%d" % int(cycle))
-    t1, t2 = rng.sample(eligible, 2)
-    bracket = (int(cycle) % 3 == 0)
-    return _run_team_rivals(block, racers, t1, t2, now, cycle, bracket, "auto-%d" % int(cycle))
+    try:
+        tid1, tid2 = (int(x) for x in (plan.get("team_ids") or [])[:2])
+    except (TypeError, ValueError):
+        return None
+    teams_by_id = block.get("teams") or {}
+    t1 = teams_by_id.get(str(tid1))
+    t2 = teams_by_id.get(str(tid2))
+    if not isinstance(t1, dict) or not isinstance(t2, dict) or t1 is t2:
+        return None
+    bracket = str(plan.get("mode") or "").lower() == "bracket"
+    seed = str(plan.get("seed") or ("auto-%d" % int(cycle)))
+    return _run_team_rivals(block, racers, t1, t2, now, cycle, bracket, seed)
 
 
 # --- new bot-founded teams after the initial six ------------------------------
@@ -1963,18 +2003,33 @@ def maybe_found_bot_team(block: dict[str, Any], racers: list[dict[str, Any]], no
 
 # --- cycle / time simulation and dashboard summary ----------------------------
 
-def simulate_cycle(block: dict[str, Any], racers: list[dict[str, Any]], now: float, cycle: int) -> dict[str, Any]:
+def simulate_cycle(block: dict[str, Any], racers: list[dict[str, Any]], now: float, cycle: int,
+                   team_race_plan: dict[str, Any] | None = None) -> dict[str, Any]:
     """Apply one economy cycle's mock team play (chat, elections, Rivals, new teams).
 
     Called once per completed economy cycle by PlayerSim.tick.  After a long
     downtime only the latest cycle's activity runs, so missed cycles never cause
-    a burst of races, messages or teams.
+    a burst of races, messages or teams. ``team_race_plan`` is the whole-team
+    pairing chosen when that cycle started (the two teams whose members spent
+    the cycle on team-race activity); without it a pair is drawn deterministically.
     """
     events: dict[str, Any] = {"founded": None, "chats": 0, "election_started": None, "rivals": None}
     if not isinstance(block, dict) or not isinstance(block.get("teams"), dict):
         return events
     rmap = _racer_map(racers)
     nf = float(now)
+    # Run the cycle's whole-team match before any new bot-founded team moves racers
+    # at this boundary, so the teams that signed up for the cycle still have the
+    # members that earned team-race activity for it.
+    race = _auto_team_rivals(block, racers, nf, cycle, plan=team_race_plan)
+    if race is not None:
+        events["rivals"] = {"id": race["id"], "summary": race["summary"],
+                            "winner_id": race["winner_id"], "loser_id": race["loser_id"],
+                            "team_ids": [int((race.get("team1") or {}).get("id", 0) or 0),
+                                         int((race.get("team2") or {}).get("id", 0) or 0)],
+                            "racer_ids": [int(m["id"]) for mt in (race.get("matches") or [])
+                                          for m in ((mt.get("a") or {}), (mt.get("b") or {}))
+                                          if isinstance(m, dict) and m.get("id") is not None]}
     founded = maybe_found_bot_team(block, racers, nf, cycle)
     if founded:
         events["founded"] = founded
@@ -2005,10 +2060,6 @@ def simulate_cycle(block: dict[str, Any], racers: list[dict[str, Any]], now: flo
                 events["election_started"] = {"id": _int(extra["election"]["id"], 0), "team_id": tid,
                                               "team_name": team["name"]}
                 break
-    race = _auto_team_rivals(block, racers, nf, cycle)
-    if race is not None:
-        events["rivals"] = {"id": race["id"], "summary": race["summary"],
-                            "winner_id": race["winner_id"], "loser_id": race["loser_id"]}
     return events
 
 

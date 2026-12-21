@@ -373,8 +373,10 @@ try:
     sim_car = playersim.PlayerSim(save_path=tmp / "playersim_cycle.json", now_fn=lambda: clock_c[0], buy_parts=False)
     with sim_car.lock:
         sim_car.bot_race_at = clock_c[0] + 10_000_000.0
-    tour_ids = [int(r["id"]) for r in sim_car.racers if economy.activity_for(r, 1) == "tournament" and int(r.get("cars_owned", 1)) == 1]
-    c_both, c_car_only = tour_ids[0], tour_ids[1]
+    tour_ids = [rid for rid, act in sim_car.activities.items()
+                if act == "tournament" and int(sim_car.by_id[rid].get("cars_owned", 1)) == 1]
+    tour_ids.sort()
+    c_both = tour_ids[0]
 
     def rig_wallet(sim_obj: playersim.PlayerSim, rid: int, new_wallet: int) -> None:
         with sim_obj.lock:
@@ -386,35 +388,48 @@ try:
 
     roster_c = [dict(r) for r in sim_car.racers]
     payout_c = {int(r["id"]): economy.cycle_result(r, roster_c, 1, sim_car.tournaments)["prize"] for r in roster_c}
-    d_both = payout_c[c_both]
-    d_car = payout_c[c_car_only]
     # Milestone 34 car shopping rig: after payout c_both has $12,000 (chosen car then
-    # Newburge move), c_car_only has $11,250 (chosen car, then under $500 for Newburge).
+    # Newburge move); c_car_only is a second tournament bot that wants a different car
+    # at $11,250 and is left under $500 after buying it (so it stays in Toreno).
     target_both, target_car = 12000, 11250
     models_c = carshop.cash_models(sim_car.dealer_models)
     choice_both = carshop.choose_car(dict(copy.deepcopy(sim_car.by_id[c_both]), wallet=target_both),
                                      models_c, sim_car.parts_catalog)
-    choice_car = carshop.choose_car(dict(copy.deepcopy(sim_car.by_id[c_car_only]), wallet=target_car),
-                                    models_c, sim_car.parts_catalog)
-    check(choice_both is not None and choice_car is not None
+    c_car_only = next((rid for rid in tour_ids[1:]
+                       if (ch := carshop.choose_car(dict(copy.deepcopy(sim_car.by_id[rid]), wallet=target_car),
+                                                    models_c, sim_car.parts_catalog)) is not None
+                       and ch["model"]["id"] != choice_both["model"]["id"]
+                       and int(ch["model"]["price"]) > target_car - 500), None)
+    choice_car = (carshop.choose_car(dict(copy.deepcopy(sim_car.by_id[c_car_only]), wallet=target_car),
+                                     models_c, sim_car.parts_catalog) if c_car_only is not None else None)
+    check(c_car_only is not None and choice_both is not None and choice_car is not None
           and choice_both["model"]["id"] != choice_car["model"]["id"]
+          and choice_both["model"]["price"] <= target_both - 500
           and max(payout_c.values()) < 4700,
-          f"dashboard car rig: the two funded bots want different cars and no other payout reaches the $4,700 minimum purchase: {choice_both and choice_both['model']['name']} / {choice_car and choice_car['model']['name']} max payout={max(payout_c.values())}")
+          f"dashboard car rig: the two funded tournament bots want different cars and no other payout reaches the $4,700 minimum purchase: {choice_both and choice_both['model']['name']} / {choice_car and choice_car['model']['name']} max payout={max(payout_c.values())}")
+    if c_car_only is None or choice_both is None or choice_car is None:
+        raise SystemExit("dashboard rig: no pair of tournament bots with different car choices")
+    d_both = payout_c[c_both]
+    d_car = payout_c[c_car_only]
     p_both = int(choice_both["model"]["price"])
     p_car = int(choice_car["model"]["price"])
     rig_wallet(sim_car, c_both, target_both - d_both)        # payout brings wallet to $12,000
     rig_wallet(sim_car, c_car_only, target_car - d_car)      # payout brings wallet to $11,250
     old_et_both, old_et_car = float(sim_car.by_id[c_both]["et"]), float(sim_car.by_id[c_car_only]["et"])
-    # A Rivals lobby bot with exactly $500 buys Newburge down to $0; one with $499 stays in Toreno.
-    # Rookies all start cycle 1 in tournaments, so put one pure-roll Rivals bot into the fixed
-    # cycle-1 plan as a test rig (it must not be one of the two tournament rigs above).
+    # A bot with exactly $500 buys Newburge down to $0; one with $499 stays in Toreno.
+    # Rookies all start cycle 1 in a tournament or the whole-team pairing, so put one
+    # ordinary tournament bot (not in that pairing, nor one of the two car rigs) into
+    # the fixed cycle-1 plan as a Rivals-lobby test rig.
+    team1_ids = set(int(x) for x in (sim_car.team_race or {}).get("racer_ids") or [])
     lobby_ids = [int(r["id"]) for r in sim_car.racers
-                 if economy.activity_for(r, 1) == "rivals" and int(r["id"]) not in (c_both, c_car_only)]
+                 if sim_car.activities.get(int(r["id"])) == "tournament"
+                 and int(r["id"]) not in (c_both, c_car_only) and int(r["id"]) not in team1_ids]
     c_home = lobby_ids[0]
     rig_wallet(sim_car, c_home, 500)
     sim_car.activities[c_home] = "rivals"
     c_too_little = next((int(r["id"]) for r in sim_car.racers
-                         if economy.activity_for(r, 1) == "tournament" and int(r["id"]) not in (c_both, c_car_only)
+                         if sim_car.activities.get(int(r["id"])) == "tournament"
+                         and int(r["id"]) not in (c_both, c_car_only, c_home)
                          and 0 <= payout_c[int(r["id"])] <= 499), None)
     if c_too_little is not None:
         d_tl = payout_c[c_too_little]

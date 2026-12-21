@@ -724,8 +724,12 @@ def _race_perf_fields(prefix: str, perf: Any, racer: dict[str, Any] | None = Non
 def record_bot_race(ledger: dict[str, Any], seq: int, now: float, cycle: int,
                     winner: dict[str, Any], loser: dict[str, Any], stake: int,
                     sc_stake: int = 0, winner_perf: dict[str, Any] | None = None,
-                    loser_perf: dict[str, Any] | None = None) -> dict[str, Any]:
-    """Book one settled bot-vs-bot Rivals race: W/L, streaks, race history and both wallets."""
+                    loser_perf: dict[str, Any] | None = None, friendly: bool = False) -> dict[str, Any]:
+    """Book one settled bot-vs-bot Rivals race: W/L, streaks, race history and both wallets.
+
+    A friendly race is recorded with stake 0 and ``friendly=True``; W-L, streaks and
+    time slips still update, and the zero wallet record calls are ignored.
+    """
     stake = int(stake)
     wid, lid = int(winner["id"]), int(loser["id"])
     wname, lname = str(winner["name"]), str(loser["name"])
@@ -746,7 +750,7 @@ def record_bot_race(ledger: dict[str, Any], seq: int, now: float, cycle: int,
     race: dict[str, Any] = {
         "seq": int(seq), "at": float(now), "cycle": int(cycle),
         "winner_id": wid, "winner_name": wname, "loser_id": lid, "loser_name": lname,
-        "stake": stake, "sc_stake": int(sc_stake),
+        "stake": stake, "sc_stake": int(sc_stake), "friendly": bool(friendly),
     }
     race.update(_race_perf_fields("winner", winner_perf, winner))
     race.update(_race_perf_fields("loser", loser_perf, loser))
@@ -946,7 +950,7 @@ def snapshot(ledger: dict[str, Any], racers: list[dict[str, Any]], locations: li
     totals: dict[str, Any] = {
         "wallet_total": 0, "opening_total": 0, "profit_total": 0, "ledger_profit_total": 0,
         "income_total": 0, "spending_total": 0,
-        "bots_in_lobby": 0, "bots_with_home": 0, "homes_bought": 0, "cars_bought": 0,
+        "bots_in_lobby": 0, "bots_in_team_race": 0, "bots_with_home": 0, "homes_bought": 0, "cars_bought": 0,
         "cars_owned_total": 0, "rent_paid_total": 0,
         "parts_bought": 0, "parts_spent_total": 0, "bots_with_parts": 0,
         "timing_runs_total": 0,
@@ -982,8 +986,10 @@ def snapshot(ledger: dict[str, Any], racers: list[dict[str, Any]], locations: li
                         else economy.planned_activity(r, cycle))
         else:
             lobby_ids = {int(x) for x in (meta.get("rivals_lobby_ids") or [])}
-            activity = "rivals" if rid in lobby_ids else "tournament"
+            team_ids = {int(x) for x in (meta.get("team_race_ids") or [])}
+            activity = "team_race" if rid in team_ids else ("rivals" if rid in lobby_ids else "tournament")
         in_lobby = activity == "rivals"
+        in_team_race = activity == "team_race"
         since = r.get("location_since")
         try:
             since_f = float(since) if since is not None else None
@@ -1036,7 +1042,7 @@ def snapshot(ledger: dict[str, Any], racers: list[dict[str, Any]], locations: li
             "wins": fin["wins"], "losses": fin["losses"], "streak": fin["streak"],
             "best_win_streak": fin["best_win_streak"], "worst_loss_streak": fin["worst_loss_streak"],
             "last_race_at": fin["last_race_at"], "last_race_seq": fin["last_race_seq"],
-            "activity": activity, "in_lobby": in_lobby,
+            "activity": activity, "in_lobby": in_lobby, "in_team_race": in_team_race,
             "location_id": lid, "location_name": str(loc["name"]), "location_since": since_f,
             "location": {"id": lid, "name": str(loc["name"]),
                          "move_fee_cash": int(loc.get("move_fee_cash", 0)),
@@ -1067,6 +1073,8 @@ def snapshot(ledger: dict[str, Any], racers: list[dict[str, Any]], locations: li
         totals["cars_owned_total"] += cars_owned
         if in_lobby:
             totals["bots_in_lobby"] += 1
+        if in_team_race:
+            totals["bots_in_team_race"] += 1
         if lid != START_LOCATION_ID:
             totals["bots_with_home"] += 1
         totals["homes_bought"] += view["homes_bought"]
@@ -1194,6 +1202,7 @@ def snapshot(ledger: dict[str, Any], racers: list[dict[str, Any]], locations: li
         "racers": racer_views,
         "teams": team_rows,
         "team_play": teams.play_summary(ledger.get("teams"), racers, now),
+        "team_race_plan": copy.deepcopy(meta.get("team_race_plan")),
         "totals": totals,
         "recent_races": recent_races,
         "recent_events": recent_events,
@@ -1292,11 +1301,16 @@ def snapshot_from_save(data: dict[str, Any], locations: list[dict[str, Any]],
             plan_cycle = -1
         if plan_cycle == cycle + 1:
             for key, act in raw_activity["bots"].items():
-                if act in ("rivals", "tournament"):
+                if act in ("rivals", "tournament", "team_race"):
                     try:
                         saved_plan[int(key)] = str(act)
                     except (TypeError, ValueError):
                         continue
+            saved_team_race = raw_activity.get("team_race")
+            if isinstance(saved_team_race, dict):
+                sim_meta["team_race_plan"] = copy.deepcopy(saved_team_race)
+                sim_meta["team_race_ids"] = [int(x) for x in (saved_team_race.get("racer_ids") or [])
+                                             if str(x).isdigit()]
 
     def _saved_activity(racer: dict[str, Any], _cycle: int) -> str:
         act = saved_plan.get(int(racer["id"]))
