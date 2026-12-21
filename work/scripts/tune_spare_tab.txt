@@ -1,0 +1,5 @@
+clickc 551 200
+wait 1000
+clickc 690 196
+wait 2800
+shotc work/captures/tune_spare_tab.png

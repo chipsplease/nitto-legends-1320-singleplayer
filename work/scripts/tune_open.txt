@@ -1,0 +1,8 @@
+clickc 707 82
+wait 2500
+clickc 427 300
+wait 2800
+shotc work/captures/tune_parts_1.png
+clickc 52 110
+wait 1200
+shotc work/captures/tune_menu_1.png

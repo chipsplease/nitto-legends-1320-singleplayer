@@ -1,0 +1,6 @@
+clickc 190 298
+wait 1000
+shotc work/captures/tune_menu_headers.png
+clickc 330 130
+wait 1800
+shotc work/captures/tune_part_header.png

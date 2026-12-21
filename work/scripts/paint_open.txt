@@ -1,0 +1,10 @@
+movec 32 40
+wait 300
+clickc 32 40
+wait 2200
+shotc work/captures/paint_step1.png
+clickc 707 82
+wait 2600
+clickc 229 240
+wait 2800
+shotc work/captures/paint_shop_1.png

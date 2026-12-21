@@ -1,0 +1,3 @@
+# M13: capture-only - snapshot of the live client without touching controls
+wait 600
+shotc work/captures/m13_live_now.png

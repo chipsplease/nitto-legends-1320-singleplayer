@@ -1,0 +1,19 @@
+{
+  "_note": "Milestone 7 engine-swap rig: a Scion tC with its factory engine, a spare 3.8L V6 Twin-Turbo crate engine (product 5) and spare tuned Stage-2 camshafts + forged pistons to carry into it. Dyno controller parts are fitted so the swapped engine can be pulled right away. All numbers are mock placeholders.",
+  "money": 1000000,
+  "points": 5000,
+  "lid": 500,
+  "clear_cars": true,
+  "clear_parts": true,
+  "add_cars": [
+    {"model": 13, "color": "C62828", "select": true}
+  ],
+  "add_engines": [5],
+  "add_parts": [
+    {"id": 1501, "install": true},
+    {"id": 2601, "install": true},
+    {"id": 2301, "install": true},
+    {"id": 3402},
+    {"id": 4401}
+  ]
+}

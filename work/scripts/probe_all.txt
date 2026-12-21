@@ -1,0 +1,344 @@
+# all 105 cached car ids render probe
+wait 500
+clickc 260 410
+wait 3500
+shotc work/research/probe/all_shots/_dealer.png
+clickc 56 131
+wait 1500
+shotc work/research/probe/all_shots/_batches.png
+clickc 190 131
+wait 1300
+shotc work/research/probe/all_shots/_batch1_list.png
+clickc 350 131
+wait 750
+shotc work/research/probe/all_shots/5.png
+clickc 350 145
+wait 750
+shotc work/research/probe/all_shots/7.png
+clickc 350 159
+wait 750
+shotc work/research/probe/all_shots/18.png
+clickc 350 173
+wait 750
+shotc work/research/probe/all_shots/19.png
+clickc 350 187
+wait 750
+shotc work/research/probe/all_shots/20.png
+clickc 350 201
+wait 750
+shotc work/research/probe/all_shots/21.png
+clickc 350 215
+wait 750
+shotc work/research/probe/all_shots/22.png
+clickc 350 229
+wait 750
+shotc work/research/probe/all_shots/23.png
+clickc 350 243
+wait 750
+shotc work/research/probe/all_shots/25.png
+clickc 350 257
+wait 750
+shotc work/research/probe/all_shots/30.png
+clickc 350 271
+wait 750
+shotc work/research/probe/all_shots/32.png
+clickc 350 285
+wait 750
+shotc work/research/probe/all_shots/33.png
+clickc 350 299
+wait 750
+shotc work/research/probe/all_shots/34.png
+clickc 350 313
+wait 750
+shotc work/research/probe/all_shots/35.png
+clickc 350 327
+wait 750
+shotc work/research/probe/all_shots/36.png
+clickc 350 341
+wait 750
+shotc work/research/probe/all_shots/38.png
+clickc 350 355
+wait 750
+shotc work/research/probe/all_shots/41.png
+clickc 190 145
+wait 1300
+shotc work/research/probe/all_shots/_batch2_list.png
+clickc 350 131
+wait 750
+shotc work/research/probe/all_shots/43.png
+clickc 350 145
+wait 750
+shotc work/research/probe/all_shots/46.png
+clickc 350 159
+wait 750
+shotc work/research/probe/all_shots/60.png
+clickc 350 173
+wait 750
+shotc work/research/probe/all_shots/61.png
+clickc 350 187
+wait 750
+shotc work/research/probe/all_shots/62.png
+clickc 350 201
+wait 750
+shotc work/research/probe/all_shots/67.png
+clickc 350 215
+wait 750
+shotc work/research/probe/all_shots/73.png
+clickc 350 229
+wait 750
+shotc work/research/probe/all_shots/78.png
+clickc 350 243
+wait 750
+shotc work/research/probe/all_shots/79.png
+clickc 350 257
+wait 750
+shotc work/research/probe/all_shots/80.png
+clickc 350 271
+wait 750
+shotc work/research/probe/all_shots/81.png
+clickc 350 285
+wait 750
+shotc work/research/probe/all_shots/82.png
+clickc 350 299
+wait 750
+shotc work/research/probe/all_shots/83.png
+clickc 350 313
+wait 750
+shotc work/research/probe/all_shots/85.png
+clickc 350 327
+wait 750
+shotc work/research/probe/all_shots/95.png
+clickc 350 341
+wait 750
+shotc work/research/probe/all_shots/104.png
+clickc 350 355
+wait 750
+shotc work/research/probe/all_shots/110.png
+clickc 190 159
+wait 1300
+shotc work/research/probe/all_shots/_batch3_list.png
+clickc 350 131
+wait 750
+shotc work/research/probe/all_shots/13.png
+clickc 350 145
+wait 750
+shotc work/research/probe/all_shots/74.png
+clickc 350 159
+wait 750
+shotc work/research/probe/all_shots/106.png
+clickc 350 173
+wait 750
+shotc work/research/probe/all_shots/65.png
+clickc 350 187
+wait 750
+shotc work/research/probe/all_shots/44.png
+clickc 350 201
+wait 750
+shotc work/research/probe/all_shots/1.png
+clickc 350 215
+wait 750
+shotc work/research/probe/all_shots/31.png
+clickc 350 229
+wait 750
+shotc work/research/probe/all_shots/47.png
+clickc 350 243
+wait 750
+shotc work/research/probe/all_shots/15.png
+clickc 350 257
+wait 750
+shotc work/research/probe/all_shots/6.png
+clickc 350 271
+wait 750
+shotc work/research/probe/all_shots/3.png
+clickc 350 285
+wait 750
+shotc work/research/probe/all_shots/56.png
+clickc 350 299
+wait 750
+shotc work/research/probe/all_shots/49.png
+clickc 350 313
+wait 750
+shotc work/research/probe/all_shots/16.png
+clickc 350 327
+wait 750
+shotc work/research/probe/all_shots/53.png
+clickc 350 341
+wait 750
+shotc work/research/probe/all_shots/64.png
+clickc 350 355
+wait 750
+shotc work/research/probe/all_shots/84.png
+clickc 190 173
+wait 1300
+shotc work/research/probe/all_shots/_batch4_list.png
+clickc 350 131
+wait 750
+shotc work/research/probe/all_shots/8.png
+clickc 350 145
+wait 750
+shotc work/research/probe/all_shots/37.png
+clickc 350 159
+wait 750
+shotc work/research/probe/all_shots/76.png
+clickc 350 173
+wait 750
+shotc work/research/probe/all_shots/77.png
+clickc 350 187
+wait 750
+shotc work/research/probe/all_shots/2.png
+clickc 350 201
+wait 750
+shotc work/research/probe/all_shots/11.png
+clickc 350 215
+wait 750
+shotc work/research/probe/all_shots/54.png
+clickc 350 229
+wait 750
+shotc work/research/probe/all_shots/39.png
+clickc 350 243
+wait 750
+shotc work/research/probe/all_shots/70.png
+clickc 350 257
+wait 750
+shotc work/research/probe/all_shots/75.png
+clickc 350 271
+wait 750
+shotc work/research/probe/all_shots/50.png
+clickc 350 285
+wait 750
+shotc work/research/probe/all_shots/97.png
+clickc 350 299
+wait 750
+shotc work/research/probe/all_shots/55.png
+clickc 350 313
+wait 750
+shotc work/research/probe/all_shots/9.png
+clickc 350 327
+wait 750
+shotc work/research/probe/all_shots/4.png
+clickc 350 341
+wait 750
+shotc work/research/probe/all_shots/14.png
+clickc 350 355
+wait 750
+shotc work/research/probe/all_shots/105.png
+clickc 190 187
+wait 1300
+shotc work/research/probe/all_shots/_batch5_list.png
+clickc 350 131
+wait 750
+shotc work/research/probe/all_shots/58.png
+clickc 350 145
+wait 750
+shotc work/research/probe/all_shots/87.png
+clickc 350 159
+wait 750
+shotc work/research/probe/all_shots/89.png
+clickc 350 173
+wait 750
+shotc work/research/probe/all_shots/88.png
+clickc 350 187
+wait 750
+shotc work/research/probe/all_shots/59.png
+clickc 350 201
+wait 750
+shotc work/research/probe/all_shots/63.png
+clickc 350 215
+wait 750
+shotc work/research/probe/all_shots/48.png
+clickc 350 229
+wait 750
+shotc work/research/probe/all_shots/68.png
+clickc 350 243
+wait 750
+shotc work/research/probe/all_shots/72.png
+clickc 350 257
+wait 750
+shotc work/research/probe/all_shots/52.png
+clickc 350 271
+wait 750
+shotc work/research/probe/all_shots/24.png
+clickc 350 285
+wait 750
+shotc work/research/probe/all_shots/51.png
+clickc 350 299
+wait 750
+shotc work/research/probe/all_shots/17.png
+clickc 350 313
+wait 750
+shotc work/research/probe/all_shots/71.png
+clickc 350 327
+wait 750
+shotc work/research/probe/all_shots/99.png
+clickc 350 341
+wait 750
+shotc work/research/probe/all_shots/28.png
+clickc 350 355
+wait 750
+shotc work/research/probe/all_shots/57.png
+clickc 190 201
+wait 1300
+shotc work/research/probe/all_shots/_batch6_list.png
+clickc 350 131
+wait 750
+shotc work/research/probe/all_shots/92.png
+clickc 350 145
+wait 750
+shotc work/research/probe/all_shots/91.png
+clickc 350 159
+wait 750
+shotc work/research/probe/all_shots/111.png
+clickc 350 173
+wait 750
+shotc work/research/probe/all_shots/112.png
+clickc 350 187
+wait 750
+shotc work/research/probe/all_shots/29.png
+clickc 350 201
+wait 750
+shotc work/research/probe/all_shots/69.png
+clickc 350 215
+wait 750
+shotc work/research/probe/all_shots/86.png
+clickc 350 229
+wait 750
+shotc work/research/probe/all_shots/94.png
+clickc 350 243
+wait 750
+shotc work/research/probe/all_shots/42.png
+clickc 350 257
+wait 750
+shotc work/research/probe/all_shots/26.png
+clickc 350 271
+wait 750
+shotc work/research/probe/all_shots/100.png
+clickc 350 285
+wait 750
+shotc work/research/probe/all_shots/66.png
+clickc 350 299
+wait 750
+shotc work/research/probe/all_shots/10.png
+clickc 350 313
+wait 750
+shotc work/research/probe/all_shots/45.png
+clickc 350 327
+wait 750
+shotc work/research/probe/all_shots/40.png
+clickc 350 341
+wait 750
+shotc work/research/probe/all_shots/90.png
+clickc 350 355
+wait 750
+shotc work/research/probe/all_shots/98.png
+clickc 190 215
+wait 1300
+shotc work/research/probe/all_shots/_batch7_list.png
+clickc 350 131
+wait 750
+shotc work/research/probe/all_shots/101.png
+clickc 350 145
+wait 750
+shotc work/research/probe/all_shots/102.png
+clickc 350 159
+wait 750
+shotc work/research/probe/all_shots/109.png

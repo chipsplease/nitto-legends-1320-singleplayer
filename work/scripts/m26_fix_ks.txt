@@ -1,0 +1,6 @@
+clickc 130 317
+wait 2200
+shotc work/captures/m26_game_09_leaderboard_ks.png
+clickc 130 403
+wait 1000
+shotc work/captures/m26_fix_racetype_open.png

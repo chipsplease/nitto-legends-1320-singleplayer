@@ -1,0 +1,29 @@
+# M12 Diamond Point: brands list, Nissan GT-R R35 (125), Premium Cars list and sample Premium renders
+wait 5500
+clickc 742 143
+wait 3500
+shotc work/captures/m12_root.png
+clickc 56 131
+wait 1500
+shotc work/captures/m12_brands.png
+clickc 190 271
+wait 1500
+shotc work/captures/m12_nissan_list.png
+clickc 350 131
+wait 2200
+shotc work/captures/m12_gtr_r35.png
+clickc 56 145
+wait 1800
+shotc work/captures/m12_premium_list.png
+clickc 195 131
+wait 1600
+shotc work/captures/m12_prem_row0.png
+clickc 195 173
+wait 1600
+shotc work/captures/m12_prem_row3.png
+clickc 195 243
+wait 1600
+shotc work/captures/m12_prem_row8.png
+clickc 195 369
+wait 1600
+shotc work/captures/m12_prem_row17.png

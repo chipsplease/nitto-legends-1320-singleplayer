@@ -1,0 +1,26 @@
+{
+  "_note": "Tester garage comparison rig: stock black Scion tC (car 2) beside a white Scion tC (car 5) with a realistic beginner bolt-on kit installed: cone air filter, short ram intake, 4-2-1 header, cat-back exhaust, iridium spark plugs, lightweight battery, lowering springs, 17in mesh alloys and street tires. Also keeps the stock red Acura Integra GSR and stock blue Nissan Sentra SE-R at Diamond Point. $25,000 and 100 points plus 5,500 Street Credit (enough to enable the Rivals Strip Pink Slips bet button in the client), no custom gears. Car and part values remain mock placeholders unless documented otherwise.",
+  "money": 25000,
+  "points": 100,
+  "sc": 5500,
+  "lid": 500,
+  "clear_cars": true,
+  "clear_parts": true,
+  "add_cars": [
+    {"model": 13, "color": "111111", "select": true},
+    {"model": 1, "color": "C62828"},
+    {"model": 47, "color": "1565C0"},
+    {"model": 13, "color": "E0E0E0"}
+  ],
+  "add_parts": [
+    {"id": 9602, "install": true, "car": 5},
+    {"id": 9701, "install": true, "car": 5},
+    {"id": 5901, "install": true, "car": 5},
+    {"id": 5501, "install": true, "car": 5},
+    {"id": 2901, "install": true, "car": 5},
+    {"id": 3101, "install": true, "car": 5},
+    {"id": 11401, "install": true, "car": 5},
+    {"id": 1402, "install": true, "car": 5},
+    {"id": 1301, "install": true, "car": 5}
+  ]
+}

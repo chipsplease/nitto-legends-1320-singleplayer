@@ -1,0 +1,8 @@
+clickc 680 152
+wait 3200
+clickc 490 96
+wait 3500
+shotc work/captures/sell_garage_1.png
+clickc 76 499
+wait 2800
+shotc work/captures/sell_dialog_1.png

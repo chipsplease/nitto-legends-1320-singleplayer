@@ -1,0 +1,12 @@
+# Vista Heights: map -> dealership -> Premium Cars -> NSX Race Edition
+wait 5000
+shotc work/captures/m11_vista_map.png
+clickc 680 268
+wait 3000
+shotc work/captures/m11_vista_dealer.png
+clickc 56 145
+wait 1500
+shotc work/captures/m11_vista_premium_list.png
+clickc 195 131
+wait 2000
+shotc work/captures/m11_vista_premium_nsx.png

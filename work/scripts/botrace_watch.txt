@@ -1,0 +1,14 @@
+wait 5000
+shotc work/captures/botrace_01_intro.png
+wait 3500
+shotc work/captures/botrace_02_raceview.png
+wait 3000
+shotc work/captures/botrace_03_play_start.png
+wait 4000
+shotc work/captures/botrace_04_midrace.png
+wait 5000
+shotc work/captures/botrace_05_finish.png
+wait 5000
+shotc work/captures/botrace_06_result.png
+wait 6000
+shotc work/captures/botrace_07_after.png

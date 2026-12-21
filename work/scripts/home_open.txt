@@ -1,0 +1,5 @@
+clickc 24 47
+wait 1500
+clickc 680 152
+wait 2000
+shotc work/captures/home_diamond_1.png

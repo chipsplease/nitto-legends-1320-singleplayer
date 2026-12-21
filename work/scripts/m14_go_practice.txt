@@ -1,0 +1,8 @@
+# M14: map -> Race Track -> Practice Track -> capture ready screen
+wait 1200
+clickc 399 270
+wait 2200
+shotc work/captures/m14_track_menu.png
+clickc 222 236
+wait 4000
+shotc work/captures/m14_practice_ready.png

@@ -1,0 +1,8 @@
+movec 32 40
+wait 400
+clickc 32 40
+wait 2500
+shotc work/captures/after_logo_click2.png
+clickc 32 40
+wait 2500
+shotc work/captures/after_logo_click3.png

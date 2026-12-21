@@ -1,0 +1,7 @@
+movec 475 137
+wait 300
+clickc 475 137
+wait 600
+clickc 476 138
+wait 800
+shotc work/captures/paint_selected_2.png

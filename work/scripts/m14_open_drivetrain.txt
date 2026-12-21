@@ -1,0 +1,12 @@
+# M14: map -> city shop map -> Parts Showroom -> Drivetrain submenu
+wait 1200
+shotc work/captures/m14_map.png
+clickc 707 82
+wait 2600
+shotc work/captures/m14_city_shop.png
+clickc 427 300
+wait 2800
+shotc work/captures/m14_parts_menu.png
+clickc 62 156
+wait 1400
+shotc work/captures/m14_drivetrain_menu.png

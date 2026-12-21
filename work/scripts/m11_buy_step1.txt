@@ -1,0 +1,10 @@
+# GT-R points Buy as non-member -> confirmation dialog then server rejects (s=-1)
+clickc 56 131
+wait 900
+clickc 190 271
+wait 1200
+clickc 350 131
+wait 1800
+clickc 162 555
+wait 1800
+shotc work/captures/m11_gtr_buy_confirm.png

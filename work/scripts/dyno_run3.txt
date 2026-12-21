@@ -1,0 +1,7 @@
+movec 30 531
+wait 400
+clickc 30 531
+wait 700
+clickc 30 531
+wait 6000
+shotc work/captures/dyno_graph_2pull.png

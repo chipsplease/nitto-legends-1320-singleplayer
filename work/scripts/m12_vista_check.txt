@@ -1,0 +1,14 @@
+# M12 Vista Heights: Premium Cars -> Bergenholtz Mazda 6 (row 1) and NSX Race Edition (row 3)
+wait 5500
+clickc 680 268
+wait 3500
+shotc work/captures/m12_vista_root.png
+clickc 56 145
+wait 1800
+shotc work/captures/m12_vista_premium_list.png
+clickc 195 145
+wait 2200
+shotc work/captures/m12_vista_bergenholtz.png
+clickc 195 173
+wait 1800
+shotc work/captures/m12_vista_nsx.png

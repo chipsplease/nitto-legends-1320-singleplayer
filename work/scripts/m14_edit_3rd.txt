@@ -1,0 +1,4 @@
+# M14: edit 3rd gear in the Custom Gear Box editor (stock 1.333 -> 1.400)
+setfield 122 288 1.400
+wait 800
+shotc work/captures/m14_gear_edited.png

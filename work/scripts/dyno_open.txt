@@ -1,0 +1,11 @@
+clickc 551 200
+wait 900
+movec 32 40
+wait 300
+clickc 32 40
+wait 2200
+clickc 707 82
+wait 2600
+clickc 604 400
+wait 3200
+shotc work/captures/dyno_options_1.png

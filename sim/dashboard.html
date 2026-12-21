@@ -1,0 +1,1279 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Nitto 1320 Legends | Simulated Players Dashboard</title>
+<style>
+:root {
+  --bg: #0a0e14;
+  --panel: #121924;
+  --panel-2: #0e141d;
+  --line: #222d3d;
+  --line-soft: #1a2330;
+  --text: #e8eef5;
+  --muted: #8b98aa;
+  --gold: #f5b942;
+  --gold-soft: rgba(245, 185, 66, .14);
+  --green: #3fb950;
+  --green-soft: rgba(63, 185, 80, .13);
+  --red: #f85149;
+  --red-soft: rgba(248, 81, 73, .13);
+  --teal: #2dd4bf;
+  --blue: #58a6ff;
+  --purple: #bc8cff;
+  --mono: ui-monospace, SFMono-Regular, "Cascadia Mono", Consolas, "Liberation Mono", monospace;
+}
+* { box-sizing: border-box; }
+html, body { margin: 0; padding: 0; }
+body {
+  background:
+    radial-gradient(900px 420px at 12% -8%, rgba(245, 185, 66, .10), transparent 60%),
+    radial-gradient(800px 380px at 95% 0%, rgba(45, 212, 191, .07), transparent 60%),
+    var(--bg);
+  color: var(--text);
+  font-family: "Segoe UI", system-ui, -apple-system, Roboto, Helvetica, Arial, sans-serif;
+  font-size: 14px;
+  line-height: 1.45;
+  min-height: 100vh;
+}
+.good { color: var(--green); }
+.bad { color: var(--red); }
+.gold { color: var(--gold); }
+.muted { color: var(--muted); }
+.small { font-size: 11px; }
+.strong { font-weight: 700; }
+.num { text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.hidden { display: none !important; }
+
+/* header */
+.topbar {
+  display: flex; align-items: center; justify-content: space-between; gap: 16px;
+  padding: 18px 26px 14px;
+  border-bottom: 1px solid var(--line);
+  background: linear-gradient(180deg, rgba(18, 25, 36, .96), rgba(10, 14, 20, .82));
+  position: sticky; top: 0; z-index: 20;
+  backdrop-filter: blur(8px);
+}
+.brand { display: flex; align-items: center; gap: 14px; min-width: 0; }
+.logo {
+  width: 52px; height: 52px; border-radius: 12px; flex: 0 0 auto;
+  display: grid; place-items: center;
+  font: 800 19px/1 var(--mono); letter-spacing: -.5px; color: #10141b;
+  background: linear-gradient(135deg, #ffd36b, #f5a524 55%, #d9820f);
+  box-shadow: 0 6px 18px rgba(245, 165, 36, .28), inset 0 0 0 1px rgba(255,255,255,.35);
+  position: relative; overflow: hidden;
+}
+.logo::after {
+  content: ""; position: absolute; inset: 0;
+  background: repeating-linear-gradient(135deg, transparent 0 7px, rgba(0,0,0,.13) 7px 14px);
+}
+.logo span { position: relative; z-index: 1; }
+h1 { margin: 0; font-size: 21px; letter-spacing: .2px; font-weight: 700; }
+.brand p { margin: 2px 0 0; color: var(--muted); font-size: 12.5px; }
+.status-wrap { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; justify-content: flex-end; }
+.pill {
+  display: inline-flex; align-items: center; gap: 7px;
+  padding: 5px 12px; border-radius: 999px;
+  font: 700 11.5px/1.2 var(--mono); letter-spacing: .8px;
+  border: 1px solid var(--line); color: var(--muted); background: var(--panel-2);
+  white-space: nowrap;
+}
+.pill .dot { width: 8px; height: 8px; border-radius: 50%; background: currentColor; box-shadow: 0 0 0 0 currentColor; animation: pulse 1.6s infinite; }
+.pill.live { color: #6ee787; border-color: rgba(63,185,80,.45); background: rgba(63,185,80,.10); }
+.pill.offline { color: var(--gold); border-color: rgba(245,185,66,.42); background: rgba(245,185,66,.09); }
+.pill.err { color: #ff8b84; border-color: rgba(248,81,73,.5); background: rgba(248,81,73,.10); }
+a.world-link { text-decoration: none; color: var(--teal); border-color: rgba(45,212,191,.42); background: rgba(45,212,191,.08); }
+a.world-link:hover { color: #99f6e4; border-color: rgba(45,212,191,.7); }
+.clock { font: 600 12px/1.2 var(--mono); color: var(--muted); white-space: nowrap; }
+@keyframes pulse {
+  0% { box-shadow: 0 0 0 0 rgba(110, 231, 135, .55); }
+  70% { box-shadow: 0 0 0 7px rgba(110, 231, 135, 0); }
+  100% { box-shadow: 0 0 0 0 rgba(110, 231, 135, 0); }
+}
+
+/* layout */
+main { padding: 16px 26px 30px; max-width: 1680px; margin: 0 auto; }
+.banner {
+  display: flex; align-items: flex-start; gap: 12px;
+  margin: 0 0 14px; padding: 12px 16px; border-radius: 12px;
+  border: 1px solid rgba(245, 185, 66, .42);
+  background: linear-gradient(90deg, rgba(245,185,66,.14), rgba(245,185,66,.05));
+  color: #ffe1a6; font-size: 13.5px;
+}
+.banner-tag {
+  flex: 0 0 auto; font: 800 10.5px/1.4 var(--mono); letter-spacing: 1px;
+  padding: 3px 8px; border-radius: 6px; background: var(--gold); color: #14181f;
+}
+.ticker {
+  display: flex; align-items: center; gap: 12px;
+  margin-bottom: 14px; padding: 9px 14px; border-radius: 10px;
+  border: 1px solid var(--line); background: rgba(14, 20, 29, .9);
+  font: 500 12.5px/1.4 var(--mono); color: #c7d3e1; overflow: hidden;
+}
+.ticker-label {
+  flex: 0 0 auto; padding: 2px 8px; border-radius: 5px;
+  background: var(--gold-soft); color: var(--gold); font-weight: 800; font-size: 10.5px; letter-spacing: 1px;
+}
+.ticker-text { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+
+.kpis { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 12px; margin-bottom: 16px; }
+.kpi {
+  background: linear-gradient(180deg, #141c28, #0f161f);
+  border: 1px solid var(--line); border-radius: 14px; padding: 14px 16px 13px;
+  min-width: 0; position: relative; overflow: hidden;
+}
+.kpi::before {
+  content: ""; position: absolute; left: 0; top: 0; bottom: 0; width: 3px;
+  background: var(--line); opacity: .9;
+}
+.kpi.good::before { background: var(--green); }
+.kpi.bad::before { background: var(--red); }
+.kpi.gold::before { background: var(--gold); }
+.kpi-label { color: var(--muted); font-size: 11px; font-weight: 700; letter-spacing: 1px; text-transform: uppercase; }
+.kpi-value { margin-top: 5px; font: 800 25px/1.15 var(--mono); letter-spacing: -.5px; font-variant-numeric: tabular-nums; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.kpi.good .kpi-value { color: #6ee787; }
+.kpi.bad .kpi-value { color: #ff8b84; }
+.kpi.gold .kpi-value { color: var(--gold); }
+.kpi-sub { margin-top: 5px; color: var(--muted); font-size: 12px; min-height: 17px; }
+.kpi-sub .dotsep { margin: 0 6px; }
+
+.layout { display: grid; grid-template-columns: minmax(0, 1.62fr) minmax(330px, 1fr); gap: 16px; align-items: start; }
+.col { display: flex; flex-direction: column; gap: 16px; min-width: 0; }
+.card {
+  background: linear-gradient(180deg, #131b26, #0f151e);
+  border: 1px solid var(--line); border-radius: 14px; padding: 16px 16px 14px;
+  min-width: 0; box-shadow: 0 10px 26px rgba(0, 0, 0, .22);
+}
+.card h2 { margin: 0 0 12px; font-size: 13px; letter-spacing: 1.1px; text-transform: uppercase; color: #cfd9e6; font-weight: 700; }
+.card h2 .sub { margin-left: 8px; font-size: 11px; letter-spacing: .2px; text-transform: none; color: var(--muted); font-weight: 500; }
+.card-head { display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap; margin-bottom: 10px; }
+.card-head h2 { margin: 0; }
+
+/* segmented buttons and chips */
+.seg { display: inline-flex; border: 1px solid var(--line); border-radius: 9px; overflow: hidden; background: var(--panel-2); }
+.seg button {
+  appearance: none; border: 0; background: transparent; color: var(--muted);
+  font: 600 11.5px/1.2 inherit; padding: 6px 11px; cursor: pointer; border-right: 1px solid var(--line);
+}
+.seg button:last-child { border-right: 0; }
+.seg button:hover { color: var(--text); }
+.seg button.active { background: var(--gold-soft); color: var(--gold); }
+
+/* horizontal bar chart */
+.hbars { display: flex; flex-direction: column; gap: 3px; max-height: 660px; overflow-y: auto; padding-right: 4px; }
+.hbar-row { display: grid; grid-template-columns: 168px minmax(0, 1fr) 78px; align-items: center; gap: 10px; padding: 2px 2px; border-radius: 6px; }
+.hbar-row:hover { background: rgba(255, 255, 255, .035); }
+.hbar-name { font-size: 12.5px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; display: flex; align-items: center; gap: 6px; }
+.hbar-style { color: var(--muted); font-size: 10.5px; }
+.hbar-track { height: 11px; background: rgba(255, 255, 255, .045); border-radius: 6px; overflow: hidden; }
+.hbar-fill { height: 100%; border-radius: 6px; transition: width .45s ease; min-width: 2px; }
+.hbar-fill.good { background: linear-gradient(90deg, #238636, #3fb950); }
+.hbar-fill.bad { background: linear-gradient(90deg, #b62324, #f85149); }
+.hbar-fill.gold { background: linear-gradient(90deg, #c98a16, #f5b942); }
+.hbar-fill.teal { background: linear-gradient(90deg, #0f8f84, #2dd4bf); }
+.hbar-fill.red { background: linear-gradient(90deg, #a3322c, #ff7b72); }
+.hbar-fill.blue { background: linear-gradient(90deg, #2f6fb5, #58a6ff); }
+.hbar-fill.neutral { background: #485568; }
+.hbar-val { font: 600 12px/1.2 var(--mono); text-align: right; white-space: nowrap; }
+.color-dot { display: inline-block; width: 9px; height: 9px; border-radius: 50%; flex: 0 0 auto; box-shadow: 0 0 0 1px rgba(255,255,255,.22) inset; }
+
+/* table */
+.table-tools { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; margin-bottom: 10px; }
+#search {
+  background: var(--panel-2); border: 1px solid var(--line); color: var(--text);
+  border-radius: 8px; padding: 6px 10px; font: 500 12.5px/1.2 inherit; width: 170px; outline: none;
+}
+#search:focus { border-color: rgba(245,185,66,.55); }
+.chips { display: flex; gap: 6px; flex-wrap: wrap; }
+.chips button {
+  appearance: none; border: 1px solid var(--line); background: var(--panel-2); color: var(--muted);
+  font: 600 11.5px/1.2 inherit; padding: 5px 9px; border-radius: 999px; cursor: pointer;
+}
+.chips button:hover { color: var(--text); }
+.chips button.active { border-color: rgba(245,185,66,.55); color: var(--gold); background: var(--gold-soft); }
+.table-count { margin-left: auto; color: var(--muted); font-size: 12px; white-space: nowrap; }
+.table-wrap { overflow-x: auto; border: 1px solid var(--line-soft); border-radius: 10px; }
+table { border-collapse: collapse; width: 100%; }
+#botsTable th {
+  text-align: left; font-size: 10.5px; letter-spacing: .8px; text-transform: uppercase; color: var(--muted);
+  padding: 9px 10px; border-bottom: 1px solid var(--line); background: #0d131c; white-space: nowrap; user-select: none;
+}
+#botsTable th.num { text-align: right; }
+#botsTable th[data-sort] { cursor: pointer; }
+#botsTable th[data-sort]:hover { color: var(--text); }
+#botsTable th.sorted { color: var(--gold); }
+#botsTable th .arrow { font-size: 9px; }
+#botsTable td { padding: 8px 10px; border-bottom: 1px solid var(--line-soft); vertical-align: middle; }
+#botsTable tbody tr.bot-row { cursor: pointer; transition: background .15s ease; }
+#botsTable tbody tr.bot-row:hover { background: rgba(255, 255, 255, .035); }
+#botsTable tbody tr.bot-row.open { background: rgba(245, 185, 66, .07); }
+#botsTable tbody tr.bot-row.open td { border-bottom-color: transparent; }
+.bot-cell { display: flex; align-items: center; gap: 9px; min-width: 150px; }
+.bot-name { font-weight: 700; font-size: 13px; white-space: nowrap; }
+.bot-sub { color: var(--muted); font-size: 11px; white-space: nowrap; }
+.mini-tag { display: inline-block; padding: 2px 7px; border-radius: 5px; font: 700 10px/1.45 var(--mono); letter-spacing: .6px; white-space: nowrap; }
+.mini-tag.gold { color: var(--gold); background: var(--gold-soft); border: 1px solid rgba(245,185,66,.35); }
+.mini-tag.teal { color: var(--teal); background: rgba(45,212,191,.12); border: 1px solid rgba(45,212,191,.35); }
+.mini-tag.green { color: #6ee787; background: var(--green-soft); border: 1px solid rgba(63,185,80,.35); }
+.mini-tag.blue { color: #9ccbff; background: rgba(88,166,255,.11); border: 1px solid rgba(88,166,255,.3); }
+.mini-tag.ghost { color: var(--muted); background: rgba(255,255,255,.04); border: 1px solid var(--line); font-weight: 600; }
+#botsTable td small { display: block; margin-top: 2px; color: var(--muted); font-size: 10.5px; white-space: nowrap; }
+.mock { font: 700 9px/1.3 var(--mono); color: var(--muted); border: 1px solid var(--line); border-radius: 4px; padding: 0 3px; text-transform: uppercase; letter-spacing: .4px; }
+.src { font: 700 9px/1.3 var(--mono); color: var(--gold); border: 1px solid rgba(245,185,66,.35); border-radius: 4px; padding: 0 3px; text-transform: uppercase; letter-spacing: .4px; }
+.wl b { font-weight: 700; }
+.wl .muted { margin: 0 2px; }
+.pillmini { display: inline-block; padding: 2px 7px; border-radius: 999px; font: 700 10.5px/1.4 var(--mono); }
+.pillmini.w { color: #6ee787; background: var(--green-soft); }
+.pillmini.l { color: #ff8b84; background: var(--red-soft); }
+.empty { color: var(--muted); font-size: 12.5px; padding: 14px 10px; font-style: italic; }
+tr.detail-row td { padding: 0 10px 12px; background: rgba(245, 185, 66, .045); border-bottom: 1px solid var(--line); }
+.detail { display: grid; grid-template-columns: 1fr 1fr; gap: 18px; padding: 12px 14px; border: 1px solid var(--line); border-radius: 10px; background: rgba(10, 15, 22, .75); }
+.detail-title { font-size: 11px; font-weight: 700; letter-spacing: .9px; text-transform: uppercase; color: var(--muted); margin-bottom: 8px; }
+.bd-list { display: flex; flex-direction: column; gap: 4px; }
+.bd-row { display: flex; justify-content: space-between; gap: 12px; font-size: 12.5px; }
+.bd-row b { font-family: var(--mono); font-size: 12px; }
+.bd-total { display: flex; justify-content: space-between; gap: 12px; margin-top: 8px; padding-top: 8px; border-top: 1px solid var(--line); font-weight: 700; font-size: 12.5px; }
+.bd-total b { font-family: var(--mono); }
+.detail-meta { margin-top: 9px; color: var(--muted); font-size: 11.5px; line-height: 1.5; }
+.mini-evs { display: flex; flex-direction: column; gap: 4px; max-height: 260px; overflow-y: auto; }
+.mini-ev { display: grid; grid-template-columns: 62px minmax(0, 1fr) auto; gap: 8px; font-size: 12px; align-items: baseline; }
+.mini-ev .time { font: 500 11px/1.3 var(--mono); color: var(--muted); }
+.mini-ev .note { color: #c7d3e1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.mini-ev b { font-family: var(--mono); font-size: 11.5px; }
+.detail-wide { grid-column: 1 / -1; border-top: 1px solid var(--line); padding-top: 11px; }
+.build-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 14px; }
+.build-block { min-width: 0; }
+.parts-list { display: flex; flex-direction: column; gap: 5px; max-height: 220px; overflow-y: auto; padding-right: 3px; }
+.part-item { border: 1px solid var(--line-soft); border-radius: 8px; padding: 6px 8px; background: rgba(15, 22, 32, .72); font-size: 11.8px; line-height: 1.4; }
+.part-item b { color: #dbe5f0; font-weight: 600; }
+.part-item .meta { color: var(--muted); font-size: 10.8px; }
+.part-item .swap { color: #ffb86b; font-size: 11px; }
+.part-item .price { color: var(--gold); font-family: var(--mono); font-size: 11px; }
+.time-line { font: 600 11.5px/1.4 var(--mono); white-space: nowrap; }
+.src-tag { display: inline-block; padding: 1px 6px; border-radius: 4px; font: 700 9.5px/1.5 var(--mono); letter-spacing: .4px; text-transform: uppercase; }
+.src-tag.rivals { color: #6ee787; background: var(--green-soft); border: 1px solid rgba(63,185,80,.3); }
+.src-tag.tournament { color: #9ccbff; background: rgba(88,166,255,.11); border: 1px solid rgba(88,166,255,.3); }
+.src-tag.other { color: var(--muted); background: rgba(255,255,255,.04); border: 1px solid var(--line); }
+#timesTable td, #timesTable th { padding-left: 8px; padding-right: 8px; }
+#timesTable td small { display: block; color: var(--muted); font-size: 10.5px; }
+.legend-line { display: flex; gap: 10px; flex-wrap: wrap; align-items: center; margin: 0 0 10px; color: var(--muted); font-size: 11.5px; }
+
+/* feeds */
+.feed-card { padding-bottom: 10px; }
+.feed { display: flex; flex-direction: column; max-height: 350px; overflow-y: auto; margin: 0 -6px; padding: 0 2px; }
+.feed-item {
+  display: grid; grid-template-columns: 64px minmax(0, 1fr) auto; gap: 8px; align-items: baseline;
+  padding: 7px 6px; border-bottom: 1px solid var(--line-soft); font-size: 12.5px;
+}
+.feed-item:last-child { border-bottom: 0; }
+.feed-item .time { font: 500 11px/1.3 var(--mono); color: var(--muted); white-space: nowrap; }
+.feed-item .feed-main { min-width: 0; overflow-wrap: anywhere; }
+.feed-item .beat { color: var(--muted); font-size: 11.5px; }
+.feed-item .stake { font: 700 11.5px/1.2 var(--mono); color: var(--gold); margin-left: 5px; white-space: nowrap; }
+.feed-item .seq { font: 600 11px/1.2 var(--mono); color: var(--muted); }
+.feed-item .note { color: var(--muted); font-size: 11.8px; }
+.feed-item .bot-nm { color: #dbe5f0; }
+.feed-item .amt { font: 700 12px/1.2 var(--mono); white-space: nowrap; }
+.feed-item.flash { animation: flashRow 2.6s ease-out; }
+@keyframes flashRow {
+  0% { background: rgba(245, 185, 66, .30); }
+  35% { background: rgba(245, 185, 66, .14); }
+  100% { background: transparent; }
+}
+.feed-head-count { float: right; color: var(--muted); font-size: 11px; font-weight: 500; letter-spacing: .2px; }
+
+/* breakdown */
+.brk-head { display: flex; justify-content: space-between; align-items: baseline; font-size: 11.5px; font-weight: 700; letter-spacing: .7px; text-transform: uppercase; color: var(--muted); margin-bottom: 6px; }
+.brk-head b { font: 700 13px/1.2 var(--mono); letter-spacing: 0; }
+.brk-row { margin-bottom: 6px; }
+.brk-top { display: flex; justify-content: space-between; gap: 10px; font-size: 12.3px; margin-bottom: 3px; }
+.brk-top b { font: 600 12px/1.2 var(--mono); }
+.brk-track { height: 6px; border-radius: 4px; background: rgba(255,255,255,.05); overflow: hidden; }
+.brk-fill { height: 100%; border-radius: 4px; transition: width .4s ease; min-width: 2px; }
+.brk-fill.good { background: linear-gradient(90deg, #238636, #3fb950); }
+.brk-fill.bad { background: linear-gradient(90deg, #b62324, #f85149); }
+.brk-net { display: flex; justify-content: space-between; gap: 10px; margin-top: 12px; padding-top: 10px; border-top: 1px solid var(--line); font-weight: 700; font-size: 12.5px; }
+.brk-net b { font: 800 14px/1.2 var(--mono); }
+.brk-check { margin-top: 7px; font-size: 11px; color: var(--muted); }
+.brk-check.ok { color: #7fa889; }
+.brk-check.warn { color: #ffb86b; }
+
+/* tournament breakdown */
+.tour-grid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px; margin-bottom: 12px; }
+.tour-stat { border: 1px solid var(--line-soft); border-radius: 9px; padding: 8px 10px; background: rgba(10, 15, 22, .55); min-width: 0; }
+.tour-stat .lbl { color: var(--muted); font-size: 10px; font-weight: 700; letter-spacing: .7px; text-transform: uppercase; white-space: nowrap; }
+.tour-stat .val { margin-top: 3px; font: 800 18px/1.2 var(--mono); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.tour-stat.good .val { color: #6ee787; }
+.tour-stat.gold .val { color: var(--gold); }
+.tour-stat .sml { margin-top: 2px; color: var(--muted); font-size: 10.5px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.tour-table td, .tour-table th { padding-left: 8px; padding-right: 8px; }
+.tour-table td small { display: block; color: var(--muted); font-size: 10.5px; margin-top: 1px; white-space: nowrap; }
+.tour-table td:first-child { white-space: normal; min-width: 230px; }
+.tour-table td:nth-child(2) { min-width: 210px; }
+.tour-bar { height: 6px; border-radius: 4px; background: rgba(255,255,255,.05); overflow: hidden; min-width: 86px; margin-bottom: 3px; }
+.tour-bar span { display: block; height: 100%; border-radius: 4px; background: linear-gradient(90deg, #c98a16, #f5b942); }
+.tour-table tr:last-child td { border-bottom: 0; }
+
+/* in-game teams */
+.team-table td, .team-table th { padding-left: 8px; padding-right: 8px; }
+.team-table tr:last-child td { border-bottom: 0; }
+.team-table td small { display: block; color: var(--muted); font-size: 10.5px; margin-top: 1px; white-space: nowrap; }
+.team-cell { display: flex; align-items: center; gap: 8px; min-width: 170px; }
+.team-name { font-weight: 700; font-size: 12.5px; white-space: nowrap; }
+.team-sub { color: var(--muted); font-size: 10.5px; margin-top: 1px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 250px; }
+.team-tag { display: inline-flex; align-items: center; gap: 6px; font-size: 12px; font-weight: 600; white-space: nowrap; max-width: 160px; overflow: hidden; text-overflow: ellipsis; vertical-align: middle; }
+
+/* neighborhoods */
+.mini-table { width: 100%; border-collapse: collapse; font-size: 12px; }
+.mini-table th { text-align: left; color: var(--muted); font-size: 10px; text-transform: uppercase; letter-spacing: .6px; padding: 4px 4px 6px; border-bottom: 1px solid var(--line); white-space: nowrap; }
+.mini-table th.num { text-align: right; }
+.mini-table td { padding: 6px 4px; border-bottom: 1px solid var(--line-soft); white-space: nowrap; }
+.mini-table tr:last-child td { border-bottom: 0; }
+.loc-note { margin-top: 9px; color: var(--muted); font-size: 11.8px; }
+.loc-note b { color: #cfd9e6; font-weight: 600; }
+
+/* notes */
+.notes { margin-top: 20px; padding: 16px 18px; border: 1px solid var(--line); border-radius: 14px; background: rgba(13, 19, 28, .72); }
+.notes h2 { margin: 0 0 8px; font-size: 12px; letter-spacing: 1px; text-transform: uppercase; color: var(--muted); }
+.notes ul { margin: 0; padding-left: 18px; display: grid; gap: 6px; color: #a9b7c7; font-size: 12.3px; line-height: 1.55; }
+.notes b { color: #dbe5f0; }
+
+@media (max-width: 1180px) {
+  .layout { grid-template-columns: minmax(0, 1fr); }
+  .side { order: 2; }
+}
+@media (max-width: 920px) {
+  .kpis { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .tour-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .topbar { padding: 14px 16px 12px; }
+  main { padding: 14px 14px 24px; }
+  .detail { grid-template-columns: 1fr; }
+  .build-grid { grid-template-columns: 1fr; }
+  .hide-sm { display: none; }
+}
+@media (max-width: 560px) {
+  .kpis { grid-template-columns: 1fr; }
+  .tour-grid { grid-template-columns: 1fr; }
+  .hbar-row { grid-template-columns: 132px minmax(0, 1fr) 72px; }
+  .brand p { display: none; }
+}
+::-webkit-scrollbar { width: 9px; height: 9px; }
+::-webkit-scrollbar-track { background: transparent; }
+::-webkit-scrollbar-thumb { background: #273243; border-radius: 6px; border: 2px solid transparent; background-clip: padding-box; }
+::-webkit-scrollbar-thumb:hover { background: #3a4960; background-clip: padding-box; border: 2px solid transparent; }
+</style>
+</head>
+<body>
+<header class="topbar">
+  <div class="brand">
+    <div class="logo"><span>1320</span></div>
+    <div>
+      <h1>Simulated Players</h1>
+      <p>Nitto 1320 Legends (build 1.003) &middot; mock economy dashboard</p>
+    </div>
+  </div>
+  <div class="status-wrap">
+    <a id="worldLink" class="pill world-link" href="#" target="_blank" rel="noopener" title="Open the simulated world map (port 8771)">World &rarr;</a>
+    <span id="statusPill" class="pill">CONNECTING</span>
+    <span id="clock" class="clock">-</span>
+  </div>
+</header>
+<main>
+  <div id="offlineBanner" class="banner hidden"></div>
+  <div class="ticker"><span class="ticker-label">LATEST</span><span id="tickerText" class="ticker-text">Waiting for data...</span></div>
+
+  <section id="kpis" class="kpis"></section>
+
+  <div class="layout">
+    <div class="col main">
+      <section class="card">
+        <div class="card-head">
+          <h2>Money by bot <span class="sub">all 39 simulated players, highest first</span></h2>
+          <div id="chartMetric" class="seg" role="group" aria-label="Chart metric">
+            <button data-metric="profit" class="active">Profit</button>
+            <button data-metric="wallet">Cash</button>
+            <button data-metric="income">Income</button>
+            <button data-metric="spending">Spending</button>
+            <button data-metric="wins">Wins</button>
+          </div>
+        </div>
+        <div id="profitChart" class="hbars"></div>
+      </section>
+
+      <section class="card" id="tournamentCard">
+        <div class="card-head">
+          <h2>Tournament breakdown <span class="sub">simulated brackets by event &middot; Amateur / Sport / Pro</span></h2>
+          <span id="tournamentCoverage" class="table-count"></span>
+        </div>
+        <div id="tournamentSummary" class="tour-grid"></div>
+        <div class="table-wrap">
+          <table id="tournamentTable" class="mini-table tour-table">
+            <thead>
+              <tr>
+                <th>Event</th><th class="num">Brackets</th><th class="num">Titles</th>
+                <th class="num">Rounds W-L</th><th class="num">Round win %</th>
+                <th class="num">Payouts</th><th>Payout share</th>
+              </tr>
+            </thead>
+            <tbody id="tournamentBody"><tr><td colspan="7" class="empty">Waiting for data...</td></tr></tbody>
+          </table>
+        </div>
+        <div class="loc-note" id="tournamentNote">Mock simulated tournament brackets from the bot ledger.</div>
+      </section>
+
+      <section class="card" id="teamsCard">
+        <div class="card-head">
+          <h2>Teams in game <span class="sub">the same teams as in-game Team HQ &middot; in-game teams only</span></h2>
+          <span id="teamCoverage" class="table-count"></span>
+        </div>
+        <div id="teamSummary" class="tour-grid"></div>
+        <div class="table-wrap">
+          <table id="teamTable" class="mini-table team-table">
+            <thead>
+              <tr>
+                <th>Team</th><th>Leader</th><th>Members</th>
+                <th class="num">Street credit</th><th class="num">Funds</th>
+                <th class="num">W-L</th><th>Founded</th>
+              </tr>
+            </thead>
+            <tbody id="teamBody"><tr><td colspan="7" class="empty">Waiting for data...</td></tr></tbody>
+          </table>
+        </div>
+        <div class="loc-note" id="teamNote">Only teams that exist in the game right now (Team HQ registry). Mock team data.</div>
+      </section>
+
+      <section class="card">
+        <div class="card-head">
+          <h2>Car times <span class="sub">best simulated pass per car &middot; lower ET/RT is faster, higher trap speed is faster</span></h2>
+        </div>
+        <div class="table-wrap" style="max-height:360px;overflow-y:auto">
+          <table id="timesTable" class="mini-table">
+            <thead>
+              <tr><th>#</th><th>Bot</th><th>Car &amp; build</th><th class="num">Best ET</th><th class="num">Best RT</th><th class="num">Trap speed</th><th class="num">Best total</th></tr>
+            </thead>
+            <tbody id="timesBody"><tr><td colspan="7" class="empty">Waiting for data...</td></tr></tbody>
+          </table>
+        </div>
+        <div class="loc-note" id="timesNote">Mock time slips: tournament passes and Rivals races, not recovered server telemetry.</div>
+      </section>
+
+      <section class="card">
+        <div class="card-head">
+          <h2>All simulated players</h2>
+          <span id="tableCount" class="table-count"></span>
+        </div>
+        <div class="table-tools">
+          <input id="search" type="search" placeholder="Search bot, team, style, home, part..." autocomplete="off">
+          <div id="filters" class="chips"></div>
+        </div>
+        <div class="table-wrap">
+          <table id="botsTable">
+            <thead>
+              <tr>
+                <th data-sort="name">Bot<span class="arrow"></span></th>
+                <th data-sort="team">Team<span class="arrow"></span></th>
+                <th data-sort="location">Home<span class="arrow"></span></th>
+                <th data-sort="cars">Cars<span class="arrow"></span></th>
+                <th data-sort="wallet" class="num">Cash<span class="arrow"></span></th>
+                <th data-sort="profit" class="num">Profit<span class="arrow"></span></th>
+                <th data-sort="record" class="num">W-L<span class="arrow"></span></th>
+                <th data-sort="streak">Streak<span class="arrow"></span></th>
+                <th data-sort="sc" class="num hide-sm">SC<span class="arrow"></span></th>
+                <th data-sort="bestet" class="num">Best ET<span class="arrow"></span></th>
+                <th data-sort="parts" class="num hide-sm">Parts<span class="arrow"></span></th>
+                <th data-sort="activity">Now<span class="arrow"></span></th>
+              </tr>
+            </thead>
+            <tbody id="botsBody"></tbody>
+          </table>
+        </div>
+      </section>
+    </div>
+
+    <aside class="col side">
+      <section class="card feed-card">
+        <h2>Live race results <span class="feed-head-count" id="raceCount"></span><span class="sub">bot vs bot &middot; Rivals Strip</span></h2>
+        <div id="raceFeed" class="feed"><div class="empty">Waiting for data...</div></div>
+      </section>
+
+      <section class="card feed-card">
+        <h2>Latest time slips <span class="feed-head-count" id="timeCount"></span><span class="sub">simulated passes</span></h2>
+        <div id="timeFeed" class="feed"><div class="empty">Waiting for data...</div></div>
+      </section>
+
+      <section class="card feed-card">
+        <h2>Money movements <span class="sub">newest ledger entries</span></h2>
+        <div id="eventFeed" class="feed"><div class="empty">Waiting for data...</div></div>
+      </section>
+
+      <section class="card feed-card">
+        <h2>Parts bought &amp; swapped <span class="sub">town shops only</span></h2>
+        <div id="partsFeed" class="feed"><div class="empty">Waiting for data...</div></div>
+      </section>
+
+      <section class="card">
+        <h2>Where the money went</h2>
+        <div id="breakdown"></div>
+      </section>
+
+      <section class="card">
+        <h2>Neighborhoods <span class="sub">original homes, no income</span></h2>
+        <div id="locSummary"></div>
+      </section>
+    </aside>
+  </div>
+
+  <footer class="notes">
+    <h2>What these numbers are and how the bot economy works</h2>
+    <ul>
+      <li><b>Mock data:</b> all simulated racers, names, styles, stats, wallets, race results and ledger figures are mock simulator data, not recovered original server data and not real money.</li>
+      <li><b>Profit:</b> the opening balance is each bot's wallet when the ledger started (for this rookie roster, $0 for all 39 bots). Profit is current wallet minus opening balance, and it equals income minus spending because every wallet movement is booked.</li>
+      <li><b>Rookie start:</b> all 39 bots are new rookies with $0 wallet, 0 Street Credit, home Toreno and one random starter car from the fresh-account showroom (Scion tC, Acura Integra GSR or Nissan Sentra SE-R). Every bot starts a cycle in a 24/7 tournament (Amateur, Sport or Pro: it enters the highest tier it can realistically win with its current car build); a Strip regular only joins the Rivals lobby in a cycle when its wallet covers its own style stake. So the opening cycle is all tournaments with an empty lobby, and head-to-head racing begins only after bots have earned money.</li>
+      <li><b>Homes, original-style:</b> no location pays income. One home at a time; at a 6-minute cycle boundary a bot moves up one step (Toreno, Newburge, Creekside, Vista Heights, Diamond Point) if its wallet covers the next cash move-in fee, even if that leaves $0. Bots pay cash only, not points. Parking spaces are shown for information and are not enforced for bots.</li>
+      <li><b>Provenance:</b> neighborhood names, cash move-in fees and parking spaces come from the official game guide. Diamond Point's $10,000 weekly rent comes from the original announcement. The rents for Newburge ($50), Creekside ($500) and Vista Heights ($2,000) are mock placeholders.</li>
+      <li><b>Rent:</b> charged once every 7 real days to every bot whose home charges rent (the original game collected rent weekly, Monday midnight Pacific). A wallet never goes below $0; any unpaid part is not carried as debt. The original game paid no location income.</li>
+      <li><b>Bot car shopping (mock):</b> at a cycle boundary after tournament payouts, each bot may choose and buy one car it likes from the cash-priced dealer catalog. It must keep at least a $200 racing reserve, the new car must be quicker than its current car in the sim's ET formula, and it pays the dealer's full cash price. The old car stays in the garage as a spare. Each bot has personal taste in makes, body styles and drivetrain plus a style-based preference, so bots pick different cars. Stock horsepower for dealer models is a mock estimate from weight and 0-60 time.</li>
+      <li><b>Town-shop car parts (mock):</b> after payouts, car purchases and home moves, each bot can buy up to two faster upgrades. A bot can shop at the parts shop in the town where it lives now and at every shop in a town lower on the neighborhood ladder (Toreno, Newburge, Creekside, Vista Heights, Diamond Point). Each part is booked at the shop it came from: the bot's own town shop when it stocks the part, otherwise the nearest lower-ranked town shop that sells it. Shop stock follows the client rule: a part is sold where its tier equals the town, or where it is a Nitto part (brand 66) at or below the town tier. Lower-ranked shops stock only parts within their tier, so Toreno still cannot sell Newburge's supercharger or Creekside's turbo kit. Crate engines are not bought by bots. Prices and effects are mock/parts.json placeholders.</li>
+      <li><b>Bot builds and swaps:</b> every bot has a placeholder build preference (Power, Launch, Lightweight or Balanced) plus a money style and per-cycle randomness, so they do not all buy the same parts. Home savers bank cash for the next neighborhood; kit savers bank for a complete turbo/supercharger kit reachable from their town (falling back to the next home when no kit is sold there, then spending freely once boosted); free spenders buy upgrades whenever they can. Fitted parts replace the old part in that slot (or a conflicting one); the old part moves to Spare Parts. Each bot records what it has fitted, what it swapped out, the full purchase/swap history, and its own part spending in the ledger.</li>
+      <li><b>Car times (mock):</b> tournament cycles record one simulated time slip per tournament bot, and every Rivals bot race records a slip for both cars. ET, RT, trap speed and total come from the bot's current car build (stock weight, power and launch grip plus fitted parts) with small race-day variation. These are invented simulator numbers, not recovered game telemetry. Lower ET, RT and total are faster; higher trap speed is faster. Best values are kept permanently per bot; the feed keeps the latest 400 slips.</li>
+      <li><b>Wins and losses:</b> count bot-vs-bot Rivals Strip races only, saved from now on. Streak is the current run of consecutive wins (W) or losses (L). Races against a human racer book cash in the ledger but never change W-L records. A skipped bot race (either wallet cannot cover the stake) moves nothing and is not a win or loss.</li>
+      <li><b>Tournament payouts (Milestone 27):</b> every tournament-activity bot plays a simulated seeded five-round bracket against the field at that event's difficulty (Pro hardest, then Sport, then Amateur). Every round win pays the event's round prize; the first-place purse stacks on top only when the fifth/final round is won. Amateur keeps $100 per win (5 wins = $500 total); Sport pays $80 per win and $800 on the winning final ($1,200 champion total); Pro pays $150 per win and $2,000 on the winning final ($2,750 champion total). Losing early pays nothing; losing after some wins keeps those per-round prizes. The ledger baseline for this rookie roster is $0 for every bot.</li>
+      <li><b>Tournament breakdown (dashboard):</b> permanent per-event counters record every simulated bracket, including zero-prize first-round exits: brackets played, championships, round wins and losses, round win rate, total payouts, average payout and share of event payouts. The payout share bar compares each event's payouts with the largest event. Older saves are backfilled once from the retained recent ledger feed, so event detail may start at a later cycle while the all-time tournament total comes from the per-bot ledger. These are mock simulator statistics, not original server data.</li>
+      <li><b>Teams in game:</b> the Teams in game card, the Team column and the team search show only teams that currently exist in the in-game Team HQ registry: the six seeded mock bot teams plus any team created by the local player. The old World town crews are not shown. Rosters, roles, street credit, team funds and race W-L come from the same in-game team state, with no separate dashboard-only teams. Team data is mock simulator state, not recovered original server records.</li>
+    </ul>
+  </footer>
+</main>
+
+<script>
+(function () {
+  "use strict";
+  const $ = (sel, root) => (root || document).querySelector(sel);
+  const worldLink = document.getElementById("worldLink");
+  if (worldLink) worldLink.href = location.protocol + "//" + location.hostname + ":8771/";
+  const state = {
+    data: null, metric: "profit", sortKey: "profit", sortDir: -1,
+    filter: "all", search: "", expanded: null,
+    seenRaces: new Set(), seenEvents: new Set(), feedsInit: false,
+    flashRaces: new Set(), flashEvents: new Set(),
+    raceTarget: null, cycleTarget: null, held: false, fetchErr: false, fails: 0,
+    teamMap: {},
+  };
+
+  function esc(s) {
+    return String(s == null ? "" : s).replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+  }
+  const fmtInt = n => Number(n || 0).toLocaleString("en-US");
+  const fmtMoney = n => "$" + fmtInt(Math.abs(Math.round(Number(n) || 0)));
+  const fmtSigned = n => {
+    n = Math.round(Number(n) || 0);
+    return (n > 0 ? "+$" : n < 0 ? "-$" : "$") + fmtInt(Math.abs(n));
+  };
+  const fmtSec = (n, d = 3) => (n == null || !isFinite(Number(n))) ? "-" : Number(n).toFixed(d);
+  const fmtMph = n => (n == null || !isFinite(Number(n))) ? "-" :
+    (Number(n).toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 }) + " mph");
+  const fmtPct = (n, d = 1) => (n == null || !isFinite(Number(n))) ? "-" : (Number(n) * 100).toFixed(d) + "%";
+  const fmtTime = ts => {
+    if (ts == null) return "--:--:--";
+    const d = new Date(Number(ts) * 1000);
+    return isNaN(d.getTime()) ? "--:--:--" : d.toLocaleTimeString("en-GB", { hour12: false });
+  };
+  const fmtDate = ts => {
+    if (ts == null) return "-";
+    const d = new Date(Number(ts) * 1000);
+    return isNaN(d.getTime()) ? "-" : d.toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric" });
+  };
+  const fmtDateTime = ts => ts == null ? "-" : (fmtDate(ts) + " " + fmtTime(ts));
+  function fmtDur(sec) {
+    sec = Math.max(0, Math.ceil(sec));
+    if (sec < 60) return sec + "s";
+    const m = Math.floor(sec / 60), s = sec % 60;
+    if (m < 60) return m + ":" + String(s).padStart(2, "0");
+    const h = Math.floor(m / 60), mm = m % 60;
+    if (h < 24) return h + "h " + String(mm).padStart(2, "0") + "m";
+    const d = Math.floor(h / 24), hh = h % 24;
+    return d + "d " + String(hh).padStart(2, "0") + "h";
+  }
+
+  // ---------------------------------------------------------------- data feed
+  async function refresh() {
+    try {
+      const res = await fetch("/data", { cache: "no-store" });
+      if (!res.ok) throw new Error("HTTP " + res.status);
+      const data = await res.json();
+      if (!data || typeof data !== "object" || !data.totals || !Array.isArray(data.racers)) throw new Error("bad snapshot");
+      state.fetchErr = false;
+      state.fails = 0;
+      applyData(data);
+    } catch (e) {
+      state.fetchErr = true;
+      state.fails += 1;
+      renderStatus();
+    }
+  }
+
+  function applyData(data) {
+    state.data = data;
+    // In-game teams only: the server sends the live Team HQ registry as data.teams.
+    state.teamMap = {};
+    (Array.isArray(data.teams) ? data.teams : []).forEach(t => { if (t && t.id != null) state.teamMap[t.id] = t; });
+    const races = data.recent_races || [];
+    const events = data.recent_events || [];
+    if (!state.feedsInit) {
+      races.forEach(r => state.seenRaces.add(r.seq));
+      events.forEach(e => state.seenEvents.add(e.seq));
+      state.feedsInit = true;
+      state.flashRaces = new Set();
+      state.flashEvents = new Set();
+    } else {
+      state.flashRaces = new Set();
+      state.flashEvents = new Set();
+      races.forEach(r => { if (!state.seenRaces.has(r.seq)) { state.seenRaces.add(r.seq); state.flashRaces.add(r.seq); } });
+      events.forEach(e => { if (!state.seenEvents.has(e.seq)) { state.seenEvents.add(e.seq); state.flashEvents.add(e.seq); } });
+    }
+    const nowMs = Date.now();
+    const sim = data.sim || {};
+    state.held = !!sim.bot_race_held;
+    state.raceTarget = (data.source === "live" && sim.next_bot_race_in != null) ? nowMs + Number(sim.next_bot_race_in) * 1000 : null;
+    state.cycleTarget = (data.source === "live" && sim.next_economy_in != null) ? nowMs + Number(sim.next_economy_in) * 1000 : null;
+    renderAll();
+  }
+
+  // ---------------------------------------------------------------- header
+  function renderStatus() {
+    const pill = $("#statusPill"), data = state.data;
+    if (state.fetchErr) {
+      pill.className = "pill err";
+      pill.textContent = data ? "RECONNECTING" : "CONNECTION LOST";
+      return;
+    }
+    if (!data) { pill.className = "pill"; pill.textContent = "CONNECTING"; return; }
+    if (data.source === "live") { pill.className = "pill live"; pill.innerHTML = '<span class="dot"></span>LIVE'; }
+    else { pill.className = "pill offline"; pill.textContent = "OFFLINE \u00b7 SAVED DATA"; }
+  }
+
+  function renderBanner() {
+    const b = $("#offlineBanner"), data = state.data;
+    if (!data || data.source === "live") { b.classList.add("hidden"); return; }
+    b.classList.remove("hidden");
+    let txt;
+    if (data.message) txt = data.message + " Start the game stack (devrun.py start) and this page switches to live data by itself.";
+    else txt = "Simulator is offline. Showing the last saved snapshot from " + fmtDateTime(data.saved_at) + ". Wallets, wins, losses and purchases update live again as soon as the stack is running.";
+    b.innerHTML = '<span class="banner-tag">OFFLINE</span><span>' + esc(txt) + "</span>";
+  }
+
+  function renderTicker() {
+    const data = state.data; if (!data) return;
+    const rc = (data.recent_races || [])[0];
+    const ev = (data.recent_events || [])[0];
+    const map = {}; data.racers.forEach(v => { map[v.id] = v; });
+    const parts = [];
+    if (rc) parts.push("Race #" + rc.seq + ": " + rc.winner_name + " beat " + rc.loser_name + " for " + fmtMoney(rc.stake));
+    else parts.push("No bot races recorded yet");
+    if (ev) {
+      const nm = map[ev.bot_id] ? map[ev.bot_id].name : ("Bot " + ev.bot_id);
+      parts.push("Last move: " + nm + " " + (ev.note || ev.kind) + " " + fmtSigned(ev.amount));
+    }
+    $("#tickerText").textContent = parts.join("   |   ");
+  }
+
+  // ---------------------------------------------------------------- KPIs
+  function renderKpis() {
+    const data = state.data; if (!data) return;
+    const t = data.totals || {}, sim = data.sim || {}, live = data.source === "live";
+    const bots = data.racers || [];
+    const twoCars = bots.filter(v => v.cars_owned > 1).length;
+    const pTone = t.profit_total > 0 ? "good" : (t.profit_total < 0 ? "bad" : "");
+    const fastBot = bots.find(v => v.id === t.fastest_et_id);
+    const trapBot = bots.find(v => v.id === t.best_trap_id);
+    const rtBot = bots.find(v => v.id === t.fastest_rt_id);
+    const cards = [
+      { label: "Total bot cash", value: esc(fmtMoney(t.wallet_total)), sub: "Opening balances " + esc(fmtMoney(t.opening_total)) },
+      { label: "Total profit", value: esc(fmtSigned(t.profit_total)), sub: "Since " + esc(fmtDateTime((data.ledger || {}).started_at)), tone: pTone },
+      { label: "Income", value: esc(fmtMoney(t.income_total)), sub: "Race wins, tournaments, grants", tone: "good" },
+      { label: "Spending", value: esc(fmtMoney(t.spending_total)), sub: "Losses, cars, homes, parts, rent", tone: "bad" },
+      { label: "Bot races settled", value: esc(fmtInt((data.ledger || {}).races_total)), sub: esc(fmtInt(t.race_wins_total)) + " wins and " + esc(fmtInt(t.race_losses_total)) + " losses booked" },
+      { label: "New locations bought", value: esc(fmtInt(t.homes_bought)), sub: esc(fmtInt(t.bots_with_home)) + " of " + esc(fmtInt(t.racers)) + " bots live outside Toreno", tone: "gold" },
+      { label: "Cars bought", value: esc(fmtInt(t.cars_bought)), sub: esc(fmtInt(twoCars)) + " bots own 2+ cars (" + esc(fmtInt(t.cars_owned_total)) + " cars in all)" },
+      { label: "Car parts bought", value: esc(fmtInt(t.parts_bought)), sub: esc(fmtMoney(t.parts_spent_total)) + " spent &middot; " + esc(fmtInt(t.bots_with_parts)) + " bots have fitted parts", tone: "gold" },
+      { label: "Fastest ET", value: t.fastest_et != null ? (esc(fmtSec(t.fastest_et)) + " s") : "-", sub: fastBot ? (esc(t.fastest_et_bot) + " &middot; " + esc(fastBot.model_name)) : "No time slips yet", tone: "good" },
+      { label: "Best trap speed", value: esc(fmtMph(t.best_trap)), sub: trapBot ? (esc(t.best_trap_bot) + " &middot; " + esc(trapBot.model_name)) : "No time slips yet" },
+      { label: "Quickest reaction", value: t.fastest_rt != null ? (esc(fmtSec(t.fastest_rt)) + " s") : "-", sub: rtBot ? (esc(t.fastest_rt_bot) + " &middot; " + esc(fmtInt(t.timing_runs_total)) + " slips") : "No time slips yet" },
+      { label: "Next bot race", value: live ? '<span id="kpiNextRace">...</span>' : "Offline", raw: true,
+        sub: live ? ('<span id="kpiNextCycle">...</span><span class="dotsep">&middot;</span>Cycle ' + esc(fmtInt(sim.current_cycle))) : "Servers are stopped" },
+    ];
+    $("#kpis").innerHTML = cards.map(c =>
+      '<div class="kpi ' + (c.tone || "") + '"><div class="kpi-label">' + esc(c.label) + '</div><div class="kpi-value">' + c.value + '</div><div class="kpi-sub">' + (c.sub || "") + "</div></div>"
+    ).join("");
+  }
+
+  function updateTimers() {
+    const data = state.data; if (!data) return;
+    const live = data.source === "live", now = Date.now();
+    const rEl = $("#kpiNextRace"), cEl = $("#kpiNextCycle");
+    if (rEl) {
+      if (!live) rEl.textContent = "Offline";
+      else if (state.held) rEl.textContent = "On hold";
+      else if (state.raceTarget != null) {
+        const s = (state.raceTarget - now) / 1000;
+        rEl.textContent = s <= 0 ? "due now" : fmtDur(s);
+      } else rEl.textContent = "-";
+    }
+    if (cEl) {
+      if (!live) cEl.textContent = "Next cycle -";
+      else if (state.cycleTarget != null) {
+        const s = (state.cycleTarget - now) / 1000;
+        cEl.textContent = "Next cycle " + (s <= 0 ? "due now" : fmtDur(s));
+      } else cEl.textContent = "Next cycle -";
+    }
+    const clk = $("#clock");
+    if (clk) clk.textContent = live ? ("Sim time " + fmtTime(data.generated_at)) : ("Last saved " + fmtDateTime(data.saved_at));
+    const rn = $("#nextRentNote");
+    if (rn) {
+      const led = data.ledger || {};
+      if (led.rent_next_at) {
+        let extra = "";
+        if (live) extra = " (in " + fmtDur((Number(led.rent_next_at) * 1000 - now) / 1000) + ")";
+        else extra = " (simulator offline)";
+        rn.textContent = fmtDateTime(led.rent_next_at) + extra;
+      } else rn.textContent = "-";
+    }
+  }
+
+  // ---------------------------------------------------------------- chart
+  const CHART_METRICS = {
+    profit: { get: v => v.profit, signed: true, cls: v => v.profit > 0 ? "good" : (v.profit < 0 ? "bad" : "neutral") },
+    wallet: { get: v => v.wallet, money: true, cls: () => "gold" },
+    income: { get: v => v.income, money: true, cls: () => "teal" },
+    spending: { get: v => v.spending, money: true, cls: () => "red" },
+    wins: { get: v => v.wins, count: true, cls: () => "blue" },
+  };
+
+  function renderChart() {
+    const data = state.data; if (!data) return;
+    const m = CHART_METRICS[state.metric] || CHART_METRICS.profit;
+    const list = [...data.racers].sort((a, b) => m.get(b) - m.get(a) || a.name.localeCompare(b.name));
+    const max = Math.max(1, ...list.map(v => Math.abs(m.get(v))));
+    document.querySelectorAll("#chartMetric button").forEach(b => b.classList.toggle("active", b.dataset.metric === state.metric));
+    $("#profitChart").innerHTML = list.map(v => {
+      const val = m.get(v);
+      const pct = val === 0 ? 0 : Math.max(1.2, Math.abs(val) / max * 100);
+      const cls = m.cls(v);
+      const disp = m.signed ? fmtSigned(val) : (m.count ? fmtInt(val) : fmtMoney(val));
+      const style = (v.style_label || v.style || "").split(" ").pop().toLowerCase();
+      return '<div class="hbar-row" title="' + esc(v.name + ": " + disp + " (" + v.style_label + ")") + '">' +
+        '<div class="hbar-name"><span class="color-dot" style="background:' + esc(v.color) + '"></span>' + esc(v.name) + ' <span class="hbar-style">' + esc(style) + "</span></div>" +
+        '<div class="hbar-track"><div class="hbar-fill ' + cls + '" style="width:' + pct.toFixed(1) + '%"></div></div>' +
+        '<div class="hbar-val ' + (cls === "good" ? "good" : cls === "bad" ? "bad" : cls === "gold" ? "gold" : "") + '">' + esc(disp) + "</div></div>";
+    }).join("");
+  }
+
+  // ---------------------------------------------------------------- tournament breakdown
+  function tournamentPrizeText(e) {
+    const bits = [];
+    if (Number(e.difficulty || 0) > 0) bits.push("difficulty " + fmtInt(e.difficulty));
+    if (Number(e.rounds || 0) > 0) bits.push(fmtInt(e.rounds) + " rounds");
+    let pay = "";
+    const rp = Number(e.round_prize || 0), fp = Number(e.first_prize || 0);
+    if (rp > 0) pay = fmtMoney(rp) + " per round win";
+    if (fp > 0 && (e.stack_first_prize || fp !== rp)) {
+      pay += (pay ? (e.stack_first_prize ? " + " : " \u00b7 ") : "") + fmtMoney(fp) +
+        (e.stack_first_prize ? " title purse" : " 1st prize");
+    }
+    if (pay) bits.push(pay);
+    return bits.join(" \u00b7 ");
+  }
+
+  function renderTournaments() {
+    const data = state.data; if (!data) return;
+    const t = (data.totals || {}).tournaments || {};
+    const events = Array.isArray(t.events) ? t.events : [];
+    const entries = Number(t.entries || 0), paid = Number(t.paid_entries || 0);
+    const titles = Number(t.titles || 0), rw = Number(t.round_wins || 0), rl = Number(t.round_losses || 0);
+    const payouts = Number(t.payout_total || 0), rounds = rw + rl;
+    const allPay = Number(t.all_time_payout || 0), allPaid = Number(t.all_time_paid_entries || 0);
+    const summary = [
+      { label: "Brackets played", value: fmtInt(entries),
+        sub: fmtInt(paid) + " paid \u00b7 " + fmtInt(Math.max(0, entries - paid)) + " zero-prize" },
+      { label: "Champions", value: fmtInt(titles),
+        sub: entries ? fmtPct(titles / entries) + " title rate" : "No brackets yet", tone: "gold" },
+      { label: "Round win rate", value: rounds ? fmtPct(rw / rounds) : "-",
+        sub: fmtInt(rw) + " W \u00b7 " + fmtInt(rl) + " L in " + fmtInt(rounds) + " rounds" },
+      { label: "Event payouts", value: fmtMoney(payouts),
+        sub: entries ? (fmtMoney(payouts / entries) + " avg / bracket") : "No brackets yet", tone: "good" },
+    ];
+    $("#tournamentSummary").innerHTML = summary.map(c =>
+      '<div class="tour-stat ' + (c.tone || "") + '"><div class="lbl">' + esc(c.label) + '</div><div class="val">' +
+      esc(c.value) + '</div><div class="sml">' + (c.sub || "") + "</div></div>").join("");
+    const maxPay = Math.max(1, ...events.map(e => Number(e.payout_total || 0)));
+    $("#tournamentBody").innerHTML = events.length ? events.map(e => {
+      const ent = Number(e.entries || 0), tit = Number(e.titles || 0);
+      const ew = Number(e.round_wins || 0), el = Number(e.round_losses || 0);
+      const rp = ew + el, pay = Number(e.payout_total || 0);
+      const short = String(e.name || "Tournament").split(" ")[0];
+      const tagCls = Number(e.id) === 1 ? "gold" : (Number(e.id) === 2 ? "blue" : (Number(e.id) === 3 ? "teal" : "ghost"));
+      const barW = pay > 0 ? Math.max(2, pay / maxPay * 100) : 0;
+      const share = payouts > 0 ? pay / payouts : null;
+      const payCell = '<div class="tour-bar"><span style="width:' + barW.toFixed(1) + '%"></span></div><small>' +
+        (share == null ? "-" : fmtPct(share) + " of event payouts") + "</small>";
+      return "<tr><td><span class=\"mini-tag " + tagCls + "\">" + esc(short) + "</span> <b>" + esc(e.name) +
+        "</b><small>" + esc(tournamentPrizeText(e)) + "</small></td>" +
+        '<td class="num strong">' + fmtInt(ent) + "<small>" + fmtInt(Number(e.paid_entries || 0)) + " paid</small></td>" +
+        '<td class="num strong gold">' + fmtInt(tit) + "<small>" + (ent ? fmtPct(tit / ent) + " title rate" : "-") + "</small></td>" +
+        '<td class="num">' + fmtInt(ew) + " - " + fmtInt(el) + "<small>" + fmtInt(rp) + " rounds</small></td>" +
+        '<td class="num strong">' + (rp ? fmtPct(ew / rp) : "-") + "</td>" +
+        '<td class="num strong good">' + fmtMoney(pay) + "<small>" + (ent ? fmtMoney(pay / ent) + " avg" : "-") + "</small></td>" +
+        "<td>" + payCell + "</td></tr>";
+    }).join("") : '<tr><td colspan="7" class="empty">No tournament events configured or played yet.</td></tr>';
+    $("#tournamentCoverage").textContent = (t.first_cycle && t.last_cycle)
+      ? ((Number(t.first_cycle) === Number(t.last_cycle) ? "Cycle " + t.first_cycle : "Cycles " + t.first_cycle + "\u2013" + t.last_cycle) +
+         (Number(t.first_cycle) > 1 ? " \u00b7 retained feed" : " \u00b7 full ledger"))
+      : "";
+    let note;
+    if (!entries) {
+      note = "No simulated tournament brackets recorded yet. Every bot that enters a 24/7 tournament adds one bracket here at the next cycle boundary.";
+    } else if (Number(t.first_cycle || 1) > 1) {
+      note = "Event detail covers recorded brackets from cycle " + esc(fmtInt(t.first_cycle)) +
+        " onward (backfilled from the retained ledger feed). All-time tournament payouts: <b>" + esc(fmtMoney(allPay)) +
+        "</b> across <b>" + esc(fmtInt(allPaid)) + "</b> paid brackets, including earlier cycles. Mock simulator data.";
+    } else {
+      note = "All <b>" + esc(fmtInt(entries)) + "</b> recorded brackets since the ledger started. Event payouts <b>" +
+        esc(fmtMoney(payouts)) + "</b> match the ledger's tournament total. Mock simulator data, not recovered server telemetry.";
+    }
+    $("#tournamentNote").innerHTML = note;
+  }
+
+  // ---------------------------------------------------------------- in-game teams
+  function teamFor(v) { return (v && state.teamMap && state.teamMap[v.team_id]) || null; }
+  function teamName(v) { const t = teamFor(v); return t ? t.name : "Free agent"; }
+  function teamColor(t) {
+    const hex = String((t && t.color) || "6B7280").replace(/[^0-9a-fA-F]/g, "").slice(0, 6);
+    return "#" + (hex.length === 6 ? hex : "6B7280");
+  }
+  function teamCell(v) {
+    const t = teamFor(v);
+    if (!t) return '<span class="mini-tag ghost">Free agent</span>';
+    return '<span class="team-tag" title="' + esc(t.name + " \u00b7 leader " + (t.leader_name || "-")) +
+      '"><span class="color-dot" style="background:' + teamColor(t) + '"></span>' + esc(t.name) + "</span>";
+  }
+  function rolesLine(t) {
+    const bits = [];
+    if (Number(t.leaders) > 0) bits.push(fmtInt(t.leaders) + " leader" + (Number(t.leaders) === 1 ? "" : "s"));
+    if (Number(t.co_leaders) > 0) bits.push(fmtInt(t.co_leaders) + " co-leader" + (Number(t.co_leaders) === 1 ? "" : "s"));
+    if (Number(t.dealers) > 0) bits.push(fmtInt(t.dealers) + " dealer" + (Number(t.dealers) === 1 ? "" : "s"));
+    if (Number(t.regulars) > 0) bits.push(fmtInt(t.regulars) + " member" + (Number(t.regulars) === 1 ? "" : "s"));
+    return bits.join(" \u00b7 ");
+  }
+
+  function renderTeams() {
+    const data = state.data; if (!data) return;
+    const list = Array.isArray(data.teams) ? data.teams.slice() : null;
+    if (!list) {
+      $("#teamSummary").innerHTML = "";
+      $("#teamCoverage").textContent = "";
+      $("#teamBody").innerHTML = '<tr><td colspan="7" class="empty">This snapshot has no in-game team data.</td></tr>';
+      $("#teamNote").textContent = "Team data appears here when the simulator is online (same teams as in-game Team HQ).";
+      return;
+    }
+    list.sort((a, b) => (Number(b.sc) || 0) - (Number(a.sc) || 0) ||
+      (Number(b.members) || 0) - (Number(a.members) || 0) ||
+      String(a.name).localeCompare(String(b.name)) || (Number(a.id) || 0) - (Number(b.id) || 0));
+    const totalMembers = list.reduce((s, t) => s + (Number(t.members) || 0), 0);
+    const totalSc = list.reduce((s, t) => s + (Number(t.sc) || 0), 0);
+    const totalFunds = list.reduce((s, t) => s + (Number(t.funds) || 0), 0);
+    const cards = [
+      { label: "Teams in game", value: esc(fmtInt(list.length)), sub: "Team HQ registry" },
+      { label: "Racers in teams", value: esc(fmtInt(totalMembers)), sub: "members across all teams", good: true },
+      { label: "Team street credit", value: esc(fmtInt(totalSc)), sub: "sum of members' SC", gold: true },
+      { label: "Team funds", value: esc(fmtMoney(totalFunds)), sub: "held in team treasuries" },
+    ];
+    $("#teamSummary").innerHTML = cards.map(c => '<div class="tour-stat ' + (c.good ? "good" : c.gold ? "gold" : "") +
+      '"><div class="lbl">' + esc(c.label) + '</div><div class="val">' + c.value + '</div><div class="sml">' + esc(c.sub) + "</div></div>").join("");
+    $("#teamCoverage").textContent = list.length + " team" + (list.length === 1 ? "" : "s") + " \u00b7 " + totalMembers + " members";
+    $("#teamBody").innerHTML = list.length ? list.map(t => {
+      const roles = rolesLine(t);
+      return '<tr><td><div class="team-cell"><span class="color-dot" style="background:' + teamColor(t) +
+        '"></span><div><div class="team-name">' + esc(t.name) + '</div><div class="team-sub" title="' + esc(t.comment || "") +
+        '">' + esc(t.comment || "No leader message") + "</div></div></div></td>" +
+        "<td>" + esc(t.leader_name || "-") + "</td>" +
+        "<td>" + esc(fmtInt(t.members)) + (roles ? "<small>" + esc(roles) + "</small>" : "") + "</td>" +
+        '<td class="num">' + esc(fmtInt(t.sc)) + "</td>" +
+        '<td class="num">' + esc(fmtMoney(t.funds)) + "</td>" +
+        '<td class="num">' + esc(fmtInt(t.wins)) + "-" + esc(fmtInt(t.losses)) + "</td>" +
+        "<td>" + esc(fmtDate(t.created_at)) + "</td></tr>";
+    }).join("") : '<tr><td colspan="7" class="empty">No teams exist in the game yet.</td></tr>';
+    $("#teamNote").innerHTML = "Showing the <b>" + esc(fmtInt(list.length)) + "</b> team" + (list.length === 1 ? "" : "s") +
+      " that currently exist in the in-game Team HQ list (seeded bot teams plus any player-created team, never old World town crews). " +
+      "Team roster, street credit, funds and W-L are mock in-game state, not recovered original server records.";
+  }
+
+  // ---------------------------------------------------------------- bots table
+  const FILTERS = {
+    all: { label: "All", fn: () => true },
+    team: { label: "In a team", fn: v => !!teamFor(v) },
+    lobby: { label: "In Rivals lobby", fn: v => v.in_lobby },
+    parts: { label: "Fitted parts", fn: v => (v.parts_count || 0) > 0 },
+    home: { label: "Bought a home", fn: v => v.location_id !== 100 },
+    cars: { label: "2+ cars", fn: v => v.cars_owned >= 2 },
+    up: { label: "In profit", fn: v => v.profit > 0 },
+    down: { label: "In the red", fn: v => v.profit < 0 },
+  };
+  const SORTS = {
+    name: v => v.name.toLowerCase(), team: v => teamName(v).toLowerCase(),
+    location: v => v.location_id, cars: v => v.cars_owned,
+    wallet: v => v.wallet, profit: v => v.profit, income: v => v.income, spending: v => v.spending,
+    record: v => { const g = v.wins + v.losses; return g ? v.wins / g : -1; },
+    streak: v => v.streak, sc: v => v.sc, activity: v => v.in_lobby ? 1 : 0,
+    bestet: v => (v.timing && v.timing.best_et != null) ? v.timing.best_et : 999,
+    parts: v => v.parts_count || 0,
+  };
+
+  function partSearchText(v) {
+    return (v.parts_fitted || []).map(p => p.name + " " + p.cat_name).join(" ") + " " +
+      (v.parts_spare || []).map(p => p.name).join(" ");
+  }
+
+  function visibleRacers() {
+    const data = state.data; if (!data) return [];
+    const q = state.search.trim().toLowerCase();
+    const f = FILTERS[state.filter] || FILTERS.all;
+    const get = SORTS[state.sortKey] || SORTS.profit;
+    const list = data.racers.filter(v => f.fn(v) &&
+      (!q || (v.name + " " + teamName(v) + " " + v.style + " " + v.style_label + " " + v.location_name + " " +
+        v.model_name + " " + (v.build_bias_label || "") + " " + partSearchText(v)).toLowerCase().includes(q)));
+    list.sort((a, b) => {
+      const va = get(a), vb = get(b);
+      let c = (typeof va === "string") ? va.localeCompare(vb) : (va - vb);
+      if (c === 0) c = a.profit - b.profit || a.id - b.id;
+      return c * state.sortDir;
+    });
+    return list;
+  }
+
+  function streakHtml(v) {
+    if (v.streak > 0) return '<span class="pillmini w">W' + v.streak + "</span>";
+    if (v.streak < 0) return '<span class="pillmini l">L' + (-v.streak) + "</span>";
+    return '<span class="muted">-</span>';
+  }
+
+  // ---------------------------------------------------------------- car times leaderboard
+  function renderTimes() {
+    const data = state.data; if (!data) return;
+    const list = [...data.racers].filter(v => v.timing && v.timing.best_et != null)
+      .sort((a, b) => a.timing.best_et - b.timing.best_et || a.timing.best_total - b.timing.best_total || a.id - b.id);
+    $("#timesBody").innerHTML = list.length
+      ? list.map((v, i) => {
+          const tm = v.timing || {}, car = v.car || {};
+          const partsTxt = (v.parts_count || 0)
+            ? (v.parts_count + " part" + (v.parts_count === 1 ? "" : "s") + " &middot; " + esc(car.system_name || "NA / headers"))
+            : "stock";
+          const carLine = v.car ? car : null;
+          return "<tr><td>" + (i + 1) + '</td><td><div class="bot-cell"><span class="color-dot" style="background:' + esc(v.color) +
+            '"></span><div><div class="bot-name">' + esc(v.name) + '</div><div class="bot-sub">' + esc(v.location_name) + "</div></div></div></td>" +
+            "<td>" + esc(v.model_name) + '<small>ET ' + esc(fmtSec(car.et)) + " s &middot; " + esc(fmtInt(car.hp)) + " hp &middot; " +
+            esc(fmtInt(car.weight)) + " lb</small></td>" +
+            '<td><span class="mini-tag ' + ((v.parts_count || 0) ? "gold" : "ghost") + '">' + partsTxt + "</span></td>" +
+            '<td class="num strong good">' + esc(fmtSec(tm.best_et)) + " s</td>" +
+            '<td class="num">' + esc(fmtSec(tm.best_rt)) + " s</td>" +
+            '<td class="num">' + esc(fmtMph(tm.best_ts)) + "</td>" +
+            '<td class="num">' + esc(fmtSec(tm.best_total)) + " s</td></tr>";
+        }).join("")
+      : '<tr><td colspan="7" class="empty">No time slips yet. The first tournament cycle or Rivals race will record them.</td></tr>';
+    const tm = data.timing || {};
+    const withTimes = data.racers.filter(v => v.timing && v.timing.runs > 0).length;
+    $("#timesNote").innerHTML = "Best recorded simulated pass per bot &middot; <b>" + esc(fmtInt(tm.times_total || 0)) +
+      "</b> slips recorded for <b>" + withTimes + "</b> of " + data.racers.length +
+      " bots &middot; current car ET is the stock/build baseline before race-day variation. Mock placeholders, not recovered game telemetry.";
+  }
+
+  function homeCell(v) {
+    if (v.location_id !== 100) {
+      let rent = "no rent";
+      if (v.location.weekly_rent > 0) {
+        rent = "rent " + fmtMoney(v.location.weekly_rent) + (v.location.rent_source === "mock placeholder" ? ' <span class="mock">mock</span>' : "");
+      }
+      return '<span class="mini-tag gold">' + esc(v.location_name) + "</span><small>" + rent + "</small>";
+    }
+    return '<span class="mini-tag ghost">Toreno</span><small>starting home</small>';
+  }
+
+  function renderDetail(v) {
+    const data = state.data;
+    const bd = Object.values(v.breakdown || {}).sort((a, b) => Math.abs(b.total) - Math.abs(a.total));
+    const bdHtml = bd.length
+      ? bd.map(c => '<div class="bd-row"><span>' + esc(c.short) + ' <span class="muted">x' + c.count + '</span></span><b class="' + (c.total >= 0 ? "good" : "bad") + '">' + esc(fmtSigned(c.total)) + "</b></div>").join("")
+      : '<div class="muted">No money movements booked yet since the ledger started.</div>';
+    const evs = (data.recent_events || []).filter(e => e.bot_id === v.id).slice(0, 10);
+    const evHtml = evs.length
+      ? evs.map(e => '<div class="mini-ev"><span class="time">' + fmtTime(e.at) + '</span><span class="note" title="' + esc(e.note || "") + '">' + esc(e.note || "") + '</span><b class="' + (e.amount >= 0 ? "good" : "bad") + '">' + esc(fmtSigned(e.amount)) + "</b></div>").join("")
+      : '<div class="muted">No recent money entries for this bot in the feed.</div>';
+    const loc = v.location, next = v.next_location;
+    const locLine = esc(loc.name) + " &middot; move-in " + esc(fmtMoney(loc.move_fee_cash)) + " &middot; rent " + esc(fmtMoney(loc.weekly_rent)) +
+      " per 7 days" + (loc.weekly_rent > 0 ? " (" + esc(loc.rent_source) + ")" : "") +
+      " &middot; " + esc(loc.parking_spaces) + " parking space" + (loc.parking_spaces === 1 ? "" : "s") +
+      (next ? " &middot; next step: " + esc(next.name) + " for " + esc(fmtMoney(next.move_fee_cash)) : " &middot; top of the ladder");
+    const lastRace = v.last_race_seq ? ("#" + v.last_race_seq + " at " + fmtTime(v.last_race_at)) : "none yet";
+    const tm = v.timing || {}, car = v.car || {};
+    const timeSlips = (data.recent_times || []).filter(t => t.bot_id === v.id).slice(0, 8);
+    const slipsHtml = timeSlips.length
+      ? timeSlips.map(t => '<div class="mini-ev"><span class="time">' + fmtTime(t.at) + '</span><span class="note">' +
+          esc((t.source === "rivals" ? "Rivals race #" + t.race_seq : "Tournament cycle " + t.cycle)) +
+          '</span><b class="good">ET ' + esc(fmtSec(t.et)) + ' / RT ' + esc(fmtSec(t.rt)) + "</b></div>").join("")
+      : '<div class="muted">No time slips recorded for this bot yet.</div>';
+    // Car build / fitted / swapped / history blocks (Milestone 24).
+    const fitted = v.parts_fitted || [], spares = v.parts_spare || [], hist = v.parts_history || [];
+    const fittedHtml = fitted.length
+      ? fitted.map(p => '<div class="part-item"><b>' + esc(p.name) + '</b> <span class="meta">(' + esc(p.cat_name) + ')</span><br>' +
+          '<span class="meta">' + esc(p.town_name ? (p.town_name + " Parts Shop") : "Town shop") +
+          (p.bought_cycle != null ? " &middot; cycle " + esc(p.bought_cycle) : "") +
+          (p.kit ? ' &middot; <span class="src">kit</span>' : "") + '</span> <span class="price">' + esc(fmtMoney(p.price)) + "</span></div>").join("")
+      : '<div class="muted">Stock build: no parts fitted yet. Bots shop at their own town parts shop and at shops lower on the neighborhood ladder.</div>';
+    const sparesHtml = spares.length
+      ? spares.map(p => '<div class="part-item"><b>' + esc(p.name) + '</b> <span class="meta">(' + esc(p.cat_name) + ')</span><br>' +
+          '<span class="swap">swapped out' + (p.removed_cycle != null ? " in cycle " + esc(p.removed_cycle) : "") +
+          ((p.replaced_by || []).length ? " for " + esc((p.replaced_by || []).join(", ")) : "") + "</span></div>").join("")
+      : '<div class="muted">No parts swapped out yet. Old parts move here when a new one replaces them.</div>';
+    const histHtml = hist.length
+      ? [...hist].reverse().slice(0, 18).map(e => {
+          const old = (e.old_parts || []).map(o => o.name).join(", ");
+          return '<div class="part-item"><b>' + esc(e.name) + '</b> <span class="meta">&middot; ' + esc(e.cat_name) + '</span><br>' +
+            '<span class="meta">' + esc(e.action === "replaced" ? "replaced" : "installed") + " &middot; cycle " + esc(e.cycle) +
+            " &middot; " + esc(e.shop_name || (e.town_name ? e.town_name + " Parts Shop" : "town shop")) +
+            (e.kit ? ' &middot; <span class="src">kit</span>' : "") + '</span> <span class="price">' + esc(fmtMoney(e.price)) + "</span>" +
+            (old ? '<br><span class="swap">swapped out ' + esc(old) + "</span>" : "") + "</div>";
+        }).join("")
+      : '<div class="muted">No part purchases yet.</div>';
+    const carLine = esc(v.model_name) + " &middot; build bias <b>" + esc(v.build_bias_label || "Balanced") + "</b> &middot; money style <b>" +
+      esc(v.shop_ambition_label || "Free spender") + "</b> &middot; " +
+      esc(car.system_name || "NA / headers") + " &middot; power " + esc(fmtInt(car.stock_hp)) + " &rarr; <b>" + esc(fmtInt(car.hp)) + " hp</b>" +
+      " &middot; weight " + esc(fmtInt(car.stock_weight)) + " &rarr; <b>" + esc(fmtInt(car.weight)) + " lb</b>" +
+      " &middot; current ET <b>" + esc(fmtSec(car.et)) + " s</b> / RT " + esc(fmtSec(car.rt)) + " s / " + esc(fmtMph(car.ts)) +
+      " &middot; best ET <b>" + esc(tm.best_et != null ? fmtSec(tm.best_et) + " s" : "-") + "</b> over " + esc(fmtInt(tm.runs || 0)) + " slip" + ((tm.runs || 0) === 1 ? "" : "s");
+    return '<tr class="detail-row"><td colspan="12"><div class="detail">' +
+      '<div class="detail-col"><div class="detail-title">Ledger since ' + esc(fmtDateTime((data.ledger || {}).started_at)) + "</div>" +
+      '<div class="bd-list">' + bdHtml + "</div>" +
+      '<div class="bd-total"><span>Profit (money in minus money out)</span><b class="' + (v.profit >= 0 ? "good" : "bad") + '">' + esc(fmtSigned(v.profit)) + "</b></div>" +
+      '<div class="detail-meta">Opening wallet ' + esc(fmtMoney(v.opening_wallet)) + " &rarr; now " + esc(fmtMoney(v.wallet)) +
+      " &middot; team " + esc(teamName(v)) + " &middot; W-L " + v.wins + "-" + v.losses + " &middot; best win streak " + v.best_win_streak + " &middot; worst skid " + (-v.worst_loss_streak) +
+      " &middot; last race " + esc(lastRace) + " &middot; parts bought " + esc(fmtInt(v.parts_bought_count)) + " for " + esc(fmtMoney(v.parts_spent || 0)) + "</div></div>" +
+      '<div class="detail-col"><div class="detail-title">Home: ' + locLine + "</div>" +
+      '<div class="detail-title" style="margin-top:10px">Recent money movements</div><div class="mini-evs">' + evHtml + "</div>" +
+      '<div class="detail-title" style="margin-top:10px">Recent time slips</div><div class="mini-evs">' + slipsHtml + "</div></div>" +
+      '<div class="detail-wide"><div class="detail-title">Car build: ' + carLine + "</div>" +
+      '<div class="build-grid">' +
+      '<div class="build-block"><div class="detail-title">Parts fitted now (' + fitted.length + ")</div><div class=\"parts-list\">" + fittedHtml + "</div></div>" +
+      '<div class="build-block"><div class="detail-title">Swapped out / spare parts (' + spares.length + ")</div><div class=\"parts-list\">" + sparesHtml + "</div></div>" +
+      '<div class="build-block"><div class="detail-title">Parts bought &amp; swap history (' + hist.length + ")</div><div class=\"parts-list\">" + histHtml + "</div></div>" +
+      "</div></div>" +
+      "</div></td></tr>";
+  }
+
+  function renderTable() {
+    const data = state.data; if (!data) return;
+    document.querySelectorAll("#filters button").forEach(b => b.classList.toggle("active", b.dataset.filter === state.filter));
+    document.querySelectorAll("#botsTable th[data-sort]").forEach(th => {
+      const sorted = th.dataset.sort === state.sortKey;
+      th.classList.toggle("sorted", sorted);
+      const ar = th.querySelector(".arrow");
+      if (ar) ar.textContent = sorted ? (state.sortDir > 0 ? " \u25b2" : " \u25bc") : "";
+    });
+    const list = visibleRacers();
+    const html = list.map(v => {
+      const pCls = v.profit > 0 ? "good" : (v.profit < 0 ? "bad" : "");
+      const carsTag = v.cars_owned > 1
+        ? '<span class="mini-tag teal">' + v.cars_owned + ' cars</span><small>' + (v.cars_bought > 0 ? v.cars_bought + " bought" : "already owned") + "</small>"
+        : '<span class="muted">' + v.cars_owned + "</span>";
+      const act = v.in_lobby ? '<span class="mini-tag green">RIVALS</span>' : '<span class="mini-tag blue">TOURNAMENT</span>';
+      const tm = v.timing || {};
+      const bestEt = (tm.best_et != null) ? (esc(fmtSec(tm.best_et)) + " s") : '<span class="muted">-</span>';
+      const partsTag = (v.parts_count || 0)
+        ? '<span class="mini-tag gold">' + esc(fmtInt(v.parts_count)) + '</span><small>' + esc(v.car && v.car.system_name ? v.car.system_name : "") + "</small>"
+        : '<span class="muted">stock</span>';
+      let row = '<tr class="bot-row ' + (state.expanded === v.id ? "open" : "") + '" data-id="' + v.id + '">' +
+        '<td><div class="bot-cell"><span class="color-dot" style="background:' + esc(v.color) + '"></span><div><div class="bot-name">' + esc(v.name) +
+        '</div><div class="bot-sub">' + esc(v.style_label || v.style) + " &middot; " + esc(v.model_name) + "</div></div></div></td>" +
+        "<td>" + teamCell(v) + "</td>" +
+        "<td>" + homeCell(v) + "</td>" +
+        "<td>" + carsTag + "</td>" +
+        '<td class="num">' + esc(fmtMoney(v.wallet)) + "</td>" +
+        '<td class="num strong ' + pCls + '">' + esc(fmtSigned(v.profit)) + "</td>" +
+        '<td class="num"><span class="wl"><b class="good">' + v.wins + '</b><span class="muted">-</span><b class="bad">' + v.losses + "</b></span></td>" +
+        "<td>" + streakHtml(v) + "</td>" +
+        '<td class="num hide-sm">' + esc(fmtInt(v.sc)) + "</td>" +
+        '<td class="num">' + bestEt + "</td>" +
+        '<td class="num hide-sm">' + partsTag + "</td>" +
+        "<td>" + act + "</td></tr>";
+      if (state.expanded === v.id) row += renderDetail(v);
+      return row;
+    }).join("");
+    $("#botsBody").innerHTML = html || '<tr><td colspan="12" class="empty">No simulated players match this search or filter.</td></tr>';
+    $("#tableCount").textContent = list.length + " of " + data.racers.length + " bots";
+  }
+
+  // ---------------------------------------------------------------- feeds
+  function renderFeeds() {
+    const data = state.data; if (!data) return;
+    const races = (data.recent_races || []).slice(0, 30);
+    $("#raceFeed").innerHTML = races.length
+      ? races.map(rc => {
+          const times = (rc.winner_et != null && rc.loser_et != null)
+            ? '<br><span class="note">' + esc(rc.winner_name) + " ET " + esc(fmtSec(rc.winner_et)) + " s / RT " + esc(fmtSec(rc.winner_rt)) +
+              " &middot; " + esc(rc.loser_name) + " ET " + esc(fmtSec(rc.loser_et)) + " s / RT " + esc(fmtSec(rc.loser_rt)) + "</span>"
+            : "";
+          return '<div class="feed-item ' + (state.flashRaces.has(rc.seq) ? "flash" : "") + '">' +
+            '<span class="time">' + esc(fmtTime(rc.at)) + "</span>" +
+            '<span class="feed-main"><b class="good">' + esc(rc.winner_name) + '</b> <span class="beat">beat</span> <b class="bad">' + esc(rc.loser_name) +
+            '</b> <span class="stake">' + esc(fmtMoney(rc.stake)) + "</span>" + times + "</span>" +
+            '<span class="seq">#' + esc(rc.seq) + "</span></div>";
+        }).join("")
+      : '<div class="empty">No bot-vs-bot races settled yet. Each result appears here the moment the race finishes.</div>';
+    $("#raceCount").textContent = fmtInt((data.ledger || {}).races_total) + " settled";
+
+    const slips = (data.recent_times || []).slice(0, 45);
+    $("#timeFeed").innerHTML = slips.length
+      ? slips.map(t => {
+          const cls = t.source === "rivals" ? "rivals" : (t.source === "tournament" ? "tournament" : "other");
+          return '<div class="feed-item">' +
+            '<span class="time">' + esc(fmtTime(t.at)) + "</span>" +
+            '<span class="feed-main"><b class="bot-nm">' + esc(t.bot_name) + '</b> <span class="src-tag ' + cls + '">' + esc(t.source) + "</span>" +
+            '<br><span class="time-line">ET ' + esc(fmtSec(t.et)) + " s &middot; RT " + esc(fmtSec(t.rt)) +
+            " s &middot; " + esc(fmtMph(t.ts)) + ' <span class="note">total ' + esc(fmtSec(t.total)) + " s</span></span>" +
+            '<span class="note">' + esc(t.model_name || "") + "</span></span>" +
+            '<span class="seq">#' + esc(t.seq) + "</span></div>";
+        }).join("")
+      : '<div class="empty">No time slips yet. Tournament bots get one at each cycle boundary; Rivals races time both cars.</div>';
+    $("#timeCount").textContent = fmtInt((data.timing || {}).times_total || 0) + " slips";
+
+    const map = {}; data.racers.forEach(v => { map[v.id] = v; });
+    const events = (data.recent_events || []).slice(0, 50);
+    $("#eventFeed").innerHTML = events.length
+      ? events.map(ev => {
+          const nm = map[ev.bot_id] ? map[ev.bot_id].name : ("Bot " + ev.bot_id);
+          return '<div class="feed-item ' + (state.flashEvents.has(ev.seq) ? "flash" : "") + '">' +
+            '<span class="time">' + esc(fmtTime(ev.at)) + "</span>" +
+            '<span class="feed-main"><b class="bot-nm">' + esc(nm) + '</b> <span class="note">' + esc(ev.note || ev.kind) + "</span></span>" +
+            '<span class="amt ' + (ev.amount >= 0 ? "good" : "bad") + '">' + esc(fmtSigned(ev.amount)) + "</span></div>";
+        }).join("")
+      : '<div class="empty">No money movements booked yet.</div>';
+
+    const parts = (data.recent_part_history || []).slice(0, 45);
+    $("#partsFeed").innerHTML = parts.length
+      ? parts.map(p => {
+          const old = (p.old_parts || []).map(o => o.name).join(", ");
+          const line = old ? ("swapped out " + esc(old) + " for ") : "bought ";
+          return '<div class="feed-item">' +
+            '<span class="time">' + esc(fmtTime(p.at)) + "</span>" +
+            '<span class="feed-main"><b class="bot-nm">' + esc(p.bot_name || "") + '</b> <span class="note">' + line +
+            '<b class="gold">' + esc(p.name) + "</b>" + (p.kit ? ' <span class="src">kit</span>' : "") +
+            '<br><span class="note">' + esc(p.cat_name || "") + " &middot; " + esc(p.shop_name || ((p.town_name || "") + " Parts Shop")) + "</span></span>" +
+            '<span class="amt bad">' + esc(fmtSigned(-Math.abs(Number(p.price) || 0))) + "</span></div>";
+        }).join("")
+      : '<div class="empty">No bot part purchases yet. Bots shop at the parts store in their current town after each cycle boundary.</div>';
+  }
+
+  // ---------------------------------------------------------------- breakdown
+  function renderBreakdown() {
+    const data = state.data; if (!data) return;
+    const t = data.totals || {}, c = t.category_totals || {};
+    const income = [
+      ["Race winnings", c.race_win || 0],
+      ["Race wins vs human", c.human_race_win || 0],
+      ["Tournament payouts", Math.max(0, c.tournament || 0)],
+      ["Admin grants", c.wallet_grant || 0],
+    ].filter(x => x[1] > 0).map(x => ({ label: x[0], value: x[1] }));
+    const spend = [
+      ["Race losses", Math.abs(c.race_loss || 0)],
+      ["Race losses vs human", Math.abs(c.human_race_loss || 0)],
+      ["Tournament losses", Math.max(0, -(c.tournament || 0))],
+      ["Cars bought", Math.abs(c.car_purchase || 0)],
+      ["New locations", Math.abs(c.location_purchase || 0)],
+      ["Car parts", Math.abs(c.part_purchase || 0)],
+      ["Rent paid", Math.abs(c.rent || 0)],
+    ].filter(x => x[1] > 0).map(x => ({ label: x[0], value: x[1] }));
+    const max = Math.max(1, ...income.map(x => x.value), ...spend.map(x => x.value));
+    const row = (x, cls) => '<div class="brk-row"><div class="brk-top"><span>' + esc(x.label) + '</span><b class="' + cls + '">' +
+      (cls === "good" ? "+" : "-") + esc(fmtMoney(x.value)) + '</b></div><div class="brk-track"><div class="brk-fill ' + cls +
+      '" style="width:' + (x.value / max * 100).toFixed(1) + '%"></div></div></div>';
+    const balanced = t.profit_total === t.ledger_profit_total;
+    $("#breakdown").innerHTML =
+      '<div class="brk-head">Money in <b class="good">' + esc(fmtMoney(t.income_total)) + "</b></div>" +
+      (income.length ? income.map(x => row(x, "good")).join("") : '<div class="empty">No income booked yet.</div>') +
+      '<div class="brk-head" style="margin-top:12px">Money out <b class="bad">' + esc(fmtMoney(t.spending_total)) + "</b></div>" +
+      (spend.length ? spend.map(x => row(x, "bad")).join("") : '<div class="empty">No spending booked yet.</div>') +
+      '<div class="brk-net"><span>Net profit <span class="muted">(money in minus money out)</span></span><b class="' + (t.profit_total >= 0 ? "good" : "bad") + '">' + esc(fmtSigned(t.profit_total)) + "</b></div>" +
+      '<div class="brk-check ' + (balanced ? "ok" : "warn") + '">' +
+      (balanced ? "Ledger balanced: income minus spending matches the change in bot cash."
+                : "Ledger check differs: " + esc(fmtSigned(t.ledger_profit_total)) + " booked vs " + esc(fmtSigned(t.profit_total)) + " cash change.") +
+      "</div>";
+  }
+
+  // ---------------------------------------------------------------- neighborhoods
+  function renderNeighborhoods() {
+    const data = state.data; if (!data) return;
+    const rows = (data.locations || []).map(l => {
+      let rent = "Free";
+      if (l.weekly_rent > 0) {
+        rent = esc(fmtMoney(l.weekly_rent)) + (l.rent_source === "mock placeholder" ? ' <span class="mock">mock</span>'
+          : (l.rent_source === "original announcement" ? ' <span class="src">original</span>' : ""));
+      }
+      return "<tr><td><b>" + esc(l.name) + "</b>" + (l.id === 100 ? ' <span class="muted small">start</span>' : "") +
+        '</td><td class="num">' + fmtInt(l.bots) + '</td><td class="num">' + esc(fmtMoney(l.move_fee_cash)) +
+        '</td><td class="num">' + rent + '</td><td class="num">' + fmtInt(l.parking_spaces) + "</td></tr>";
+    }).join("");
+    $("#locSummary").innerHTML =
+      '<table class="mini-table"><thead><tr><th>Neighborhood</th><th class="num">Bots</th><th class="num">Move-in</th><th class="num">Rent / 7 days</th><th class="num">Spaces</th></tr></thead><tbody>' +
+      rows + '</tbody></table><div class="loc-note">Next rent charge: <b id="nextRentNote">-</b></div>';
+  }
+
+  function renderAll() {
+    renderStatus();
+    renderBanner();
+    renderTicker();
+    renderKpis();
+    renderChart();
+    renderTournaments();
+    renderTeams();
+    renderTimes();
+    renderTable();
+    renderFeeds();
+    renderBreakdown();
+    renderNeighborhoods();
+    updateTimers();
+  }
+
+  // ---------------------------------------------------------------- events
+  function initControls() {
+    document.querySelectorAll("#chartMetric button").forEach(b => b.addEventListener("click", () => {
+      state.metric = b.dataset.metric; renderChart();
+    }));
+    $("#filters").innerHTML = Object.keys(FILTERS).map(k =>
+      '<button data-filter="' + k + '"' + (k === state.filter ? ' class="active"' : "") + ">" + esc(FILTERS[k].label) + "</button>").join("");
+    $("#filters").addEventListener("click", e => {
+      const b = e.target.closest("button[data-filter]");
+      if (!b) return;
+      state.filter = b.dataset.filter; renderTable();
+    });
+    $("#search").addEventListener("input", e => { state.search = e.target.value; renderTable(); });
+    document.querySelectorAll("#botsTable th[data-sort]").forEach(th => th.addEventListener("click", () => {
+      const key = th.dataset.sort;
+      if (state.sortKey === key) state.sortDir = -state.sortDir;
+      else { state.sortKey = key; state.sortDir = (key === "name" ? 1 : -1); }
+      renderTable();
+    }));
+    $("#botsBody").addEventListener("click", e => {
+      const tr = e.target.closest("tr.bot-row");
+      if (!tr) return;
+      const id = Number(tr.dataset.id);
+      state.expanded = state.expanded === id ? null : id;
+      renderTable();
+    });
+  }
+
+  initControls();
+  refresh();
+  setInterval(refresh, 1500);
+  setInterval(updateTimers, 500);
+})();
+</script>
+</body>
+</html>

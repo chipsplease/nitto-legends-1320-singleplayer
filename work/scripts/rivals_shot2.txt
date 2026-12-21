@@ -1,0 +1,2 @@
+wait 3500
+shotc work/captures/rivals_13_raceview.png

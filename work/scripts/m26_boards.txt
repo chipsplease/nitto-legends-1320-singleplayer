@@ -1,0 +1,15 @@
+clickc 130 300
+wait 800
+clickc 130 300
+wait 2200
+shotc work/captures/m26_game_03_leaderboard_ba.png
+clickc 130 300
+wait 800
+clickc 130 318
+wait 2200
+shotc work/captures/m26_game_04_leaderboard_ks.png
+clickc 130 300
+wait 800
+clickc 130 336
+wait 2200
+shotc work/captures/m26_game_05_leaderboard_fc.png

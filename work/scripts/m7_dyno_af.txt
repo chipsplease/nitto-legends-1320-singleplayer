@@ -1,0 +1,13 @@
+# A/F trim two steps lean (0 -> -2), wait for the auto-save, then pull
+movec 642 489
+wait 300
+clickc 642 489
+wait 500
+clickc 642 489
+wait 4500
+shotc work/captures/m7_dyno_af_lean2.png
+movec 30 493
+wait 300
+clickc 30 493
+wait 8000
+shotc work/captures/m7_graph_24psi_lean2.png

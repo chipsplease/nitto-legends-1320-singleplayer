@@ -1,0 +1,14 @@
+clickc 680 152
+wait 3200
+clickc 490 96
+wait 3500
+clickc 67 425
+wait 3000
+clickc 65 315
+wait 900
+clickc 190 315
+wait 1000
+shotc work/captures/fi_turbo_spares.png
+clickc 340 302
+wait 2200
+shotc work/captures/fi_turbo_selected.png

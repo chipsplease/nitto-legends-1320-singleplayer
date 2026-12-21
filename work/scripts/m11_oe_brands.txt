@@ -1,0 +1,4 @@
+# OE Cars branch -> manufacturer list
+clickc 56 131
+wait 1500
+shotc work/captures/m11_oe_brands.png

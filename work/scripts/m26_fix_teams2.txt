@@ -1,0 +1,8 @@
+clickc 130 371
+wait 2000
+shotc work/captures/m26_game_13_leaderboard_teams_wins.png
+clickc 130 297
+wait 700
+clickc 130 317
+wait 2000
+shotc work/captures/m26_game_14_leaderboard_teams_fastest.png

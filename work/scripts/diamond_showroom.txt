@@ -1,0 +1,13 @@
+# Diamond Point showroom: map -> dealership -> Exotics -> McLaren MP4-12C.
+# Start from `devrun.py start --scenario work/scenarios/diamond.json`.
+clickc 742 143
+wait 2000
+clickc 48 186
+wait 700
+clickc 210 187
+wait 1100
+movec 650 560
+wait 200
+movec 665 565
+wait 900
+shotc work/captures/diamond_mclaren.png

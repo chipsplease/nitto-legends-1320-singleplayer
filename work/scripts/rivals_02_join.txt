@@ -1,0 +1,4 @@
+# Rivals Strip: click the listed Rivals Strip room
+clickc 690 220
+wait 4000
+shotc work/captures/rivals_02_room.png

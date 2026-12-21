@@ -1,0 +1,12 @@
+# M13: map -> Race Track -> Tournament Strip -> 24/7 Computer Tournaments -> Amateur Challenge -> Enter to Compete
+wait 5500
+clickc 399 270
+wait 2200
+clickc 420 303
+wait 1800
+clickc 685 306
+wait 3200
+shotc work/captures/m13_amateur_detail.png
+clickc 330 295
+wait 6000
+shotc work/captures/m13_pre_qual.png

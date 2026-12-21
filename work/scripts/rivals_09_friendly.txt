@@ -1,0 +1,6 @@
+# Dismiss the No Bet Set alert, choose Friendly bet, capture confirm
+clickc 560 200
+wait 900
+clickc 225 457
+wait 1400
+shotc work/captures/rivals_09_confirm.png

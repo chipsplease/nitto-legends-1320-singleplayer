@@ -1,0 +1,15 @@
+clickc 28 536
+wait 500
+shotc work/captures/pb1.png
+clickc 60 536
+wait 500
+shotc work/captures/pb2.png
+clickc 100 536
+wait 500
+shotc work/captures/pb3.png
+clickc 30 520
+wait 500
+shotc work/captures/pb4.png
+clickc 70 550
+wait 800
+shotc work/captures/pb5.png

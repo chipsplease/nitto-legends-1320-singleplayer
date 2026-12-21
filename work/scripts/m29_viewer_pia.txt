@@ -1,0 +1,12 @@
+wait 1200
+clickc 580 58
+wait 2500
+clickc 300 116
+wait 300
+type pia
+wait 400
+clickc 500 118
+wait 2500
+clickc 228 255
+wait 3500
+shotc work/captures/m29_profile_pia_badge_wl.png

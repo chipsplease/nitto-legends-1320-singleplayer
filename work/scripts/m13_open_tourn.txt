@@ -1,0 +1,8 @@
+# M13: map -> Race Track -> Tournament Strip -> 24/7 Computer Tournaments
+wait 1200
+clickc 399 270
+wait 2500
+shotc work/captures/m13_track_menu.png
+clickc 420 303
+wait 3500
+shotc work/captures/m13_tourn_root.png

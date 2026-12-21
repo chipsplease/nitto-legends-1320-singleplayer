@@ -1,0 +1,14 @@
+movec 32 40
+wait 300
+clickc 32 40
+wait 1800
+clickc 32 40
+wait 2200
+clickc 707 82
+wait 2600
+clickc 427 300
+wait 3000
+shotc work/captures/eng_shop_1.png
+clickc 250 572
+wait 3000
+shotc work/captures/eng_shop_2.png

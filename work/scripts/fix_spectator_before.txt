@@ -1,0 +1,1 @@
+shotc work/captures/fix_spectator_before.png

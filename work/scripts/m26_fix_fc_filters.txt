@@ -1,0 +1,10 @@
+clickc 130 455
+wait 800
+clickc 130 501
+wait 1600
+shotc work/captures/m26_game_06_leaderboard_fc_supercharged.png
+clickc 130 403
+wait 900
+clickc 130 447
+wait 2200
+shotc work/captures/m26_game_07_leaderboard_fc_scion_sc.png

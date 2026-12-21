@@ -1,0 +1,10 @@
+{
+  "_note": "Milestone 12 live check at Newburge Dealership: non-member with plenty of cash/points and one newly added car (Scion xB, id 22) in the garage.",
+  "money": 1000000,
+  "points": 5000,
+  "lid": 200,
+  "clear_cars": true,
+  "add_cars": [
+    {"model": 22, "color": "1565C0", "select": true}
+  ]
+}

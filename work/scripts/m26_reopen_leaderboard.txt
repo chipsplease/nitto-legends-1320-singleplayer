@@ -1,0 +1,5 @@
+clickc 774 99
+wait 800
+clickc 708 560
+wait 3500
+shotc work/captures/m26_game_03_debug.png

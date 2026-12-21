@@ -1,0 +1,41 @@
+{
+  "_note": "Stage-3 Nissan GT-R: engine-internal parts (t=e) with sourced original names, bolt-ons, the 4-part turbo system (Blowfish Beast 40 PSI turbo, Breeze intercooler, Takayami manifold, 12psi wastegate) installed through systemswap, and dyno controller parts. Low-compression Kobi 8:1 pistons (4401) are used because the client's RaceEngine math turns positive compression into a boost penalty. Prices, point costs and effect values are mock placeholders; model 40 (R35-bodied Nissan GT-R; its art is the TireBuyer Showdown livery) uses the thread-81812 stock gear ratios.",
+  "money": 1391180,
+  "points": 5000,
+  "lid": 500,
+  "clear_cars": true,
+  "clear_parts": true,
+  "add_cars": [
+    {"model": 40, "color": "1565C0", "select": true}
+  ],
+  "add_parts": [
+    {"id": 11802, "install": true},
+    {"id": 3402, "install": true},
+    {"id": 11901, "install": true},
+    {"id": 3701, "install": true},
+    {"id": 4401, "install": true},
+    {"id": 13301, "install": true},
+    {"id": 3601, "install": true},
+    {"id": 9702, "install": true},
+    {"id": 5502, "install": true},
+    {"id": 2702, "install": true},
+    {"id": 8401, "install": true},
+    {"id": 1304, "install": true},
+    {"id": 12401, "install": true},
+    {"id": 1408, "install": true},
+    {"id": 3101, "install": true},
+    {"id": 11001, "install": true},
+    {"id": 7102, "install": true},
+    {"id": 2002, "install": true},
+    {"id": 1501, "install": true},
+    {"id": 2601, "install": true},
+    {"id": 2301, "install": true},
+    {"id": 8702},
+    {"id": 8602},
+    {"id": 6102},
+    {"id": 6202}
+  ],
+  "systems": [
+    {"et": 2, "parts": [8702, 8602, 6102, 6202]}
+  ]
+}

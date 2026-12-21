@@ -1,0 +1,22 @@
+clickc 552 200
+wait 900
+movec 32 40
+wait 300
+clickc 32 40
+wait 1900
+clickc 32 40
+wait 2200
+clickc 680 152
+wait 3200
+clickc 490 96
+wait 3500
+clickc 67 425
+wait 3200
+clickc 52 302
+wait 900
+clickc 195 393
+wait 1000
+shotc work/captures/eng_garage_1.png
+clickc 340 302
+wait 2300
+shotc work/captures/eng_garage_2.png

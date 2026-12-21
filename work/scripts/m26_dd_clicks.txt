@@ -1,0 +1,8 @@
+clickc 130 300
+wait 900
+shotc work/captures/m26_dbg_cat_click1.png
+clickc 130 300
+wait 500
+clickc 130 355
+wait 900
+shotc work/captures/m26_dbg_period_click1.png

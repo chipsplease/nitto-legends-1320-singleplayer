@@ -1,0 +1,6 @@
+# M13: wait for preliminary rankings then click Make Your Qualifying Pass
+wait 8000
+shotc work/captures/m13_pre_qual_full.png
+clickc 115 580
+wait 2500
+shotc work/captures/m13_dialog1.png

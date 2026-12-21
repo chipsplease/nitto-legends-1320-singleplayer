@@ -1,0 +1,4 @@
+# Login screen -> Create a new account (Step 1 picker)
+clickc 350 351
+wait 3500
+shotc work/captures/m10_step1.png

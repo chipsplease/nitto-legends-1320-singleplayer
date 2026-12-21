@@ -1,0 +1,28 @@
+# Game client, extracted game assets and caches stay out of this repo
+devclient/
+in/
+out/
+work/*
+!work/scenarios/
+!work/scripts/
+
+# Game-derived assets baked for the local mock
+mock/avatars/
+mock/teamavatars/
+mock/*.swf
+
+# Local runtime state and logs
+*.log
+*.pid
+__pycache__/
+*.pyc
+mock/dbgview.*
+
+# Bundled third-party reverse-engineering tools (large binaries, own licenses)
+tools/dasdeck/
+tools/dirplayer-rs/
+tools/ffdec/
+tools/jsdecomp/
+tools/ProjectorRays-src/
+tools/*.zip
+tools/*.exe

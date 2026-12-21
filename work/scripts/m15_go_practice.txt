@@ -1,0 +1,8 @@
+# M15: map -> Race Track -> Practice Track ready screen with all three stock starters in the garage
+wait 1200
+clickc 399 270
+wait 2200
+shotc work/captures/m15_track_menu.png
+clickc 222 236
+wait 4000
+shotc work/captures/m15_starters_ready.png

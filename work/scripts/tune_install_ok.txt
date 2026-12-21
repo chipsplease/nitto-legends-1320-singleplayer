@@ -1,0 +1,3 @@
+clickc 453 200
+wait 2500
+shotc work/captures/tune_install_result.png

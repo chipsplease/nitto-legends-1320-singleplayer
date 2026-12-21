@@ -1,0 +1,27 @@
+{
+  "_note": "Dyno / system-wizard test rig: a tuned GT-R with turbo system, engine internals and the gauge cluster + tuner + boost controller installed, plus a stock McLaren to compare against.",
+  "money": 1000000,
+  "points": 5000,
+  "lid": 500,
+  "clear_cars": true,
+  "clear_parts": true,
+  "add_cars": [
+    {"model": 40, "color": "1565C0", "select": true},
+    {"model": 90, "color": "F9A825"}
+  ],
+  "add_parts": [
+    {"id": 1501, "install": true},
+    {"id": 2601, "install": true},
+    {"id": 2301, "install": true},
+    {"id": 9702, "install": true},
+    {"id": 3402, "install": true},
+    {"id": 5502, "install": true},
+    {"id": 8702},
+    {"id": 8602},
+    {"id": 6102},
+    {"id": 6202}
+  ],
+  "systems": [
+    {"et": 2, "parts": [8702, 8602, 6102, 6202]}
+  ]
+}

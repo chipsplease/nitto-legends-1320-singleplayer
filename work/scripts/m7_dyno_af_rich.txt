@@ -1,0 +1,23 @@
+# A/F trim from -2 to +5 (7 clicks rich), wait for auto-save, then pull
+movec 784 489
+wait 300
+clickc 784 489
+wait 400
+clickc 784 489
+wait 400
+clickc 784 489
+wait 400
+clickc 784 489
+wait 400
+clickc 784 489
+wait 400
+clickc 784 489
+wait 400
+clickc 784 489
+wait 4500
+shotc work/captures/m7_dyno_af_rich5.png
+movec 30 493
+wait 300
+clickc 30 493
+wait 8000
+shotc work/captures/m7_graph_24psi_rich5.png

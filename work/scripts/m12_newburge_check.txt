@@ -1,0 +1,38 @@
+# M12 Newburge: new makes/cars render in the showroom (Scion xB, FR-S, MR2, Mazda, Nissan, Ford lists)
+wait 5500
+clickc 553 522
+wait 3500
+shotc work/captures/m12_nb_root.png
+clickc 56 131
+wait 1500
+shotc work/captures/m12_nb_brands.png
+clickc 190 229
+wait 1500
+shotc work/captures/m12_nb_scion_list.png
+clickc 350 131
+wait 1800
+shotc work/captures/m12_nb_xb.png
+clickc 350 159
+wait 1800
+shotc work/captures/m12_nb_frs.png
+clickc 190 243
+wait 1500
+shotc work/captures/m12_nb_toyota_list.png
+clickc 350 145
+wait 1800
+shotc work/captures/m12_nb_mr2.png
+clickc 190 257
+wait 1500
+shotc work/captures/m12_nb_mazda_list.png
+clickc 350 145
+wait 1800
+shotc work/captures/m12_nb_mazda_row1.png
+clickc 190 271
+wait 1500
+shotc work/captures/m12_nb_nissan_list.png
+clickc 350 131
+wait 1800
+shotc work/captures/m12_nb_nissan_row0.png
+clickc 190 173
+wait 1500
+shotc work/captures/m12_nb_ford_list.png

@@ -1,0 +1,5 @@
+clickc 680 152
+wait 3200
+clickc 490 96
+wait 3500
+shotc work/captures/tuned_gtr_garage.png

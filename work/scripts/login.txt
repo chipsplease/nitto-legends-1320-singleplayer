@@ -1,0 +1,12 @@
+# Login on the dev client. Coordinates are client-area pixels (800x600).
+clickc 637 262
+wait 250
+type Tester
+wait 150
+clickc 637 312
+wait 250
+type password
+wait 150
+clickc 682 355
+wait 6500
+shotc work/captures/after_login.png

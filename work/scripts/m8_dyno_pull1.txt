@@ -1,0 +1,13 @@
+# Map -> Diamond Point SHOP -> Dyno Garage -> Buy session -> ready screen -> first pull
+clickc 710 97
+wait 2800
+clickc 604 400
+wait 3500
+clickc 225 560
+wait 3800
+shotc work/captures/m8_dyno_ready.png
+movec 30 493
+wait 400
+clickc 30 493
+wait 8000
+shotc work/captures/m8_graph_12psi.png

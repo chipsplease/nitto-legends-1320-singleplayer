@@ -1,0 +1,5 @@
+# Milestone 11 live check: Diamond Point map -> dealership -> original menu roots
+wait 5000
+clickc 742 143
+wait 3000
+shotc work/captures/m11_dealer_root.png

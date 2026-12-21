@@ -1,0 +1,7 @@
+clickc 551 200
+wait 900
+clickc 52 302
+wait 700
+clickc 195 458
+wait 1000
+shotc work/captures/tune_garage_spare_headers.png

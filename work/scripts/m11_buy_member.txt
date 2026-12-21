@@ -1,0 +1,6 @@
+# As a member: points purchase of the GT-R should go through
+clickc 162 555
+wait 1800
+clickc 452 200
+wait 3500
+shotc work/captures/m11_gtr_bought.png

@@ -1,0 +1,6 @@
+clickc 195 458
+wait 900
+shotc work/captures/tune_garage_headers.png
+clickc 340 303
+wait 2200
+shotc work/captures/tune_garage_part_detail.png

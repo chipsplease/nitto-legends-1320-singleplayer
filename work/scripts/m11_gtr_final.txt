@@ -1,0 +1,11 @@
+# Milestone 11 final capture: Diamond Point -> OE Cars -> Nissan -> GT-R detail
+wait 5000
+clickc 742 143
+wait 3000
+clickc 56 131
+wait 1200
+clickc 190 271
+wait 1500
+clickc 350 131
+wait 2000
+shotc work/captures/m11_gtr_members.png

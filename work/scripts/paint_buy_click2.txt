@@ -1,0 +1,8 @@
+movec 45 536
+wait 500
+clickc 45 536
+wait 1500
+shotc work/captures/paint_buy_confirm_2.png
+clickc 45 536
+wait 2000
+shotc work/captures/paint_buy_confirm_3.png

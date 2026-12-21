@@ -1,0 +1,17 @@
+# Step 2: fill Racer Name / Password / Confirm, screenshot, then click Create
+clickc 300 287
+wait 400
+type RacerOne
+wait 400
+clickc 300 327
+wait 400
+type speed123
+wait 400
+clickc 300 367
+wait 400
+type speed123
+wait 600
+shotc work/captures/m10_step2_filled.png
+clickc 448 180
+wait 4000
+shotc work/captures/m10_success.png

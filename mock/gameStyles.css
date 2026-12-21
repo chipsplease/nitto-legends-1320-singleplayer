@@ -1,0 +1,15 @@
+/* Mock stylesheet for the legacy Nitto 1320 Flash client.
+   Served by the local mock so chat text is readable on the light chat panel.
+   Colours follow the user's rule: players = black, members = green, admins = red.
+   The Flash client applies these classes through TextField.StyleSheet:
+     chat lines:  .e5 player, .e6 member, .e7 admin (outer span), .eb / .e10b username
+     user list:   .e0 player, .e1 member, .e2 admin (Lookup.getMemberColor reads .color)
+   This is a local mock placeholder, not recovered original server data. */
+.e0 { color: #000000; }
+.e1 { color: #008000; }
+.e2 { color: #C00000; }
+.e5 { color: #000000; }
+.e6 { color: #008000; }
+.e7 { color: #C00000; }
+.eb { font-weight: bold; }
+.e10b { font-weight: bold; }

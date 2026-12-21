@@ -1,0 +1,22 @@
+# Boost 12 -> 24 psi (12 clicks on the BOOST up arrow), wait for auto-save, pull again
+movec 617 479
+wait 300
+clickc 617 479
+clickc 617 479
+clickc 617 479
+clickc 617 479
+clickc 617 479
+clickc 617 479
+clickc 617 479
+clickc 617 479
+clickc 617 479
+clickc 617 479
+clickc 617 479
+clickc 617 479
+wait 4500
+shotc work/captures/m8_dyno_boost24.png
+movec 30 493
+wait 300
+clickc 30 493
+wait 8000
+shotc work/captures/m8_graph_24psi.png

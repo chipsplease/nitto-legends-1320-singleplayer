@@ -1,0 +1,4 @@
+# Map -> Leaderboard (in-game misc/lb.swf window)
+clickc 708 560
+wait 3500
+shotc work/captures/m26_game_02_leaderboard_sc.png

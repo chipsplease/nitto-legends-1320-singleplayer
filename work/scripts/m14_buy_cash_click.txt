@@ -1,0 +1,4 @@
+# M14: click the Game Cash Buy button for Custom Gear Ratio ($125)
+clickc 594 556
+wait 1500
+shotc work/captures/m14_gear_confirm.png

@@ -1,0 +1,4 @@
+# Create a Challenge step 3 -> next (race type)
+clickc 520 300
+wait 1500
+shotc work/captures/rivals_06_race_type.png

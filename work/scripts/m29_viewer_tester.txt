@@ -1,0 +1,7 @@
+setfield 300 116 Tester
+wait 500
+clickc 500 118
+wait 2500
+clickc 228 255
+wait 3000
+shotc work/captures/m29_profile_tester_badge_wl.png

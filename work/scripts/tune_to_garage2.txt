@@ -1,0 +1,13 @@
+movec 32 40
+wait 300
+clickc 32 40
+wait 2000
+shotc work/captures/tune_step_map.png
+clickc 680 152
+wait 2800
+clickc 543 96
+wait 3500
+shotc work/captures/tune_garage_1.png
+clickc 67 425
+wait 3000
+shotc work/captures/tune_garage_parts_1.png

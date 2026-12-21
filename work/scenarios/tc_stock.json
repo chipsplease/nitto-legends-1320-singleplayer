@@ -1,0 +1,11 @@
+{
+  "_note": "Milestone 14 rig: one stock black Scion tC (model 13) at Diamond Point (lid 500, parts shops reachable), $25,000 and 100 points for testing the Drivetrain Custom Gear Box and a stock practice run. All values remain mock placeholders.",
+  "money": 25000,
+  "points": 100,
+  "lid": 500,
+  "clear_cars": true,
+  "clear_parts": true,
+  "add_cars": [
+    {"model": 13, "color": "111111", "select": true}
+  ]
+}

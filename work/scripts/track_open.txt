@@ -1,0 +1,9 @@
+clickc 551 200
+wait 900
+movec 32 40
+wait 300
+clickc 32 40
+wait 2200
+clickc 399 253
+wait 3000
+shotc work/captures/track_menu_1.png

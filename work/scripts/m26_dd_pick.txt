@@ -1,0 +1,7 @@
+clickc 130 355
+wait 400
+clickc 130 300
+wait 900
+clickc 120 285
+wait 2500
+shotc work/captures/m26_dbg_cat_pick_item1.png

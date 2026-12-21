@@ -1,0 +1,6 @@
+clickc 710 97
+wait 2800
+shotc work/captures/m7_dyno_shop.png
+clickc 604 400
+wait 3500
+shotc work/captures/m7_dyno_options.png

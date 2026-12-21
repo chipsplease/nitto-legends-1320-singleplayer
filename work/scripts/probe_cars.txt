@@ -1,0 +1,116 @@
+# probe showroom renders of the 34 extra cached car ids
+wait 500
+clickc 260 410
+wait 3500
+shotc work/research/probe/shots/_dealer_root.png
+clickc 56 131
+wait 1500
+shotc work/research/probe/shots/_batches.png
+clickc 190 131
+wait 1500
+shotc work/research/probe/shots/_batch1_list.png
+clickc 350 131
+wait 900
+shotc work/research/probe/shots/5.png
+clickc 350 145
+wait 900
+shotc work/research/probe/shots/7.png
+clickc 350 159
+wait 900
+shotc work/research/probe/shots/18.png
+clickc 350 173
+wait 900
+shotc work/research/probe/shots/19.png
+clickc 350 187
+wait 900
+shotc work/research/probe/shots/20.png
+clickc 350 201
+wait 900
+shotc work/research/probe/shots/21.png
+clickc 350 215
+wait 900
+shotc work/research/probe/shots/22.png
+clickc 350 229
+wait 900
+shotc work/research/probe/shots/23.png
+clickc 350 243
+wait 900
+shotc work/research/probe/shots/25.png
+clickc 350 257
+wait 900
+shotc work/research/probe/shots/30.png
+clickc 350 271
+wait 900
+shotc work/research/probe/shots/32.png
+clickc 350 285
+wait 900
+shotc work/research/probe/shots/33.png
+clickc 350 299
+wait 900
+shotc work/research/probe/shots/34.png
+clickc 350 313
+wait 900
+shotc work/research/probe/shots/35.png
+clickc 350 327
+wait 900
+shotc work/research/probe/shots/36.png
+clickc 350 341
+wait 900
+shotc work/research/probe/shots/38.png
+clickc 350 355
+wait 900
+shotc work/research/probe/shots/41.png
+clickc 190 145
+wait 1500
+shotc work/research/probe/shots/_batch2_list.png
+clickc 350 131
+wait 900
+shotc work/research/probe/shots/43.png
+clickc 350 145
+wait 900
+shotc work/research/probe/shots/46.png
+clickc 350 159
+wait 900
+shotc work/research/probe/shots/60.png
+clickc 350 173
+wait 900
+shotc work/research/probe/shots/61.png
+clickc 350 187
+wait 900
+shotc work/research/probe/shots/62.png
+clickc 350 201
+wait 900
+shotc work/research/probe/shots/67.png
+clickc 350 215
+wait 900
+shotc work/research/probe/shots/73.png
+clickc 350 229
+wait 900
+shotc work/research/probe/shots/78.png
+clickc 350 243
+wait 900
+shotc work/research/probe/shots/79.png
+clickc 350 257
+wait 900
+shotc work/research/probe/shots/80.png
+clickc 350 271
+wait 900
+shotc work/research/probe/shots/81.png
+clickc 350 285
+wait 900
+shotc work/research/probe/shots/82.png
+clickc 350 299
+wait 900
+shotc work/research/probe/shots/83.png
+clickc 350 313
+wait 900
+shotc work/research/probe/shots/85.png
+clickc 350 327
+wait 900
+shotc work/research/probe/shots/95.png
+clickc 350 341
+wait 900
+shotc work/research/probe/shots/104.png
+clickc 350 355
+wait 900
+shotc work/research/probe/shots/110.png

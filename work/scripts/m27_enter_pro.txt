@@ -1,0 +1,13 @@
+wait 1200
+clickc 399 270
+wait 2500
+clickc 420 303
+wait 1800
+clickc 685 306
+wait 3000
+clickc 488 435
+wait 2200
+shotc work/captures/m27_pro_detail.png
+clickc 330 295
+wait 6500
+shotc work/captures/m27_pro_prequal.png

@@ -1,0 +1,7 @@
+# OE Cars > Nissan -> GT-R detail (Diamond Point, non-member)
+clickc 190 271
+wait 1500
+shotc work/captures/m11_nissan_list.png
+clickc 350 131
+wait 2000
+shotc work/captures/m11_gtr_members.png

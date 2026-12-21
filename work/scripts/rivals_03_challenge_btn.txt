@@ -1,0 +1,4 @@
+# Rivals Strip: click the Create Challenge button (bottom left)
+clickc 63 552
+wait 1800
+shotc work/captures/rivals_03_challenge_panel.png

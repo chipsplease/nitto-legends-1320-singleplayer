@@ -1,0 +1,28 @@
+clickc 130 297
+wait 800
+clickc 130 317
+wait 2200
+shotc work/captures/m26_game_08_leaderboard_ks.png
+clickc 130 403
+wait 800
+clickc 130 407
+wait 1600
+shotc work/captures/m26_game_09_leaderboard_ks_bracket.png
+clickc 130 403
+wait 800
+clickc 130 424
+wait 1600
+shotc work/captures/m26_game_10_leaderboard_ks_h2h.png
+clickc 690 110
+wait 2500
+shotc work/captures/m26_game_11_leaderboard_teams.png
+clickc 130 297
+wait 800
+clickc 130 371
+wait 2000
+shotc work/captures/m26_game_12_leaderboard_teams_wins.png
+clickc 130 297
+wait 800
+clickc 130 317
+wait 2000
+shotc work/captures/m26_game_13_leaderboard_teams_fastest.png

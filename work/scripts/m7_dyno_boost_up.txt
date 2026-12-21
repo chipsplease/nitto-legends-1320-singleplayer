@@ -1,0 +1,17 @@
+# Boost 12 -> 24 psi via the BOOST up arrow (12 clicks), then wait for auto-save
+movec 617 479
+wait 300
+clickc 617 479
+clickc 617 479
+clickc 617 479
+clickc 617 479
+clickc 617 479
+clickc 617 479
+clickc 617 479
+clickc 617 479
+clickc 617 479
+clickc 617 479
+clickc 617 479
+clickc 617 479
+wait 4200
+shotc work/captures/m7_dyno_boost24.png

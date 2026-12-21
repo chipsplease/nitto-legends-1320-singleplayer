@@ -1,0 +1,8 @@
+setfield 300 116 Tester
+wait 500
+clickc 500 118
+wait 2500
+shotc work/captures/m28_viewer_06_search_tester.png
+clickc 228 255
+wait 3000
+shotc work/captures/m28_viewer_07_profile_tester.png

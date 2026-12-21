@@ -1,0 +1,24 @@
+# Fresh login screen -> Create a new account -> Step 1 (Scion tC) -> Step 2 form -> fill -> Create
+wait 6000
+clickc 350 351
+wait 3500
+shotc work/captures/m10_step1.png
+clickc 448 180
+wait 5000
+shotc work/captures/m10_step2.png
+clickc 300 287
+wait 400
+type RacerTwo
+wait 400
+clickc 300 327
+wait 400
+type fastcar9
+wait 400
+clickc 300 367
+wait 400
+type fastcar9
+wait 500
+shotc work/captures/m10_step2_filled.png
+clickc 448 180
+wait 4500
+shotc work/captures/m10_success.png

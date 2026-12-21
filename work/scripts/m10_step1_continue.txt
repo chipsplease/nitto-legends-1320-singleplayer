@@ -1,0 +1,4 @@
+# Step 1 (Scion tC default) -> Continue -> Step 2 form loads (newuserform.swf)
+clickc 448 180
+wait 5000
+shotc work/captures/m10_step2.png

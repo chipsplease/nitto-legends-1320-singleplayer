@@ -1,0 +1,1212 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Nitto City | Simulated World</title>
+<style>
+:root {
+  --bg: #070b16;
+  --bg-2: #0a1120;
+  --panel: #0e1626;
+  --panel-2: #0b1322;
+  --panel-3: #121c30;
+  --line: #1e2c45;
+  --line-soft: #162238;
+  --text: #e9eef8;
+  --muted: #8797b4;
+  --faint: #5d6d8a;
+  --cyan: #5eead4;
+  --violet: #a78bfa;
+  --amber: #fbbf24;
+  --pink: #f472b6;
+  --green: #34d399;
+  --orange: #fb923c;
+  --blue: #60a5fa;
+  --red: #f87171;
+  --mono: ui-monospace, SFMono-Regular, "Cascadia Mono", Consolas, "Liberation Mono", monospace;
+}
+* { box-sizing: border-box; }
+html, body { margin: 0; padding: 0; }
+body {
+  background:
+    radial-gradient(1100px 500px at 8% -10%, rgba(94, 234, 212, .10), transparent 60%),
+    radial-gradient(900px 460px at 96% -6%, rgba(167, 139, 250, .12), transparent 60%),
+    radial-gradient(900px 600px at 50% 110%, rgba(251, 146, 60, .06), transparent 60%),
+    var(--bg);
+  color: var(--text);
+  font-family: "Segoe UI", system-ui, -apple-system, Roboto, Helvetica, Arial, sans-serif;
+  font-size: 14px;
+  line-height: 1.45;
+  min-height: 100vh;
+}
+button { font-family: inherit; }
+.mono { font-family: var(--mono); }
+.muted { color: var(--muted); }
+.small { font-size: 11.5px; }
+.hidden { display: none !important; }
+a { color: var(--cyan); }
+
+/* header */
+.topbar {
+  display: flex; align-items: center; justify-content: space-between; gap: 18px; flex-wrap: wrap;
+  padding: 16px 26px 14px;
+  border-bottom: 1px solid var(--line);
+  background: linear-gradient(180deg, rgba(13, 21, 37, .97), rgba(7, 11, 22, .86));
+  position: sticky; top: 0; z-index: 30;
+  backdrop-filter: blur(10px);
+}
+.brand { display: flex; align-items: center; gap: 14px; min-width: 0; }
+.city-mark {
+  width: 54px; height: 54px; border-radius: 14px; flex: 0 0 auto; position: relative; overflow: hidden;
+  background: linear-gradient(180deg, #131d35 0%, #0e1626 55%, #1a2540 100%);
+  border: 1px solid rgba(94, 234, 212, .35);
+  box-shadow: 0 8px 22px rgba(4, 10, 22, .6), inset 0 0 18px rgba(94, 234, 212, .10);
+}
+.city-mark i { position: absolute; bottom: 0; width: 7px; border-radius: 2px 2px 0 0; background: #24365a; }
+.city-mark i:nth-child(1) { left: 7px; height: 17px; background: #2a4570; }
+.city-mark i:nth-child(2) { left: 16px; height: 29px; background: #31538a; }
+.city-mark i:nth-child(3) { left: 25px; height: 22px; background: #27416b; }
+.city-mark i:nth-child(4) { left: 34px; height: 36px; background: #3a64a3; }
+.city-mark i:nth-child(5) { left: 43px; height: 15px; background: #2a4570; }
+.city-mark b { position: absolute; top: 9px; right: 9px; width: 6px; height: 6px; border-radius: 50%; background: var(--amber); box-shadow: 0 0 10px var(--amber); }
+.city-mark::after { content: ""; position: absolute; left: 0; right: 0; bottom: 0; height: 7px; background: linear-gradient(90deg, var(--cyan), var(--violet), var(--pink)); opacity: .8; }
+h1 { margin: 0; font-size: 21px; letter-spacing: .2px; font-weight: 750; }
+.brand p { margin: 2px 0 0; color: var(--muted); font-size: 12.5px; }
+.clock-wrap { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; justify-content: center; flex: 1 1 320px; }
+.clock-chip {
+  display: flex; align-items: center; gap: 12px; padding: 7px 14px; border-radius: 12px;
+  background: linear-gradient(180deg, #111c31, #0c1526); border: 1px solid var(--line);
+}
+.clock-time { font: 800 19px/1 var(--mono); color: var(--cyan); letter-spacing: .5px; }
+.clock-date { display: flex; flex-direction: column; line-height: 1.25; }
+.clock-date b { font-size: 12.5px; }
+.clock-date span { font-size: 11.5px; color: var(--muted); }
+.phase-chip {
+  display: inline-flex; align-items: center; gap: 8px; padding: 6px 12px; border-radius: 999px;
+  background: rgba(167, 139, 250, .11); border: 1px solid rgba(167, 139, 250, .35);
+  color: #d8ccff; font-size: 12px; font-weight: 650; white-space: nowrap;
+}
+.phase-chip .moon { width: 9px; height: 9px; border-radius: 50%; background: currentColor; box-shadow: 0 0 10px currentColor; }
+.phase-chip.morning { background: rgba(251, 191, 36, .10); border-color: rgba(251, 191, 36, .36); color: #fde68a; }
+.phase-chip.afternoon { background: rgba(251, 146, 60, .10); border-color: rgba(251, 146, 60, .36); color: #fed7aa; }
+.phase-chip.night { background: rgba(167, 139, 250, .12); border-color: rgba(167, 139, 250, .4); color: #d8ccff; }
+.status-wrap { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; justify-content: flex-end; }
+.pill {
+  display: inline-flex; align-items: center; gap: 7px; padding: 6px 12px; border-radius: 999px;
+  font: 700 11px/1.2 var(--mono); letter-spacing: .8px; text-transform: uppercase;
+  border: 1px solid var(--line); color: var(--muted); background: var(--panel-2); white-space: nowrap; text-decoration: none;
+}
+.pill .dot { width: 8px; height: 8px; border-radius: 50%; background: currentColor; animation: pulse 1.6s infinite; }
+.pill.live { color: #6ee7b7; border-color: rgba(52, 211, 153, .45); background: rgba(52, 211, 153, .10); }
+.pill.offline { color: var(--amber); border-color: rgba(251, 191, 36, .42); background: rgba(251, 191, 36, .09); }
+.pill.count { color: #c7d2fe; border-color: rgba(129, 140, 248, .35); background: rgba(129, 140, 248, .08); text-transform: none; letter-spacing: .3px; }
+a.pill.link { color: var(--cyan); border-color: rgba(94, 234, 212, .4); background: rgba(94, 234, 212, .08); }
+a.pill.link:hover { border-color: rgba(94, 234, 212, .75); color: #b7fff4; }
+@keyframes pulse {
+  0% { box-shadow: 0 0 0 0 rgba(110, 231, 183, .55); }
+  70% { box-shadow: 0 0 0 7px rgba(110, 231, 183, 0); }
+  100% { box-shadow: 0 0 0 0 rgba(110, 231, 183, 0); }
+}
+
+/* layout */
+main { padding: 16px 26px 34px; max-width: 1720px; margin: 0 auto; }
+.banner {
+  display: flex; align-items: flex-start; gap: 12px; margin: 0 0 14px; padding: 12px 16px; border-radius: 12px;
+  border: 1px solid rgba(251, 191, 36, .42); background: linear-gradient(90deg, rgba(251, 191, 36, .14), rgba(251, 191, 36, .04));
+  color: #ffe6ad; font-size: 13.5px;
+}
+.banner b { font: 800 10.5px/1.5 var(--mono); letter-spacing: 1px; padding: 3px 8px; border-radius: 6px; background: var(--amber); color: #151b28; flex: 0 0 auto; }
+.kpis { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 12px; margin-bottom: 16px; }
+.kpi {
+  background: linear-gradient(180deg, #111b2e, #0b1424); border: 1px solid var(--line); border-radius: 14px;
+  padding: 13px 15px 12px; min-width: 0; position: relative; overflow: hidden;
+}
+.kpi::before { content: ""; position: absolute; left: 0; top: 0; bottom: 0; width: 3px; background: var(--kc, var(--cyan)); opacity: .85; }
+.kpi .k-label { font: 700 10.5px/1.2 var(--mono); letter-spacing: 1px; text-transform: uppercase; color: var(--muted); }
+.kpi .k-value { font-size: 19px; font-weight: 800; margin-top: 7px; letter-spacing: .1px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.kpi .k-value small { font-size: 12px; font-weight: 600; color: var(--muted); }
+.kpi .k-sub { margin-top: 5px; font-size: 11.5px; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.mood-strip { display: flex; height: 5px; border-radius: 99px; overflow: hidden; margin-top: 8px; background: #18243b; gap: 1px; }
+.mood-strip i { display: block; height: 100%; }
+
+.grid-main { display: grid; grid-template-columns: minmax(0, 2.05fr) minmax(330px, 1fr); gap: 14px; margin-bottom: 14px; align-items: start; }
+.grid-3 { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 14px; margin-bottom: 14px; align-items: start; }
+.grid-2 { display: grid; grid-template-columns: minmax(0, 1.55fr) minmax(0, 1fr); gap: 14px; margin-bottom: 14px; align-items: start; }
+.card {
+  background: linear-gradient(180deg, rgba(16, 26, 45, .96), rgba(11, 18, 33, .96));
+  border: 1px solid var(--line); border-radius: 16px; padding: 15px 16px 16px; min-width: 0;
+  box-shadow: 0 14px 34px rgba(2, 6, 15, .35);
+}
+.card-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 10px; margin-bottom: 11px; flex-wrap: wrap; }
+.card h2 { margin: 0; font-size: 15.5px; letter-spacing: .2px; font-weight: 750; }
+.card h2 .sub { display: block; margin-top: 2px; font-size: 11.5px; font-weight: 500; color: var(--muted); letter-spacing: 0; }
+.card h2 .sub.inline { display: inline; margin-left: 6px; }
+.section-gap { margin-top: 14px; }
+.empty { color: var(--muted); font-size: 12.5px; padding: 12px 4px; line-height: 1.5; }
+.chip-btn {
+  display: inline-flex; align-items: center; gap: 6px; padding: 4px 10px; border-radius: 999px; cursor: pointer;
+  border: 1px solid var(--line); background: var(--panel-2); color: var(--muted); font-size: 11.5px; font-weight: 600; white-space: nowrap;
+}
+.chip-btn:hover { color: var(--text); border-color: #2f4060; }
+.chip-btn.active { color: #081120; background: var(--cyan); border-color: var(--cyan); font-weight: 750; }
+.dot { display: inline-block; width: 9px; height: 9px; border-radius: 50%; background: var(--c, #999); flex: 0 0 auto; box-shadow: 0 0 0 1px rgba(255, 255, 255, .14); }
+.bot-link { background: none; border: 0; padding: 0; color: inherit; cursor: pointer; font: inherit; display: inline-flex; align-items: center; gap: 6px; text-align: left; }
+.bot-link:hover { color: var(--cyan); text-decoration: underline; }
+
+/* map */
+.map-tools { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.map-tools input[type="search"], .map-tools select {
+  background: var(--panel-2); border: 1px solid var(--line); color: var(--text); border-radius: 9px;
+  padding: 6px 9px; font-size: 12px; outline: none; max-width: 100%;
+}
+.map-tools input[type="search"]:focus, .map-tools select:focus { border-color: rgba(94, 234, 212, .55); }
+.map-tools input[type="search"] { width: 170px; }
+.map-stage {
+  position: relative; width: 100%; aspect-ratio: 12 / 7; border-radius: 14px; overflow: hidden;
+  border: 1px solid #22324f; background: #08101f;
+  box-shadow: inset 0 0 60px rgba(3, 8, 18, .75);
+}
+.map-svg, .map-svg svg { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
+.map-svg svg text { user-select: none; }
+.venue { cursor: pointer; }
+.venue circle.ring { transition: stroke-width .15s, r .15s; }
+.venue:hover circle.ring, .venue.active circle.ring { stroke-width: 2.6; }
+.venue text { pointer-events: none; font-family: "Segoe UI", system-ui, sans-serif; font-weight: 800; }
+.venue:focus { outline: none; }
+.venue:focus circle.ring { stroke: #fff; stroke-width: 2.4; }
+.pin-layer { position: absolute; inset: 0; pointer-events: none; z-index: 4; }
+.resident-pin {
+  position: absolute; width: 15px; height: 15px; margin: -7.5px 0 0 -7.5px; padding: 0; border-radius: 50%;
+  background: var(--c, #94a3b8); border: 2px solid #07101f; cursor: pointer; pointer-events: auto;
+  box-shadow: 0 0 0 1px rgba(255, 255, 255, .22), 0 3px 8px rgba(0, 0, 0, .55);
+  transition: left .9s cubic-bezier(.2, .7, .2, 1), top .9s cubic-bezier(.2, .7, .2, 1), transform .16s ease, opacity .25s ease, box-shadow .2s ease;
+  z-index: 4;
+}
+.resident-pin:hover { transform: scale(1.5); z-index: 8; }
+.resident-pin.selected { transform: scale(1.55); z-index: 9; box-shadow: 0 0 0 2px #fff, 0 0 0 5px rgba(255, 255, 255, .20), 0 4px 10px rgba(0, 0, 0, .6); }
+.resident-pin.dim { opacity: .14; pointer-events: none; }
+.resident-pin .pin-label {
+  position: absolute; left: 50%; bottom: calc(100% + 7px); transform: translateX(-50%) scale(.8); transform-origin: bottom center;
+  opacity: 0; pointer-events: none; white-space: nowrap; transition: opacity .14s ease, transform .14s ease;
+  background: rgba(8, 15, 29, .96); border: 1px solid #314565; color: var(--text); border-radius: 7px;
+  padding: 3px 8px; font-size: 11.5px; font-weight: 700; letter-spacing: .1px; box-shadow: 0 6px 16px rgba(0, 0, 0, .5);
+}
+.resident-pin:hover .pin-label, .resident-pin.selected .pin-label, .resident-pin:focus-visible .pin-label {
+  opacity: 1; transform: translateX(-50%) scale(1); z-index: 12;
+}
+.resident-pin:focus-visible { outline: 2px solid #fff; outline-offset: 2px; }
+.map-legend { display: flex; align-items: center; gap: 7px; flex-wrap: wrap; margin-top: 11px; }
+.legend-label { font-size: 11px; color: var(--muted); margin-right: 2px; }
+.legend-chip { display: inline-flex; align-items: center; gap: 6px; border: 1px solid var(--line); background: var(--panel-2); color: var(--muted); border-radius: 8px; padding: 4px 9px; font-size: 11.5px; cursor: pointer; font-weight: 600; }
+.legend-chip b { color: var(--text); font-weight: 750; }
+.legend-chip:hover { border-color: #33486b; color: var(--text); }
+.legend-chip.active { border-color: var(--kc); color: var(--text); background: rgba(255, 255, 255, .04); box-shadow: inset 0 0 0 1px var(--kc); }
+.legend-chip i { width: 7px; height: 7px; border-radius: 50%; background: var(--kc); }
+.map-note-row { display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap; margin-top: 9px; font-size: 11.5px; color: var(--muted); }
+.venue-hint { min-height: 18px; }
+.venue-hint b { color: #d7e1f3; }
+.filter-note { display: inline-flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.filter-note button { border: 1px solid var(--line); background: var(--panel-2); color: var(--cyan); border-radius: 7px; padding: 2px 8px; font-size: 11px; cursor: pointer; }
+.day-bar { height: 3px; border-radius: 99px; background: #172238; margin-top: 10px; overflow: hidden; }
+.day-bar i { display: block; height: 100%; width: 0; background: linear-gradient(90deg, var(--cyan), var(--violet)); border-radius: 99px; transition: width 1.5s linear; }
+
+/* feed */
+.feed-card { display: flex; flex-direction: column; max-height: 100%; }
+.feed-chips { display: flex; gap: 6px; flex-wrap: wrap; margin-bottom: 9px; }
+.feed-list { overflow-y: auto; max-height: 590px; padding-right: 4px; display: flex; flex-direction: column; gap: 7px; }
+.feed-item { display: grid; grid-template-columns: 54px minmax(0, 1fr); gap: 9px; align-items: start; padding: 8px 9px; border-radius: 10px; background: rgba(9, 16, 30, .72); border: 1px solid var(--line-soft); }
+.feed-item.newest { border-color: #2a3d5d; background: linear-gradient(180deg, rgba(17, 29, 50, .85), rgba(9, 16, 30, .75)); }
+.badge { display: inline-flex; justify-content: center; align-items: center; padding: 3px 0; border-radius: 6px; font: 800 9.2px/1.25 var(--mono); letter-spacing: .7px; text-transform: uppercase; border: 1px solid transparent; white-space: nowrap; }
+.badge.race { color: #f9a8d4; background: rgba(244, 114, 182, .10); border-color: rgba(244, 114, 182, .28); }
+.badge.parts { color: #6ee7b7; background: rgba(52, 211, 153, .10); border-color: rgba(52, 211, 153, .26); }
+.badge.home { color: #93c5fd; background: rgba(96, 165, 250, .10); border-color: rgba(96, 165, 250, .28); }
+.badge.car { color: #fcd34d; background: rgba(251, 191, 36, .10); border-color: rgba(251, 191, 36, .28); }
+.badge.race_night { color: #c4b5fd; background: rgba(167, 139, 250, .12); border-color: rgba(167, 139, 250, .32); }
+.badge.season { color: #fde68a; background: rgba(253, 230, 138, .10); border-color: rgba(253, 230, 138, .3); }
+.badge.world { color: #a8b6cf; background: rgba(148, 163, 184, .10); border-color: rgba(148, 163, 184, .25); }
+.feed-text { font-size: 12.6px; line-height: 1.42; color: #dbe4f3; }
+.feed-meta { margin-top: 3px; font: 500 10.5px/1.3 var(--mono); color: var(--faint); }
+
+/* resident detail */
+.detail-head { display: flex; align-items: flex-start; gap: 11px; margin-bottom: 10px; }
+.avatar-dot { width: 38px; height: 38px; border-radius: 12px; flex: 0 0 auto; display: grid; place-items: center; background: #0a1322; border: 1px solid var(--line); position: relative; }
+.avatar-dot i { width: 18px; height: 18px; border-radius: 50%; background: var(--c); box-shadow: 0 0 14px var(--c); }
+.detail-name { font-size: 18px; font-weight: 800; line-height: 1.2; }
+.detail-sub { margin-top: 3px; font-size: 12px; color: var(--muted); }
+.tag-row { display: flex; gap: 6px; flex-wrap: wrap; margin-top: 7px; }
+.tag { display: inline-flex; align-items: center; gap: 6px; padding: 2px 8px; border-radius: 6px; font-size: 11px; font-weight: 650; background: var(--panel-2); border: 1px solid var(--line); color: #cbd6e8; }
+.tag.crew { border-color: color-mix(in srgb, var(--cc, #888) 55%, transparent); color: #eef2fb; background: color-mix(in srgb, var(--cc, #888) 16%, #0b1322); }
+.status-box { display: flex; gap: 9px; align-items: flex-start; padding: 9px 11px; border-radius: 11px; background: rgba(94, 234, 212, .06); border: 1px solid rgba(94, 234, 212, .22); margin-bottom: 11px; }
+.status-box .here { font: 800 9.5px/1.5 var(--mono); letter-spacing: .8px; color: var(--cyan); flex: 0 0 auto; text-transform: uppercase; }
+.status-box span { font-size: 12.5px; color: #d7f7f0; }
+.detail-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 9px; margin-bottom: 11px; }
+.stat-tile { padding: 9px 10px; border-radius: 10px; background: rgba(9, 16, 30, .72); border: 1px solid var(--line-soft); min-width: 0; }
+.stat-tile .s-label { font: 700 9.6px/1.2 var(--mono); letter-spacing: .9px; text-transform: uppercase; color: var(--muted); }
+.stat-tile .s-value { margin-top: 4px; font-size: 13.5px; font-weight: 750; line-height: 1.3; }
+.stat-tile .s-sub { margin-top: 2px; font-size: 11px; color: var(--muted); }
+.detail-block { margin-top: 11px; }
+.detail-block h3 { margin: 0 0 6px; font: 700 10.5px/1.2 var(--mono); letter-spacing: 1px; text-transform: uppercase; color: var(--muted); }
+.mood-line { display: flex; align-items: center; justify-content: space-between; gap: 8px; font-size: 12.5px; margin-bottom: 5px; }
+.mood-badge { display: inline-flex; align-items: center; gap: 6px; font-weight: 750; color: var(--mc, #fff); }
+.mood-track { height: 7px; border-radius: 99px; background: #172338; overflow: hidden; margin-bottom: 6px; }
+.mood-track i { display: block; height: 100%; border-radius: 99px; background: var(--mc, var(--cyan)); transition: width .5s ease; }
+.mood-reason { font-size: 12px; color: #c5d1e4; margin-bottom: 5px; }
+.mood-events { display: flex; flex-direction: column; gap: 3px; }
+.mood-ev { display: flex; justify-content: space-between; gap: 8px; font-size: 11.4px; color: var(--muted); padding: 3px 0; border-top: 1px dashed rgba(255, 255, 255, .06); }
+.mood-ev b { font-family: var(--mono); font-size: 10.8px; flex: 0 0 auto; }
+.mood-ev b.up { color: var(--green); }
+.mood-ev b.down { color: var(--red); }
+.mood-ev span { text-align: right; }
+.link-chips { display: flex; flex-wrap: wrap; gap: 6px; }
+.link-chip { display: inline-flex; align-items: center; gap: 6px; border: 1px solid var(--line); background: var(--panel-2); border-radius: 8px; padding: 4px 8px; font-size: 11.5px; color: #d6e0f0; cursor: pointer; font-weight: 600; }
+.link-chip:hover { border-color: #3a5075; color: #fff; }
+.link-chip small { color: var(--muted); font-weight: 500; }
+.rival-box { padding: 9px 10px; border-radius: 10px; background: rgba(244, 114, 182, .06); border: 1px solid rgba(244, 114, 182, .24); font-size: 12px; }
+.rival-box .rival-top { display: flex; align-items: center; gap: 7px; flex-wrap: wrap; font-weight: 700; }
+.rival-box .rival-score { font-family: var(--mono); font-size: 12px; color: #fbcfe8; }
+.rival-box .rival-meta { margin-top: 4px; color: var(--muted); font-size: 11.5px; }
+.routine-row { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+.routine-slot { padding: 7px 9px; border-radius: 9px; background: rgba(9, 16, 30, .72); border: 1px solid var(--line-soft); font-size: 12px; }
+.routine-slot small { display: block; font: 700 9.4px/1.3 var(--mono); letter-spacing: .8px; text-transform: uppercase; color: var(--muted); margin-bottom: 2px; }
+.car-line { font-size: 12px; color: #c9d5e8; line-height: 1.55; }
+.car-line b { color: var(--text); }
+
+/* race night */
+.night-next { padding: 12px 13px; border-radius: 12px; background: linear-gradient(135deg, rgba(167, 139, 250, .16), rgba(94, 234, 212, .07)); border: 1px solid rgba(167, 139, 250, .32); margin-bottom: 11px; }
+.night-next .nn-title { font-size: 16px; font-weight: 800; letter-spacing: .1px; }
+.night-next .nn-sub { margin-top: 3px; font-size: 12px; color: #cfc6f5; }
+.honor { padding: 10px 11px; border-radius: 11px; background: rgba(9, 16, 30, .72); border: 1px solid var(--line-soft); margin-bottom: 8px; }
+.honor.driver { border-color: rgba(251, 191, 36, .34); background: linear-gradient(180deg, rgba(251, 191, 36, .10), rgba(9, 16, 30, .7)); }
+.honor .h-label { font: 700 9.8px/1.2 var(--mono); letter-spacing: .9px; text-transform: uppercase; color: var(--muted); }
+.honor .h-value { font-size: 14px; font-weight: 780; margin-top: 4px; display: flex; align-items: center; gap: 7px; flex-wrap: wrap; }
+.honor .h-sub { font-size: 11.5px; color: var(--muted); margin-top: 2px; }
+.honor-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-bottom: 8px; }
+.honor-grid .honor { margin-bottom: 0; }
+.champ-chips { display: flex; flex-wrap: wrap; gap: 6px; margin: 8px 0 4px; }
+.champ-chip { display: inline-flex; align-items: center; gap: 6px; padding: 4px 8px; border-radius: 8px; background: var(--panel-2); border: 1px solid var(--line); font-size: 11.5px; cursor: pointer; color: #d7e1f2; }
+.champ-chip:hover { border-color: #3a5075; }
+.champ-chip b { color: var(--text); }
+.champ-chip small { color: var(--muted); }
+.seg { display: inline-flex; gap: 3px; padding: 3px; border-radius: 9px; background: var(--panel-2); border: 1px solid var(--line); }
+.seg button { border: 0; background: transparent; color: var(--muted); border-radius: 6px; padding: 4px 9px; font-size: 11.5px; font-weight: 650; cursor: pointer; }
+.seg button.active { background: #1d2d49; color: var(--text); }
+.table-wrap { overflow: auto; border: 1px solid var(--line-soft); border-radius: 11px; }
+table.mini { width: 100%; border-collapse: collapse; font-size: 12px; }
+table.mini th { position: sticky; top: 0; z-index: 1; background: #101a2d; color: var(--muted); font: 700 10px/1.3 var(--mono); letter-spacing: .7px; text-transform: uppercase; text-align: left; padding: 8px 8px; border-bottom: 1px solid var(--line); white-space: nowrap; }
+table.mini td { padding: 6px 8px; border-bottom: 1px solid rgba(255, 255, 255, .04); white-space: nowrap; }
+table.mini tr:last-child td { border-bottom: 0; }
+table.mini tbody tr { cursor: pointer; }
+table.mini tbody tr:hover td { background: rgba(94, 234, 212, .05); }
+table.mini tbody tr.selected td { background: rgba(94, 234, 212, .09); }
+table.mini td.num, table.mini th.num { text-align: right; font-variant-numeric: tabular-nums; }
+.rank { color: var(--muted); font-family: var(--mono); font-size: 11px; }
+.pts-strong { font-family: var(--mono); font-weight: 750; color: #fde68a; }
+.wl { font-family: var(--mono); font-size: 11.5px; }
+.season-banner { margin-top: 9px; padding: 9px 11px; border-radius: 10px; background: rgba(253, 230, 138, .06); border: 1px solid rgba(253, 230, 138, .24); font-size: 12px; color: #f3e7b5; }
+
+/* crews */
+.crew-list { display: flex; flex-direction: column; gap: 10px; }
+.crew-card { padding: 11px 12px; border-radius: 12px; background: rgba(9, 16, 30, .7); border: 1px solid var(--line-soft); border-left: 3px solid var(--cc); }
+.crew-top { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; flex-wrap: wrap; }
+.crew-name { font-size: 14px; font-weight: 800; display: inline-flex; align-items: center; gap: 7px; }
+.crew-pts { font-family: var(--mono); font-size: 11.5px; color: #fde68a; font-weight: 700; }
+.crew-motto { margin-top: 3px; font-size: 11.8px; color: var(--muted); font-style: italic; }
+.crew-meta { margin-top: 5px; font-size: 11.5px; color: var(--muted); display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
+.crew-stats { margin-top: 6px; padding-top: 6px; border-top: 1px dashed rgba(255, 255, 255, .08); display: flex; flex-wrap: wrap; gap: 4px 12px; font-size: 11.4px; color: var(--muted); }
+.crew-stats b { font-family: var(--mono); color: #dbe5f0; font-weight: 700; }
+.crew-members { display: flex; flex-wrap: wrap; gap: 5px; margin-top: 8px; }
+.member-chip .role-tag { font: 700 8.4px/1.25 var(--mono); letter-spacing: .5px; text-transform: uppercase; color: #9fb0c7; border: 1px solid var(--line); border-radius: 4px; padding: 0 3px; }
+.member-chip { display: inline-flex; align-items: center; gap: 5px; padding: 3px 7px; border-radius: 7px; border: 1px solid var(--line); background: var(--panel-2); color: #d4deee; cursor: pointer; font-size: 11.3px; font-weight: 600; }
+.member-chip:hover { border-color: #3a5075; color: #fff; }
+.member-chip.selected { border-color: var(--cyan); color: #fff; box-shadow: inset 0 0 0 1px rgba(94, 234, 212, .35); }
+.member-chip small { font-family: var(--mono); color: #fde68a; font-weight: 600; }
+.member-chip .star { color: var(--amber); }
+
+/* towns */
+.town-strip { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 12px; }
+.town-card { padding: 12px 13px; border-radius: 13px; background: linear-gradient(180deg, rgba(15, 25, 43, .92), rgba(9, 16, 30, .9)); border: 1px solid var(--line); border-top: 3px solid var(--tc); cursor: pointer; transition: transform .15s ease, border-color .15s ease; min-width: 0; }
+.town-card:hover { transform: translateY(-2px); border-color: color-mix(in srgb, var(--tc) 55%, var(--line)); }
+.town-card.active { box-shadow: 0 0 0 1px var(--tc), 0 10px 26px rgba(0, 0, 0, .35); }
+.town-head { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; }
+.town-head b { font-size: 15px; letter-spacing: .2px; }
+.town-head span { font-size: 11px; color: var(--muted); font-family: var(--mono); }
+.town-tag { font-size: 11.8px; color: var(--muted); margin-top: 2px; font-style: italic; }
+.town-venues { margin-top: 8px; display: flex; flex-direction: column; gap: 3px; font-size: 11.5px; color: #bfcce2; }
+.town-venues span b { color: var(--muted); font-weight: 600; font-family: var(--mono); font-size: 9.6px; letter-spacing: .6px; text-transform: uppercase; margin-right: 4px; }
+.town-champ { margin-top: 9px; padding-top: 8px; border-top: 1px dashed rgba(255, 255, 255, .08); font-size: 11.8px; color: #d7e1f1; }
+.town-champ small { display: block; font: 700 9.4px/1.3 var(--mono); letter-spacing: .8px; text-transform: uppercase; color: var(--muted); margin-bottom: 2px; }
+
+/* rivalries & seasons */
+.rival-list { display: flex; flex-direction: column; gap: 7px; }
+.rival-row { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; padding: 9px 11px; border-radius: 11px; background: rgba(9, 16, 30, .7); border: 1px solid var(--line-soft); border-left: 3px solid var(--rc, var(--pink)); }
+.rival-names { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; font-weight: 750; font-size: 13px; }
+.rival-score { font: 800 12px/1.2 var(--mono); color: #fbcfe8; background: rgba(244, 114, 182, .10); border: 1px solid rgba(244, 114, 182, .26); padding: 3px 8px; border-radius: 7px; }
+.rival-meta { font-size: 11.5px; color: var(--muted); }
+.rival-tag { font: 700 10px/1.3 var(--mono); letter-spacing: .6px; text-transform: uppercase; padding: 2px 7px; border-radius: 5px; background: rgba(244, 114, 182, .10); color: #f9a8d4; border: 1px solid rgba(244, 114, 182, .24); }
+.season-list { display: flex; flex-direction: column; gap: 8px; }
+.season-row { padding: 10px 11px; border-radius: 11px; background: rgba(9, 16, 30, .7); border: 1px solid rgba(253, 230, 138, .22); }
+.season-row b { font-size: 13.5px; }
+.season-row .s-title { display: flex; align-items: center; gap: 7px; flex-wrap: wrap; font-weight: 750; }
+.season-row .s-meta { margin-top: 3px; font-size: 11.8px; color: var(--muted); }
+
+/* footer */
+footer.notes { margin-top: 16px; padding: 16px 18px; border-radius: 14px; border: 1px solid var(--line); background: rgba(9, 16, 30, .6); }
+footer.notes h2 { margin: 0 0 8px; font-size: 14px; }
+footer.notes ul { margin: 0; padding-left: 18px; display: flex; flex-direction: column; gap: 5px; color: #b9c6dc; font-size: 12.3px; }
+footer.notes b { color: var(--text); }
+.foot-meta { margin-top: 10px; font: 500 11px/1.4 var(--mono); color: var(--faint); }
+
+@media (max-width: 1280px) {
+  .kpis { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  .grid-main { grid-template-columns: 1fr; }
+  .feed-list { max-height: 420px; }
+  .town-strip { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  .grid-3 { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .grid-2 { grid-template-columns: 1fr; }
+}
+@media (max-width: 860px) {
+  .topbar { padding: 13px 15px 12px; }
+  main { padding: 13px 13px 26px; }
+  .kpis { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .grid-3 { grid-template-columns: 1fr; }
+  .town-strip { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .clock-wrap { justify-content: flex-start; }
+  .status-wrap { justify-content: flex-start; }
+}
+@media (max-width: 560px) {
+  .kpis { grid-template-columns: 1fr; }
+  .town-strip { grid-template-columns: 1fr; }
+  .detail-grid, .honor-grid, .routine-row { grid-template-columns: 1fr; }
+  .brand p { display: none; }
+  .map-tools input[type="search"] { width: 130px; }
+  .resident-pin { width: 13px; height: 13px; margin: -6.5px 0 0 -6.5px; }
+}
+::-webkit-scrollbar { width: 9px; height: 9px; }
+::-webkit-scrollbar-track { background: transparent; }
+::-webkit-scrollbar-thumb { background: #263650; border-radius: 6px; border: 2px solid transparent; background-clip: padding-box; }
+::-webkit-scrollbar-thumb:hover { background: #3a5075; background-clip: padding-box; border: 2px solid transparent; }
+</style>
+</head>
+<body>
+<header class="topbar">
+  <div class="brand">
+    <div class="city-mark" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i><b></b></div>
+    <div>
+      <h1>Nitto City <span class="muted" style="font-weight:600;font-size:14px">/ Simulated World</span></h1>
+      <p>Nitto 1320 Legends &middot; in-game city, teams and stories &middot; all mock</p>
+    </div>
+  </div>
+  <div class="clock-wrap">
+    <div class="clock-chip">
+      <span id="clockTime" class="clock-time">--:--</span>
+      <div class="clock-date"><b id="clockDate">Waiting for the city</b><span id="clockSeason">-</span></div>
+    </div>
+    <span id="phaseChip" class="phase-chip night"><span class="moon"></span><span id="phaseText">-</span></span>
+  </div>
+  <div class="status-wrap">
+    <span id="liveBadge" class="pill">CONNECTING</span>
+    <span id="dayCountdown" class="pill count">next day -</span>
+    <a id="dashLink" class="pill link" href="#" target="_blank" rel="noopener">Stats dashboard &rarr;</a>
+  </div>
+</header>
+<main>
+  <div id="offlineBanner" class="banner hidden"></div>
+  <section id="worldKpis" class="kpis"></section>
+
+  <div class="grid-main">
+    <section class="card" id="mapCard">
+      <div class="card-head">
+        <h2>The city after dark <span class="sub">Five neighborhoods, one ladder. Click a resident pin or any place; pins move with the day.</span></h2>
+        <div class="map-tools">
+          <select id="residentJump" aria-label="Jump to resident"><option value="">Jump to resident...</option></select>
+          <input id="residentFilter" type="search" placeholder="Filter pins: name, team, town..." autocomplete="off" aria-label="Filter residents on the map">
+        </div>
+      </div>
+      <div id="mapStage" class="map-stage">
+        <div id="mapSvg" class="map-svg"></div>
+        <div id="pinLayer" class="pin-layer"></div>
+      </div>
+      <div id="mapCounts" class="map-legend"></div>
+      <div class="map-note-row">
+        <span id="venueHint" class="venue-hint">Hover a place for its name, click it to show everyone there.</span>
+        <span id="filterNote" class="filter-note"></span>
+      </div>
+      <div class="day-bar" title="Progress through the current world day"><i id="dayProgress"></i></div>
+    </section>
+
+    <aside class="card feed-card" id="feedCard">
+      <div class="card-head">
+        <h2>Town feed <span class="sub">What just happened, written from real sim events</span></h2>
+        <span id="feedCount" class="muted small"></span>
+      </div>
+      <div id="feedChips" class="feed-chips"></div>
+      <div id="feedList" class="feed-list"><div class="empty">Waiting for the city to wake up...</div></div>
+    </aside>
+  </div>
+
+  <div class="grid-3">
+    <section class="card" id="residentCard">
+      <div class="card-head"><h2>Resident spotlight <span class="sub">Click any resident pin, leader or member chip</span></h2></div>
+      <div id="residentDetail"><div class="empty">Pick a resident to see their corner of the city.</div></div>
+    </section>
+
+    <section class="card" id="raceNightCard">
+      <div class="card-head">
+        <h2>Race Night <span class="sub">Sunday finals: Driver of the Week, town champions, Team Cup</span></h2>
+      </div>
+      <div id="raceNightBody"><div class="empty">Waiting for the calendar...</div></div>
+      <div class="card-head" style="margin-top:12px;margin-bottom:8px">
+        <h2 style="font-size:13.5px">Points table <span class="sub inline" id="standingsLabel"></span></h2>
+        <div id="standingsTabs" class="seg" role="group" aria-label="Standings period">
+          <button type="button" data-tab="week" class="active">This week</button>
+          <button type="button" data-tab="season">Season</button>
+        </div>
+      </div>
+      <div class="table-wrap" style="max-height:330px">
+        <table class="mini" id="standingsTable">
+          <thead><tr><th>#</th><th>Resident</th><th class="num">Pts</th><th class="num">W-L</th><th class="num">Best ET</th><th>Team</th></tr></thead>
+          <tbody id="standingsBody"><tr><td colspan="6" class="empty">Waiting for data...</td></tr></tbody>
+        </table>
+      </div>
+      <div id="seasonNote" class="muted small" style="margin-top:8px"></div>
+    </section>
+
+    <section class="card" id="crewsCard">
+      <div class="card-head"><h2>Teams in game <span class="sub">Only teams in the in-game Team HQ registry. Team points come from real Rivals races.</span></h2><span id="teamCount" class="muted small"></span></div>
+      <div id="crewBoard" class="crew-list"><div class="empty">Waiting for data...</div></div>
+    </section>
+  </div>
+
+  <section class="card section-gap" id="townsCard">
+    <div class="card-head">
+      <h2>Towns <span class="sub">Click a town to show only its residents on the map. Garages, dealerships, parts shops and strips are in-game places.</span></h2>
+    </div>
+    <div id="townStrip" class="town-strip"></div>
+  </section>
+
+  <div class="grid-2 section-gap">
+    <section class="card" id="rivalriesCard">
+      <div class="card-head"><h2>Rivalries <span class="sub">Head-to-head records built only from settled bot-vs-bot Rivals races</span></h2></div>
+      <div id="rivalryList" class="rival-list"><div class="empty">Waiting for data...</div></div>
+    </section>
+    <section class="card" id="seasonsCard">
+      <div class="card-head"><h2>Season archives <span class="sub">Four weeks make a season. Champions stay in the record book.</span></h2></div>
+      <div id="seasonList" class="season-list"><div class="empty">Waiting for data...</div></div>
+    </section>
+  </div>
+
+  <footer class="notes">
+    <h2>What this world is</h2>
+    <ul id="notesList"></ul>
+    <div id="footMeta" class="foot-meta"></div>
+  </footer>
+</main>
+
+<script>
+(function () {
+  "use strict";
+  var REFRESH_MS = 2000;
+  var KIND_COLORS = { home: "#93c5fd", garage: "#fbbf24", dealer: "#c084fc", shop: "#34d399", hangout: "#fb923c", strip: "#f472b6" };
+  var KIND_LABELS = { home: "Home", garage: "Garage", dealer: "Dealer", shop: "Parts shop", hangout: "Hangout", strip: "Strip" };
+  var KIND_GLYPHS = { home: "H", garage: "G", dealer: "D", shop: "P", hangout: "C", strip: "S" };
+  var FEED_KINDS = { race: "races", parts: "garage", car: "garage", home: "homes", race_night: "racenight", season: "racenight", world: "all" };
+  var FEED_BADGES = { race: "RACE", parts: "PARTS", home: "HOME", car: "CAR", race_night: "NIGHT", season: "SEASON", world: "CITY" };
+  var state = {
+    data: null, selectedId: null, feedFilter: "all", standingsTab: "week",
+    kindFilter: "all", townFilter: null, venueFilter: null, search: "",
+    markerEls: {}, mapSig: "", venuesById: {}, filterWired: false
+  };
+  var $ = function (id) { return document.getElementById(id); };
+  function esc(v) {
+    return String(v == null ? "" : v).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;")
+      .replace(/"/g, "&quot;").replace(/'/g, "&#39;");
+  }
+  function money(n) { return "$" + Math.round(Number(n) || 0).toLocaleString("en-US"); }
+  function fmtEt(v) { return v == null ? "-" : Number(v).toFixed(3) + " s"; }
+  function fmtTrap(v) { return v == null ? "-" : Number(v).toFixed(2) + " mph"; }
+  function fmtRt(v) { return v == null ? "-" : Number(v).toFixed(3) + " s"; }
+  function fmtScore(v) { return v == null ? "-" : Number(v).toFixed(1); }
+  function fmtInt(v) { return Number(v || 0).toLocaleString("en-US"); }
+  function fmtMoney(v) { return "$" + Math.abs(Math.round(Number(v) || 0)).toLocaleString("en-US"); }
+  function fmtDay(ts) { if (!ts) return "-"; var d = new Date(Number(ts) * 1000); return isNaN(d.getTime()) ? "-" : d.toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric" }); }
+  function fmtSecs(s) {
+    if (s == null || isNaN(Number(s))) return "-";
+    var t = Math.max(0, Math.round(Number(s)));
+    var m = Math.floor(t / 60), r = t % 60;
+    return m + ":" + (r < 10 ? "0" : "") + r;
+  }
+  function fmtTime(ts) {
+    try { return new Date(Number(ts) * 1000).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" }); }
+    catch (e) { return "-"; }
+  }
+  function dot(color) { return '<span class="dot" style="--c:' + esc(color || "#94a3b8") + '"></span>'; }
+  function botButton(r, extra) {
+    return '<button type="button" class="bot-link" data-bot-id="' + esc(r.id) + '">' + dot(r.color || r.bot_color) +
+      '<span>' + esc(r.name || r.bot_name) + '</span>' + (extra || "") + "</button>";
+  }
+
+  // ------------------------------------------------------------- data load
+  function load() {
+    fetch("/data", { cache: "no-store" }).then(function (res) { return res.json(); }).then(function (data) {
+      state.data = data;
+      render(data);
+    }).catch(function () {
+      var badge = $("liveBadge");
+      badge.textContent = "NO DATA";
+      badge.className = "pill offline";
+    });
+  }
+
+  // ------------------------------------------------------------- render root
+  function render(data) {
+    var clock = data.clock;
+    var offline = data.source !== "live" || data.sim_online === false;
+    var banner = $("offlineBanner");
+    var badge = $("liveBadge");
+    if (offline) {
+      badge.textContent = "OFFLINE - SAVED WORLD";
+      badge.className = "pill offline";
+      banner.classList.remove("hidden");
+      banner.innerHTML = "<b>OFFLINE</b><span>" + esc(data.offline_reason || data.message || "Showing the last saved world.") +
+        (data.saved_at ? " Last saved " + esc(fmtTime(data.saved_at)) + "." : "") + "</span>";
+    } else {
+      badge.textContent = "LIVE";
+      badge.className = "pill live";
+      banner.classList.add("hidden");
+    }
+    if (!clock) {
+      $("clockTime").textContent = "--:--";
+      $("clockDate").textContent = "No world saved yet";
+      $("clockSeason").textContent = "";
+      $("phaseText").textContent = "Waiting";
+      $("worldKpis").innerHTML = '<div class="card" style="grid-column:1/-1"><div class="empty">' +
+        esc(data.message || data.offline_reason || "Start the stack to wake the city.") + "</div></div>";
+      $("feedList").innerHTML = '<div class="empty">' + esc(data.message || "No stories yet.") + "</div>";
+      $("residentDetail").innerHTML = '<div class="empty">No residents yet.</div>';
+      $("raceNightBody").innerHTML = '<div class="empty">No calendar yet.</div>';
+      $("standingsBody").innerHTML = '<tr><td colspan="6" class="empty">No standings yet.</td></tr>';
+      $("crewBoard").innerHTML = '<div class="empty">No teams yet.</div>';
+      $("townStrip").innerHTML = '<div class="empty">No towns yet.</div>';
+      $("rivalryList").innerHTML = '<div class="empty">No rivalries yet.</div>';
+      $("seasonList").innerHTML = '<div class="empty">No seasons yet.</div>';
+      $("notesList").innerHTML = (data.notes || []).map(function (n) { return "<li>" + esc(n) + "</li>"; }).join("");
+      return;
+    }
+    renderHeader(data);
+    renderKpis(data);
+    var allResidents = data.residents || [];
+    if (!allResidents.some(function (x) { return Number(x.id) === Number(state.selectedId); })) {
+      var initial = leaderOf(allResidents);
+      state.selectedId = initial ? initial.id : null;
+    }
+    renderMap(data);
+    renderFeed(data);
+    renderResident(data);
+    renderRaceNight(data);
+    renderCrews(data);
+    renderTowns(data);
+    renderRivalries(data);
+    renderSeasons(data);
+    $("notesList").innerHTML = (data.notes || []).map(function (n) { return "<li>" + esc(n) + "</li>"; }).join("");
+    $("footMeta").textContent = "Source: " + (offline ? "last saved world" : "live simulator") + " | generated " + fmtTime(data.generated_at) +
+      " | refreshed every " + (REFRESH_MS / 1000) + " s | mock world data, not recovered game data";
+  }
+
+  function renderHeader(data) {
+    var c = data.clock, ph = c.phase || {};
+    $("clockTime").textContent = c.time_label || "--:--";
+    $("clockDate").textContent = "Day " + c.day + " \u00b7 " + c.weekday + " \u00b7 Week " + c.week + " (season week " + c.week_in_season + ")";
+    $("clockSeason").textContent = "Season " + c.season + " \u00b7 phase " + String(ph.label || "").toLowerCase() + " \u00b7 " + (ph.headline || "");
+    var pc = $("phaseChip");
+    pc.className = "phase-chip " + (ph.id || "night");
+    $("phaseText").textContent = (ph.headline || ph.label || "") + (c.seconds_to_next_day != null ? " \u00b7 next day in " + fmtSecs(c.seconds_to_next_day) : " \u00b7 last saved moment");
+    $("dayCountdown").textContent = c.seconds_to_next_day != null ? "next day in " + fmtSecs(c.seconds_to_next_day) : "saved world";
+    $("dayProgress").style.width = Math.round(Math.max(0, Math.min(1, Number(c.progress) || 0)) * 100) + "%";
+    var dash = $("dashLink");
+    if (dash) dash.href = location.protocol + "//" + location.hostname + ":8770/";
+  }
+
+  function renderKpis(data) {
+    var t = data.totals || {};
+    var week = (data.standings && data.standings.week_points) || [];
+    var leader = week[0] || null;
+    var crews = data.crews || [];
+    var cup = crews[0] || null;
+    var night = data.clock.next_race_night || {};
+    var moodCounts = t.mood_counts || [];
+    var moodTotal = moodCounts.reduce(function (a, m) { return a + m.count; }, 0) || 1;
+    var moodBar = '<div class="mood-strip" title="Mood mix across all residents">' + moodCounts.map(function (m) {
+      return '<i style="width:' + (m.count / moodTotal * 100).toFixed(1) + '%;background:' + esc(m.color) + '"></i>';
+    }).join("") + "</div>";
+    var topMood = moodCounts[0];
+    var cards = [
+      { kc: "var(--cyan)", label: "Residents", value: esc(t.residents || 0) + ' <small>people</small>',
+        sub: esc((t.towns || 0) + " towns \u00b7 " + (t.friend_links || 0) + " friendships \u00b7 " + (t.rivalries || 0) + " rivalries") },
+      { kc: "var(--green)", label: "Average mood", value: esc(fmtScore(t.avg_mood)) + ' <small>/ 100</small>',
+        sub: topMood ? "Most common: " + esc(topMood.label) + " (" + topMood.count + ")" : "No moods yet", extra: moodBar },
+      { kc: "var(--amber)", label: "Week points leader", value: leader ? esc(leader.name) : "-",
+        sub: leader ? esc(leader.points + " pts \u00b7 " + leader.town_name + " \u00b7 " + leader.crew_name) : "No races scored yet" },
+      { kc: "var(--violet)", label: "Team Cup leader", value: cup ? esc(cup.name) : "-",
+        sub: cup ? esc(cup.points_week + " pts this week \u00b7 " + cup.points_season + " this season") : "No teams yet" },
+      { kc: "var(--pink)", label: "Race Night", value: esc(night.title || "Race Night"),
+        sub: esc("Sunday finals \u00b7 " + (night.label || "") + " \u00b7 week " + (night.week || "-") + ", season " + (night.season || "-")) },
+      { kc: "var(--blue)", label: "Season " + data.clock.season + " \u00b7 week " + data.clock.week_in_season + " of " + data.clock.season_weeks,
+        value: esc(fmtScore(t.week_points_total || 0)) + ' <small>pts this week</small>',
+        sub: esc((t.race_nights_crowned || 0) + " Race Nights crowned \u00b7 " + (t.seasons_completed || 0) + " seasons archived") }
+    ];
+    $("worldKpis").innerHTML = cards.map(function (c) {
+      return '<div class="kpi" style="--kc:' + c.kc + '"><div class="k-label">' + c.label + '</div><div class="k-value">' + c.value +
+        '</div><div class="k-sub">' + c.sub + "</div>" + (c.extra || "") + "</div>";
+    }).join("");
+  }
+
+  // ------------------------------------------------------------- map
+  function buildMapSvg(data) {
+    var venues = data.venues || [], towns = data.towns || [];
+    var sig = JSON.stringify([towns.map(function (t) { return [t.id, t.name, t.x, t.y, t.radius, t.accent, t.residents_count]; }),
+      venues.map(function (v) { return [v.id, v.name, v.x, v.y, v.kind, v.town_id]; })]);
+    if (sig === state.mapSig) { markActiveVenue(); return; }
+    state.mapSig = sig;
+    state.venuesById = {};
+    var svg = [];
+    svg.push('<svg viewBox="0 0 1200 700" preserveAspectRatio="xMidYMid meet" role="img" aria-label="Schematic map of the five Nitto City neighborhoods">');
+    svg.push('<defs>' +
+      '<radialGradient id="cityBg" cx="50%" cy="46%" r="78%"><stop offset="0%" stop-color="#0e1c34"/><stop offset="62%" stop-color="#0a1426"/><stop offset="100%" stop-color="#060c18"/></radialGradient>' +
+      '<pattern id="cityDots" width="26" height="26" patternUnits="userSpaceOnUse"><circle cx="1.4" cy="1.4" r="1.2" fill="rgba(148,163,184,.11)"/></pattern>' +
+      '<linearGradient id="roadGlow" x1="0" y1="0" x2="1" y2="1"><stop offset="0%" stop-color="#5eead4"/><stop offset="55%" stop-color="#a78bfa"/><stop offset="100%" stop-color="#f472b6"/></linearGradient>' +
+      '</defs>');
+    svg.push('<rect width="1200" height="700" fill="url(#cityBg)"/><rect width="1200" height="700" fill="url(#cityDots)"/>');
+    // soft park / river shapes for a bit of place texture
+    svg.push('<path d="M -20 300 C 120 250, 250 310, 320 250 S 470 160, 560 215 S 660 300, 740 260 S 790 200, 760 160" fill="none" stroke="rgba(56,189,248,.08)" stroke-width="34" stroke-linecap="round"/>');
+    svg.push('<path d="M -20 300 C 120 250, 250 310, 320 250 S 470 160, 560 215 S 660 300, 740 260 S 790 200, 760 160" fill="none" stroke="rgba(125,211,252,.16)" stroke-width="2" stroke-linecap="round"/>');
+    svg.push('<ellipse cx="330" cy="620" rx="110" ry="38" fill="rgba(52,211,153,.045)" stroke="rgba(52,211,153,.12)" stroke-width="1"/>');
+    svg.push('<ellipse cx="985" cy="470" rx="120" ry="52" fill="rgba(167,139,250,.04)" stroke="rgba(167,139,250,.12)" stroke-width="1"/>');
+    // main road through the ladder plus spurs
+    var main = "M 170 540 C 250 478, 330 420, 420 388 C 500 420, 560 500, 650 528 C 740 520, 800 400, 868 338 C 930 290, 990 210, 1046 160";
+    svg.push('<path d="' + main + '" fill="none" stroke="url(#roadGlow)" stroke-opacity=".16" stroke-width="22" stroke-linecap="round"/>');
+    svg.push('<path d="' + main + '" fill="none" stroke="#1b2a47" stroke-width="13" stroke-linecap="round"/>');
+    svg.push('<path d="' + main + '" fill="none" stroke="#5b7fb5" stroke-opacity=".7" stroke-width="1.5" stroke-dasharray="10 14" stroke-linecap="round"/>');
+    var spurs = ["M 170 540 C 110 500, 70 450, 34 398", "M 420 388 C 380 310, 300 260, 238 228", "M 650 528 C 700 606, 760 650, 836 662",
+      "M 868 338 C 930 400, 1010 430, 1094 458", "M 1046 160 C 1090 110, 1130 84, 1176 64"];
+    spurs.forEach(function (d) {
+      svg.push('<path d="' + d + '" fill="none" stroke="#16243d" stroke-width="7" stroke-linecap="round"/>');
+      svg.push('<path d="' + d + '" fill="none" stroke="#3f5d8f" stroke-opacity=".5" stroke-width="1.1" stroke-dasharray="7 11"/>');
+    });
+    // town districts
+    towns.forEach(function (t) {
+      svg.push('<circle cx="' + t.x + '" cy="' + t.y + '" r="' + (Number(t.radius) + 12) + '" fill="' + esc(t.accent) + '" fill-opacity=".035"/>');
+      svg.push('<circle cx="' + t.x + '" cy="' + t.y + '" r="' + t.radius + '" fill="' + esc(t.accent) + '" fill-opacity=".075" stroke="' + esc(t.accent) + '" stroke-opacity=".5" stroke-width="1.5" stroke-dasharray="3 7"/>');
+      svg.push('<text x="' + t.x + '" y="' + (t.y + t.radius + 14) + '" text-anchor="middle" font-size="14" font-weight="800" letter-spacing="2.4" fill="' + esc(t.accent) + '" style="text-transform:uppercase">' + esc(t.name) + "</text>");
+      svg.push('<text x="' + t.x + '" y="' + (t.y + t.radius + 28) + '" text-anchor="middle" font-size="10.5" fill="#8fa1be" letter-spacing=".4">' + esc(t.residents_count + " resident" + (t.residents_count === 1 ? "" : "s")) + "</text>");
+    });
+    // venues
+    venues.forEach(function (v) {
+      state.venuesById[v.id] = v;
+      var kc = KIND_COLORS[v.kind] || "#94a3b8";
+      var active = state.venueFilter === v.id ? " active" : "";
+      svg.push('<g class="venue' + active + '" data-venue-id="' + esc(v.id) + '" data-kind="' + esc(v.kind) + '" transform="translate(' + v.x + "," + v.y + ')" tabindex="0" role="button" aria-label="' + esc(v.name + " (" + v.kind + ")") + '">' +
+        '<title>' + esc(v.name + " \u00b7 " + KIND_LABELS[v.kind] + " \u00b7 " + v.town_name + " \u00b7 " + (v.note || "")) + "</title>" +
+        '<circle r="17" fill="' + kc + '" fill-opacity=".07"/><circle class="ring" r="10" fill="#0b1528" stroke="' + kc + '" stroke-width="1.7"/>' +
+        '<text y="3.6" text-anchor="middle" font-size="9.5" fill="' + kc + '">' + esc(KIND_GLYPHS[v.kind] || "?") + "</text></g>");
+    });
+    svg.push('<text x="600" y="26" text-anchor="middle" font-size="10.5" letter-spacing="4" fill="rgba(148,163,184,.38)" font-weight="700">NITTO CITY \u00b7 SCHEMATIC MOCK MAP</text>');
+    svg.push("</svg>");
+    $("mapSvg").innerHTML = svg.join("");
+    Array.prototype.forEach.call($("mapSvg").querySelectorAll(".venue"), function (g) {
+      var vid = g.getAttribute("data-venue-id");
+      g.addEventListener("click", function () { toggleVenue(vid); });
+      g.addEventListener("mouseenter", function () { showVenueHint(vid); });
+      g.addEventListener("mouseleave", function () { showVenueHint(null); });
+      g.addEventListener("keydown", function (ev) { if (ev.key === "Enter" || ev.key === " ") { ev.preventDefault(); toggleVenue(vid); } });
+    });
+  }
+
+  function showVenueHint(vid) {
+    var el = $("venueHint");
+    if (!el) return;
+    if (!vid || !state.venuesById[vid]) {
+      if (state.venueFilter && state.venuesById[state.venueFilter]) {
+        var v = state.venuesById[state.venueFilter];
+        el.innerHTML = "Showing everyone at <b>" + esc(v.name) + "</b> (" + countAtVenue(v.id) + ").";
+      } else {
+        el.textContent = "Hover a place for its name, click it to show everyone there.";
+      }
+      return;
+    }
+    var venue = state.venuesById[vid];
+    var present = countAtVenue(vid);
+    el.innerHTML = "<b>" + esc(venue.name) + "</b> \u00b7 " + esc(KIND_LABELS[venue.kind] || venue.kind) + " in " + esc(venue.town_name) +
+      " \u00b7 " + present + " here now" + (venue.note ? " \u00b7 " + esc(venue.note) : "");
+  }
+  function countAtVenue(vid) {
+    if (!state.data) return 0;
+    return (state.data.residents || []).filter(function (r) { return r.place && r.place.venue_id === vid; }).length;
+  }
+  function markActiveVenue() {
+    if (!state.data) return;
+    Array.prototype.forEach.call($("mapSvg").querySelectorAll(".venue"), function (g) {
+      var on = g.getAttribute("data-venue-id") === state.venueFilter;
+      g.classList.toggle("active", on);
+    });
+  }
+  function toggleVenue(vid) {
+    state.venueFilter = state.venueFilter === vid ? null : vid;
+    if (state.venueFilter) { state.kindFilter = "all"; state.townFilter = null; }
+    markActiveVenue();
+    showVenueHint(state.venueFilter);
+    applyFilters();
+  }
+
+  function buildMapCounts(data) {
+    var counts = (data.totals && data.totals.places_now) || {};
+    var total = Object.keys(counts).reduce(function (a, k) { return a + (counts[k] || 0); }, 0);
+    var html = '<span class="legend-label">Now:</span><button type="button" class="legend-chip' + (state.kindFilter === "all" ? " active" : "") + '" data-kind-filter="all">All <b>' + total + "</b></button>";
+    ["home", "garage", "dealer", "shop", "hangout", "strip"].forEach(function (k) {
+      html += '<button type="button" class="legend-chip' + (state.kindFilter === k ? " active" : "") + '" data-kind-filter="' + k + '" style="--kc:' + KIND_COLORS[k] + '"><i></i>' +
+        esc(KIND_LABELS[k]) + " <b>" + (counts[k] || 0) + "</b></button>";
+    });
+    $("mapCounts").innerHTML = html;
+  }
+
+  function pinPosition(venue, index, count) {
+    var radius = 21 + Math.floor(index / 8) * 11;
+    var inRing = index % 8, ringCount = Math.min(8, count - Math.floor(index / 8) * 8);
+    var ang = (inRing / Math.max(1, ringCount)) * Math.PI * 2 + Math.floor(index / 8) * 0.55 + 0.35;
+    return { x: venue.x + Math.cos(ang) * radius * 1.06, y: venue.y + Math.sin(ang) * radius * 0.82 };
+  }
+
+  function renderMap(data) {
+    buildMapSvg(data);
+    buildMapCounts(data);
+    renderMarkers(data);
+    renderFilterNote(data);
+    var jump = $("residentJump");
+    var ids = (data.residents || []).map(function (r) { return String(r.id); }).join(",");
+    if (jump.getAttribute("data-ids") !== ids) {
+      jump.setAttribute("data-ids", ids);
+      jump.innerHTML = '<option value="">Jump to resident...</option>' + (data.residents || []).slice().sort(function (a, b) {
+        return a.name.localeCompare(b.name);
+      }).map(function (r) { return '<option value="' + esc(r.id) + '">' + esc(r.name + " \u00b7 " + r.town_name + " \u00b7 " + r.crew_name) + "</option>"; }).join("");
+    }
+    if (state.selectedId != null) jump.value = String(state.selectedId);
+  }
+
+  function renderMarkers(data) {
+    var layer = $("pinLayer");
+    var residents = data.residents || [];
+    var groups = {};
+    residents.forEach(function (r) {
+      var vid = (r.place && r.place.venue_id) || "none";
+      (groups[vid] = groups[vid] || []).push(r);
+    });
+    var wanted = {};
+    Object.keys(groups).forEach(function (vid) {
+      var venue = state.venuesById[vid] || { x: 600, y: 350 };
+      var group = groups[vid].slice().sort(function (a, b) { return a.id - b.id; });
+      group.forEach(function (r, i) {
+        wanted[String(r.id)] = true;
+        var pos = pinPosition(venue, i, group.length);
+        var btn = state.markerEls[r.id];
+        if (!btn) {
+          btn = document.createElement("button");
+          btn.type = "button";
+          btn.className = "resident-pin";
+          btn.setAttribute("data-bot-id", String(r.id));
+          btn.innerHTML = '<span class="pin-label"></span>';
+          btn.addEventListener("click", function (ev) { ev.stopPropagation(); selectResident(r.id, true); });
+          state.markerEls[r.id] = btn;
+          layer.appendChild(btn);
+        }
+        btn.style.left = (pos.x / 1200 * 100).toFixed(3) + "%";
+        btn.style.top = (pos.y / 700 * 100).toFixed(3) + "%";
+        btn.style.setProperty("--c", r.color || "#94a3b8");
+        btn.setAttribute("aria-label", r.name + " \u00b7 " + r.place.status);
+        btn.setAttribute("title", r.name + " \u00b7 " + r.place.status);
+        var label = btn.querySelector(".pin-label");
+        if (label && label.textContent !== r.name) label.textContent = r.name;
+      });
+    });
+    Object.keys(state.markerEls).forEach(function (key) {
+      if (!wanted[key]) { state.markerEls[key].remove(); delete state.markerEls[key]; }
+    });
+    applyFilters();
+  }
+
+  function residentMatches(r, includeSearch) {
+    if (state.venueFilter && (!r.place || r.place.venue_id !== state.venueFilter)) return false;
+    if (state.kindFilter !== "all" && (!r.place || r.place.kind !== state.kindFilter)) return false;
+    if (state.townFilter != null && Number(r.town_id) !== Number(state.townFilter)) return false;
+    if (includeSearch && state.search) {
+      var hay = [r.name, r.town_name, r.crew_name, r.model_name, r.place && r.place.name, r.place && r.place.status, r.mood && r.mood.label].join(" ").toLowerCase();
+      if (hay.indexOf(state.search) < 0) return false;
+    }
+    return true;
+  }
+
+  function applyFilters() {
+    if (!state.data) return;
+    var residents = state.data.residents || [];
+    var matched = {};
+    residents.forEach(function (r) {
+      var ok = residentMatches(r, true);
+      if (ok) matched[r.id] = true;
+      var btn = state.markerEls[r.id];
+      if (btn) {
+        btn.classList.toggle("dim", !ok);
+        btn.classList.toggle("selected", Number(state.selectedId) === Number(r.id));
+      }
+    });
+    return matched;
+  }
+
+  function renderFilterNote(data) {
+    var parts = [];
+    if (state.venueFilter && state.venuesById[state.venueFilter]) parts.push("place: " + state.venuesById[state.venueFilter].name);
+    if (state.kindFilter !== "all") parts.push(KIND_LABELS[state.kindFilter] || state.kindFilter);
+    if (state.townFilter != null) {
+      var town = (data.towns || []).filter(function (t) { return Number(t.id) === Number(state.townFilter); })[0];
+      if (town) parts.push("town: " + town.name);
+    }
+    if (state.search) parts.push('text: "' + state.search + '"');
+    var el = $("filterNote");
+    if (!parts.length) { el.innerHTML = ""; return; }
+    var visible = (data.residents || []).filter(function (r) { return residentMatches(r, true); }).length;
+    el.innerHTML = '<span>Showing ' + visible + " of " + (data.residents || []).length + " residents (" + esc(parts.join(" \u00b7 ")) + ')</span><button type="button" id="clearFilters">Clear</button>';
+    var btn = $("clearFilters");
+    if (btn) btn.addEventListener("click", function () {
+      state.kindFilter = "all"; state.townFilter = null; state.venueFilter = null; state.search = "";
+      $("residentFilter").value = "";
+      markActiveVenue();
+      buildMapCounts(state.data);
+      Array.prototype.forEach.call(document.querySelectorAll("#townStrip .town-card"), function (c) { c.classList.remove("active"); });
+      renderFilterNote(state.data); applyFilters();
+    });
+  }
+
+  // ------------------------------------------------------------- feed
+  function renderFeed(data) {
+    var feed = data.feed || [];
+    var chips = [["all", "Everything"], ["races", "Races"], ["garage", "Garages & parts"], ["homes", "Homes & cars"], ["racenight", "Race Night"]];
+    $("feedChips").innerHTML = chips.map(function (c) {
+      return '<button type="button" class="chip-btn' + (state.feedFilter === c[0] ? " active" : "") + '" data-feed-filter="' + c[0] + '">' + esc(c[1]) + "</button>";
+    }).join("");
+    var list = feed.filter(function (ev) { return state.feedFilter === "all" || ev.kind === "world" || FEED_KINDS[ev.kind] === state.feedFilter; });
+    $("feedCount").textContent = list.length + " of " + feed.length + " recent";
+    if (!list.length) {
+      $("feedList").innerHTML = '<div class="empty">Nothing here yet. Try another filter or wait for the next cycle.</div>';
+      return;
+    }
+    $("feedList").innerHTML = list.map(function (ev, i) {
+      var kind = ev.kind || "world";
+      return '<div class="feed-item' + (i === 0 ? " newest" : "") + '">' +
+        '<span class="badge ' + esc(kind) + '">' + esc(FEED_BADGES[kind] || kind) + "</span>" +
+        '<div><div class="feed-text">' + esc(ev.text) + '</div><div class="feed-meta">Day ' + esc(ev.cycle || "?") + " \u00b7 " +
+        esc(fmtTime(ev.at)) + " \u00b7 #" + esc(ev.seq || "") + "</div></div></div>";
+    }).join("");
+  }
+
+  // ------------------------------------------------------------- resident spotlight
+  function selectResident(id, fromMap) {
+    var data = state.data;
+    if (!data || !data.residents) return;
+    var exists = data.residents.some(function (r) { return Number(r.id) === Number(id); });
+    if (!exists) return;
+    state.selectedId = Number(id);
+    renderResident(data);
+    applyFilters();
+    var jump = $("residentJump");
+    if (jump) jump.value = String(state.selectedId);
+    // highlight chips and table rows
+    Array.prototype.forEach.call(document.querySelectorAll("[data-bot-id]"), function (el) {
+      if (!el.classList.contains("resident-pin")) el.classList.toggle("selected", Number(el.getAttribute("data-bot-id")) === Number(id));
+    });
+    Array.prototype.forEach.call(document.querySelectorAll("#standingsBody tr[data-bot-id]"), function (tr) {
+      tr.classList.toggle("selected", Number(tr.getAttribute("data-bot-id")) === Number(id));
+    });
+    if (fromMap) {
+      try { document.getElementById("residentCard").scrollIntoView({ behavior: "smooth", block: "nearest" }); } catch (e) { /* older browsers */ }
+    }
+  }
+
+  function leaderOf(residents) {
+    if (!residents || !residents.length) return null;
+    return residents.slice().sort(function (a, b) {
+      return (b.points_week - a.points_week) || (a.week_rank - b.week_rank) || (a.id - b.id);
+    })[0];
+  }
+
+  function renderResident(data) {
+    var residents = data.residents || [];
+    if (!residents.length) { $("residentDetail").innerHTML = '<div class="empty">No residents yet.</div>'; return; }
+    var r = residents.filter(function (x) { return Number(x.id) === Number(state.selectedId); })[0];
+    if (!r) { r = leaderOf(residents); state.selectedId = r.id; }
+    var m = r.mood || {}, crew = r.crew || {}, car = r.car || {}, place = r.place || {}, routine = r.routine || {};
+    var html = [];
+    html.push('<div class="detail-head"><div class="avatar-dot" style="--c:' + esc(r.color) + '"><i></i></div><div style="min-width:0">' +
+      '<div class="detail-name">' + esc(r.name) + '</div><div class="detail-sub">' + esc(r.model_name) + " \u00b7 " + esc(r.town_name) +
+      " \u00b7 " + esc(r.style_label || r.style) + '</div><div class="tag-row">' +
+      '<span class="tag crew" style="--cc:' + esc(crew.color) + '">' + dot(crew.color) + esc(crew.name) + "</span>" +
+      '<span class="tag">' + esc(crew.role || "Member") + "</span>" +
+      '<span class="tag">' + (r.in_lobby ? "Rivals lobby tonight" : "Amateur bracket tonight") + "</span>" +
+      "</div></div></div>");
+    html.push('<div class="status-box"><span class="here">Now</span><span>' + esc(place.status || "Out and about in " + r.town_name) +
+      '</span></div>');
+    // Stat tiles
+    html.push('<div class="detail-grid">' +
+      '<div class="stat-tile"><div class="s-label">This week</div><div class="s-value">#' + esc(r.week_rank) + " \u00b7 " + esc(r.points_week) + ' pts</div><div class="s-sub">' + esc(r.wins_week + "W-" + r.losses_week + "L") + " \u00b7 best week ET " + esc(fmtEt(r.best_week_et)) + "</div></div>" +
+      '<div class="stat-tile"><div class="s-label">Season ' + esc(data.clock.season) + '</div><div class="s-value">#' + esc(r.season_rank) + " \u00b7 " + esc(r.points_season) + ' pts</div><div class="s-sub">' + esc(r.season_wins + "W-" + r.season_losses + "L this season") + "</div></div>" +
+      '<div class="stat-tile"><div class="s-label">Wallet & SC</div><div class="s-value">' + esc(money(r.wallet)) + ' <span class="muted" style="font-weight:600">\u00b7 ' + esc(r.sc) + ' SC</span></div><div class="s-sub">' + esc((r.cars_owned || 1) + " car" + ((r.cars_owned || 1) === 1 ? "" : "s") + " \u00b7 all-time W-L " + r.wins + "-" + r.losses) + "</div></div>" +
+      '<div class="stat-tile"><div class="s-label">Personal bests</div><div class="s-value">' + esc(fmtEt(r.best_et)) + ' <span class="muted" style="font-weight:600">ET</span></div><div class="s-sub">RT ' + esc(fmtRt(r.best_rt)) + " \u00b7 trap " + esc(fmtTrap(r.best_ts)) + "</div></div>" +
+      "</div>");
+    // Mood
+    html.push('<div class="detail-block"><h3>Mood</h3><div class="mood-line"><span class="mood-badge" style="--mc:' + esc(m.color) + '">' + dot(m.color) + esc(m.label) +
+      '</span><span class="muted">' + esc(fmtScore(m.score)) + ' / 100</span></div><div class="mood-track" style="--mc:' + esc(m.color) + '"><i style="width:' + Math.max(0, Math.min(100, Number(m.score) || 0)) + '%"></i></div>' +
+      '<div class="mood-reason">' + esc(m.reason || "Quiet day in town") + "</div>");
+    if ((m.events || []).length) {
+      html.push('<div class="mood-events">' + m.events.slice(0, 5).map(function (ev) {
+        var d = Number(ev.delta) || 0;
+        return '<div class="mood-ev"><span>' + esc(ev.text) + '</span><b class="' + (d >= 0 ? "up" : "down") + '">' + (d >= 0 ? "+" : "") + esc(d) + "</b></div>";
+      }).join("") + "</div>");
+    }
+    html.push("</div>");
+    // Routine + car
+    var morning = (routine.morning || {}), afternoon = (routine.afternoon || {});
+    html.push('<div class="detail-block"><h3>In-game routine</h3><div class="routine-row">' +
+      '<div class="routine-slot"><small>Mornings</small>' + esc(morning.label || "-") + "</div>" +
+      '<div class="routine-slot"><small>Afternoons</small>' + esc(afternoon.label || "-") + "</div></div>" +
+      '<div class="car-line" style="margin-top:8px"><b>' + esc(r.model_name) + "</b> \u00b7 " + esc(car.system_name || "NA / headers") + " \u00b7 " + esc(car.bias_label || "") +
+      " build \u00b7 " + esc(car.parts_count || 0) + " fitted part" + ((car.parts_count || 0) === 1 ? "" : "s") +
+      "<br>Power " + esc(car.stock_hp) + " \u2192 " + esc(car.hp) + " hp \u00b7 build ET " + esc(fmtEt(car.et)) + " \u00b7 trap " + esc(fmtTrap(car.ts)) + "</div></div>");
+    // Friends
+    var friends = r.friends || [];
+    html.push('<div class="detail-block"><h3>Friends</h3>' + (friends.length ? '<div class="link-chips">' + friends.map(function (f) {
+      return '<button type="button" class="link-chip" data-bot-id="' + esc(f.id) + '">' + dot(f.color) + "<span>" + esc(f.name) + "</span><small>" + esc(f.label) + " \u00b7 " + esc(f.strength) + "</small></button>";
+    }).join("") + "</div>" : '<div class="muted small">Still finding their people in town.</div>') + "</div>");
+    // Rival
+    html.push('<div class="detail-block"><h3>Rival</h3>');
+    if (r.rival) {
+      var rv = r.rival;
+      var leadTxt = rv.my_wins > rv.their_wins ? (esc(r.name) + " leads the rivalry") : (rv.my_wins < rv.their_wins ? (esc(rv.name) + " leads the rivalry") : "all square so far");
+      html.push('<div class="rival-box"><div class="rival-top">' + botButton({ id: rv.id, name: rv.name, color: rv.color }) + '<span class="rival-score">' + esc(rv.my_wins + "-" + rv.their_wins) + ' record</span><span class="rival-tag">' + esc(rv.label) + "</span></div>" +
+        '<div class="rival-meta">' + esc(rv.races) + " meeting" + (rv.races === 1 ? "" : "s") + " \u00b7 heat " + esc(rv.heat) + " \u00b7 last race: " + esc(rv.last_winner_name) + " won" +
+        (rv.last_margin != null ? " by " + esc(Number(rv.last_margin).toFixed(3)) + " s" : "") + " for $" + esc(rv.last_stake) +
+        " \u00b7 " + leadTxt + "</div></div>");
+    } else {
+      html.push('<div class="muted small">No personal rival yet. Rivals are made at the Strip, race by race.</div>');
+    }
+    html.push("</div>");
+    // Team footer (in-game teams from Team HQ)
+    html.push('<div class="detail-block"><h3>Team</h3><div class="car-line"><b style="color:' + esc(crew.color) + '">' + esc(crew.name || "Free agent") + "</b> \u00b7 " + esc(crew.motto || "") +
+      '<br><span class="muted">Role: ' + esc(crew.role || "Free agent") + "</span></div></div>");
+    $("residentDetail").innerHTML = html.join("");
+  }
+
+  // ------------------------------------------------------------- race night & standings
+  function renderRaceNight(data) {
+    var clock = data.clock, nights = data.race_nights || [], st = data.standings || {};
+    var night = clock.next_race_night || {};
+    var html = [];
+    html.push('<div class="night-next"><div class="nn-title">' + esc(night.title || "Race Night") + '</div><div class="nn-sub">' +
+      esc(night.weekday || "Sunday") + " finals \u00b7 week " + esc(night.week || "-") + ", season " + esc(night.season || "-") +
+      " \u00b7 ends after Day " + esc(night.cycle || "-") +
+      (night.in_seconds != null ? " \u00b7 in " + esc(fmtSecs(night.in_seconds)) : " \u00b7 saved world") + "</div></div>");
+    if (nights.length) {
+      var rn = nights[0];
+      var drv = rn.driver || {}, cup = rn.crew_cup || {}, q = rn.quickest, trap = rn.best_trap, qr = rn.quickest_rt;
+      html.push('<div class="honor driver"><div class="h-label">' + esc(rn.label || "Race Night") + " \u00b7 " + esc(rn.season_label || "") + '</div><div class="h-value">' +
+        dot(drv.color) + "<span>Driver of the Week: " + esc(drv.name) + '</span></div><div class="h-sub">' + esc([(drv.points || 0) + " pts", (drv.wins || 0) + "W-" + (drv.losses || 0) + "L", drv.town_name || "", drv.crew_name || ""].filter(Boolean).join(" \u00b7 ")) + "</div></div>");
+      html.push('<div class="honor-grid">' +
+        '<div class="honor"><div class="h-label">Team Cup</div><div class="h-value">' + dot(cup.color) + esc(cup.name || "-") + '</div><div class="h-sub">' + esc((cup.points || 0) + " pts \u00b7 " + (cup.wins || 0) + "W-" + (cup.losses || 0) + "L") + "</div></div>" +
+        (q ? '<div class="honor"><div class="h-label">Quickest pass</div><div class="h-value">' + dot(q.color) + esc(q.bot_name) + '</div><div class="h-sub">' + esc(Number(q.value).toFixed(3)) + " s \u00b7 " + esc(q.town_name) + "</div></div>" : '<div class="honor"><div class="h-label">Quickest pass</div><div class="h-value">-</div><div class="h-sub">No time slips yet</div></div>') +
+        (trap ? '<div class="honor"><div class="h-label">Best trap speed</div><div class="h-value">' + dot(trap.color) + esc(trap.bot_name) + '</div><div class="h-sub">' + esc(Number(trap.value).toFixed(2)) + " mph</div></div>" : "") +
+        (qr ? '<div class="honor"><div class="h-label">Quickest reaction</div><div class="h-value">' + dot(qr.color) + esc(qr.bot_name) + '</div><div class="h-sub">' + esc(Number(qr.value).toFixed(3)) + " s</div></div>" : "") +
+        "</div>");
+      var champs = (rn.town_champions || []).filter(function (c) { return c.bot_id != null; });
+      if (champs.length) {
+        html.push('<div class="h-label muted" style="font:700 9.8px/1.2 var(--mono);letter-spacing:.9px;text-transform:uppercase">Town champions</div><div class="champ-chips">' + champs.map(function (c) {
+          return '<button type="button" class="champ-chip" data-bot-id="' + esc(c.bot_id) + '">' + dot(c.color) + "<b>" + esc(c.bot_name) + "</b><small>" + esc(c.town_name + " \u00b7 " + c.points + " pts") + "</small></button>";
+        }).join("") + "</div>");
+      }
+    } else {
+      html.push('<div class="honor"><div class="h-label">No Race Night crowned yet</div><div class="h-value" style="font-size:13px">The first finals close week ' + esc(st.week_number || 1) +
+        '</div><div class="h-sub">Driver of the Week, town champions, Team Cup and speed honours are crowned when Sunday ends.</div></div>');
+    }
+    // live week speed honours
+    var honors = [];
+    if (st.quickest) honors.push("Quickest pass so far: " + st.quickest.bot_name + " " + Number(st.quickest.value).toFixed(3) + " s");
+    if (st.best_trap) honors.push("Best trap: " + st.best_trap.bot_name + " " + Number(st.best_trap.value).toFixed(2) + " mph");
+    if (st.quickest_rt) honors.push("Quickest light: " + st.quickest_rt.bot_name + " " + Number(st.quickest_rt.value).toFixed(3) + " s");
+    if (honors.length) html.push('<div class="muted small" style="margin:4px 0 2px">This week so far: ' + esc(honors.join(" \u00b7 ")) + "</div>");
+    $("raceNightBody").innerHTML = html.join("");
+
+    // standings table
+    var tab = state.standingsTab;
+    var rows = tab === "season" ? (st.season_points || []) : (st.week_points || []);
+    $("standingsLabel").textContent = tab === "season" ? ("Season " + (st.season || 1) + " \u00b7 closed weeks + this week") : (st.week_label || "");
+    $("standingsBody").innerHTML = rows.length ? rows.map(function (v) {
+      return '<tr data-bot-id="' + esc(v.id) + '"' + (Number(v.id) === Number(state.selectedId) ? ' class="selected"' : "") + ">" +
+        '<td class="rank">' + esc(v.rank) + "</td>" +
+        "<td>" + dot(v.color) + " " + esc(v.name) + ' <span class="muted small">' + esc(v.town_name) + "</span></td>" +
+        '<td class="num pts-strong">' + esc(v.points) + "</td>" +
+        '<td class="num wl">' + esc(v.wins + "-" + v.losses) + "</td>" +
+        '<td class="num">' + esc(fmtEt(v.best_et)) + "</td>" +
+        '<td><span class="muted" style="color:' + esc(v.crew_color) + '">' + esc(v.crew_name) + "</span></td></tr>";
+    }).join("") : '<tr><td colspan="6" class="empty">No residents yet.</td></tr>';
+    Array.prototype.forEach.call(document.querySelectorAll("#standingsTabs button"), function (b) {
+      b.classList.toggle("active", b.getAttribute("data-tab") === tab);
+    });
+    var seasons = data.seasons || [];
+    var note = $("seasonNote");
+    if (tab === "season") note.innerHTML = seasons.length ? ("Latest champion: <b>" + esc(seasons[0].champion && seasons[0].champion.name) + "</b> (Season " + esc(seasons[0].season) + ")") : "Season 1 is still young. Four weeks decide the first champion.";
+    else note.textContent = "Scoring (mock): Rivals race win 3 pts, race loss 1 pt. Best ET, RT and trap speed come from recorded time slips.";
+  }
+
+  // ------------------------------------------------------------- teams
+  function renderCrews(data) {
+    var crews = data.crews || [];
+    var countEl = $("teamCount");
+    if (countEl) countEl.textContent = crews.length ? (crews.length + " in-game team" + (crews.length === 1 ? "" : "s")) : "";
+    if (!crews.length) { $("crewBoard").innerHTML = '<div class="empty">No teams exist in the game yet.</div>'; return; }
+    $("crewBoard").innerHTML = crews.map(function (c) {
+      var leader_txt = c.leader_name ? '<span>\u00b7 leader: <b class="muted" style="color:#fde68a">' + esc(c.leader_name) + "</b></span>" : (c.is_human_led ? '<span>\u00b7 led by a local player</span>' : "");
+      var roles = [];
+      if (Number(c.leaders) > 0) roles.push(Number(c.leaders) + " leader" + (Number(c.leaders) === 1 ? "" : "s"));
+      if (Number(c.co_leaders) > 0) roles.push(Number(c.co_leaders) + " co-leader" + (Number(c.co_leaders) === 1 ? "" : "s"));
+      if (Number(c.dealers) > 0) roles.push(Number(c.dealers) + " dealer" + (Number(c.dealers) === 1 ? "" : "s"));
+      if (Number(c.regulars) > 0) roles.push(Number(c.regulars) + " member" + (Number(c.regulars) === 1 ? "" : "s"));
+      var total = Number(c.member_count != null ? c.member_count : c.members.length);
+      var founded = c.created_at ? fmtDay(c.created_at) : (c.created_date ? String(c.created_date).split(" ")[0] : "-");
+      return '<div class="crew-card" style="--cc:' + esc(c.color) + '">' +
+        '<div class="crew-top"><span class="crew-name">' + dot(c.color) + esc(c.name) + '</span><span class="crew-pts">' + esc(c.points_week) + " pts this week \u00b7 " + esc(c.points_season) + " season</span></div>" +
+        '<div class="crew-motto">' + (c.motto ? '"' + esc(c.motto) + '"' : "No leader message") + "</div>" +
+        '<div class="crew-meta"><span>' + esc(total) + " member" + (total === 1 ? "" : "s") + (roles.length ? " (" + esc(roles.join(", ")) + ")" : "") + "</span>" +
+        '<span>\u00b7 avg mood ' + esc(fmtScore(c.avg_mood)) + "</span>" + leader_txt + "</div>" +
+        '<div class="crew-stats"><span><b>' + esc(fmtInt(c.sc)) + "</b> SC</span>" +
+        "<span><b>" + esc(fmtMoney(c.funds)) + "</b> funds</span>" +
+        "<span>team W-L <b>" + esc(fmtInt(c.wins)) + "-" + esc(fmtInt(c.losses)) + "</b></span>" +
+        "<span>founded <b>" + esc(founded) + "</b></span></div>" +
+        '<div class="crew-members">' + c.members.map(function (m) {
+          var role = String(m.role || (c.leader_id === m.id ? "Leader" : "Member"));
+          var star = (role === "Leader") ? '<span class="star" title="Team leader">\u2605</span>' : "";
+          var roleTag = (role === "Co-Leader" || role === "Dealer") ? '<span class="role-tag">' + esc(role === "Co-Leader" ? "Co" : role) + "</span>" : "";
+          return '<button type="button" class="member-chip' + (Number(m.id) === Number(state.selectedId) ? " selected" : "") + '" data-bot-id="' + esc(m.id) + '" title="' +
+            esc(m.name + " \u00b7 " + role + " \u00b7 " + m.town_name + " \u00b7 SC " + (m.sc != null ? m.sc : "-") + " \u00b7 " + m.mood.label + " " + m.mood.score) + '">' + star + dot(m.color) + esc(m.name) +
+            roleTag + " <small>" + esc(m.points_week) + "p</small></button>";
+        }).join("") + "</div></div>";
+    }).join("");
+  }
+
+  // ------------------------------------------------------------- towns
+  function renderTowns(data) {
+    var towns = data.towns || [], leaders = (data.standings && data.standings.town_leaders) || [];
+    var leaderById = {};
+    leaders.forEach(function (l) { leaderById[l.town_id] = l; });
+    $("townStrip").innerHTML = towns.map(function (t) {
+      var l = leaderById[t.id] || {};
+      var active = state.townFilter != null && Number(state.townFilter) === Number(t.id);
+      return '<div class="town-card' + (active ? " active" : "") + '" data-town-id="' + esc(t.id) + '" style="--tc:' + esc(t.accent) + '" title="Click to show only this town on the map">' +
+        '<div class="town-head"><b>' + esc(t.name) + '</b><span>' + esc(t.residents_count) + " residents</span></div>" +
+        '<div class="town-tag">' + esc(t.tagline) + "</div>" +
+        '<div class="town-venues"><span><b>Garage</b>' + esc(t.garage || "-") + "</span><span><b>Dealer</b>" + esc(t.dealership || "-") +
+        "</span><span><b>Parts</b>" + esc(t.shop_name) + "</span><span><b>Strip</b>" + esc(t.strip) + "</span><span><b>Hangout</b>" + esc(t.hangout) + "</span></div>" +
+        '<div class="town-champ"><small>Week points leader here</small>' +
+        (l.bot_id != null ? botButton({ id: l.bot_id, name: l.bot_name, color: l.bot_color }) + " \u00b7 " + esc(l.points) + " pts" : "No residents right now") +
+        "</div></div>";
+    }).join("");
+  }
+
+  // ------------------------------------------------------------- rivalries & seasons
+  function renderRivalries(data) {
+    var rows = data.rivalries || [];
+    if (!rows.length) {
+      $("rivalryList").innerHTML = '<div class="empty">No head-to-head history yet. Rivals settle at the Strip every 30-60 seconds; the first meeting writes the first line here.</div>';
+      return;
+    }
+    $("rivalryList").innerHTML = rows.slice(0, 12).map(function (r) {
+      return '<div class="rival-row">' +
+        '<div class="rival-names">' + botButton({ id: r.a_id, name: r.a_name, color: r.a_color || "#93c5fd" }) +
+        '<span class="rival-score">' + esc(r.a_wins + " - " + r.b_wins) + "</span>" + botButton({ id: r.b_id, name: r.b_name, color: r.b_color || "#f9a8d4" }) +
+        '<span class="rival-tag">' + esc(r.label) + "</span></div>" +
+        '<div class="rival-meta">' + esc((r.races === 1 ? "1 meeting" : r.races + " meetings") + " \u00b7 heat " + r.heat) +
+        (r.last_margin != null ? esc(" \u00b7 last margin " + Number(r.last_margin).toFixed(3) + " s") : "") +
+        esc(" \u00b7 $" + r.last_stake) + "</div></div>";
+    }).join("");
+  }
+
+  function renderSeasons(data) {
+    var seasons = data.seasons || [];
+    if (!seasons.length) {
+      $("seasonList").innerHTML = '<div class="empty">No completed seasons yet. A season is four weeks (28 world days), then the champion and crew champion go into the archive and points reset.</div>';
+      return;
+    }
+    $("seasonList").innerHTML = seasons.map(function (s) {
+      var ch = s.champion || {}, run = s.runner_up || {}, cc = s.crew_champion || {};
+      return '<div class="season-row"><div class="s-title">' + dot(ch.color) + "Season " + esc(s.season) + " champion: " + esc(ch.name) +
+        ' <span class="pts-strong">' + esc(ch.points) + " pts</span></div>" +
+        '<div class="s-meta">' + esc((ch.wins || 0) + "W-" + (ch.losses || 0) + "L \u00b7 " + (ch.town_name || "") + " \u00b7 " + (ch.crew_name || "")) +
+        (run.name ? esc(" \u00b7 runner-up " + run.name + " (" + run.points + " pts)") : "") + "</div>" +
+        '<div class="s-meta">Team title: <b style="color:' + esc(cc.color || "#fff") + '">' + esc(cc.name || "-") + "</b>" + esc(" \u00b7 " + (cc.points || 0) + " pts \u00b7 days " + (s.start_cycle || "?") + "-" + (s.end_cycle || "?")) + "</div></div>";
+    }).join("");
+  }
+
+  // ------------------------------------------------------------- events
+  function wireEvents() {
+    if (state.filterWired) return;
+    state.filterWired = true;
+    $("feedChips").addEventListener("click", function (ev) {
+      var b = ev.target.closest ? ev.target.closest("[data-feed-filter]") : null;
+      if (!b) return;
+      state.feedFilter = b.getAttribute("data-feed-filter") || "all";
+      if (state.data && state.data.clock) renderFeed(state.data);
+    });
+    $("standingsTabs").addEventListener("click", function (ev) {
+      var b = ev.target.closest ? ev.target.closest("[data-tab]") : null;
+      if (!b) return;
+      state.standingsTab = b.getAttribute("data-tab") === "season" ? "season" : "week";
+      if (state.data && state.data.clock) renderRaceNight(state.data);
+    });
+    $("mapCounts").addEventListener("click", function (ev) {
+      var b = ev.target.closest ? ev.target.closest("[data-kind-filter]") : null;
+      if (!b) return;
+      state.kindFilter = b.getAttribute("data-kind-filter") || "all";
+      if (state.kindFilter !== "all") { state.venueFilter = null; markActiveVenue(); }
+      buildMapCounts(state.data); renderFilterNote(state.data); applyFilters();
+    });
+    $("townStrip").addEventListener("click", function (ev) {
+      var card = ev.target.closest ? ev.target.closest(".town-card") : null;
+      if (!card) return;
+      var tid = Number(card.getAttribute("data-town-id"));
+      state.townFilter = (state.townFilter != null && Number(state.townFilter) === tid) ? null : tid;
+      if (state.townFilter != null) { state.kindFilter = "all"; state.venueFilter = null; markActiveVenue(); }
+      Array.prototype.forEach.call(document.querySelectorAll("#townStrip .town-card"), function (c) {
+        c.classList.toggle("active", state.townFilter != null && Number(c.getAttribute("data-town-id")) === Number(state.townFilter));
+      });
+      buildMapCounts(state.data); renderFilterNote(state.data); applyFilters();
+      if (state.townFilter != null) {
+        try { document.getElementById("mapCard").scrollIntoView({ behavior: "smooth", block: "start" }); } catch (e) { /* ignore */ }
+      }
+    });
+    $("residentFilter").addEventListener("input", function (ev) {
+      state.search = String(ev.target.value || "").trim().toLowerCase();
+      renderFilterNote(state.data); applyFilters();
+    });
+    $("residentJump").addEventListener("change", function (ev) {
+      var v = ev.target.value;
+      if (v) selectResident(Number(v), false);
+    });
+    document.addEventListener("click", function (ev) {
+      var link = ev.target.closest ? ev.target.closest("[data-bot-id]") : null;
+      if (!link) return;
+      if (link.classList.contains("resident-pin")) return;
+      selectResident(Number(link.getAttribute("data-bot-id")), false);
+    });
+  }
+
+  wireEvents();
+  load();
+  setInterval(load, REFRESH_MS);
+})();
+</script>
+</body>
+</html>

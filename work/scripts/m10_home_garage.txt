@@ -1,0 +1,7 @@
+# New account in Toreno -> Home -> Garage (starter Scion tC)
+clickc 318 321
+wait 4000
+shotc work/captures/m10_home.png
+clickc 490 96
+wait 4000
+shotc work/captures/m10_garage.png

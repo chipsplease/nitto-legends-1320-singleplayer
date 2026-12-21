@@ -1,0 +1,7 @@
+clickc 300 116
+wait 300
+type pia
+wait 400
+clickc 500 118
+wait 2500
+shotc work/captures/m28_viewer_03_search_pia.png

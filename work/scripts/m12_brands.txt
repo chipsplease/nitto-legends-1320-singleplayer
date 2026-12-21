@@ -1,0 +1,8 @@
+# M12: Diamond Point dealership -> root menu -> OE Cars brand list
+wait 5500
+clickc 742 143
+wait 3500
+shotc work/captures/m12_root.png
+clickc 56 131
+wait 1800
+shotc work/captures/m12_brands.png

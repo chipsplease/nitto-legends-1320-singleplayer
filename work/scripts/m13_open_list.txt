@@ -1,0 +1,5 @@
+# M13: open 24/7 Computer Tournaments list
+wait 600
+clickc 685 306
+wait 3500
+shotc work/captures/m13_tourn_list.png

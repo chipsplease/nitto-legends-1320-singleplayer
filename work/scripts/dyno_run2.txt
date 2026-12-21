@@ -1,0 +1,7 @@
+movec 30 532
+wait 300
+clickc 30 532
+wait 600
+clickc 75 532
+wait 5000
+shotc work/captures/dyno_graph_2.png

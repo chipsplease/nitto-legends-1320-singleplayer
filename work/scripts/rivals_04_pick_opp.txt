@@ -1,0 +1,7 @@
+# Create a Challenge: pick PistonPete, then Next
+clickc 520 470
+wait 1000
+shotc work/captures/rivals_04_opp_selected.png
+clickc 520 300
+wait 1500
+shotc work/captures/rivals_05_step2.png

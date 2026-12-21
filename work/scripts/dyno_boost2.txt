@@ -1,0 +1,10 @@
+movec 616 483
+wait 300
+clickc 616 483
+wait 500
+clickc 616 483
+wait 3500
+shotc work/captures/dyno_boost_8.png
+clickc 30 532
+wait 6000
+shotc work/captures/dyno_graph_guess.png

@@ -1,0 +1,8 @@
+clickc 52 286
+wait 900
+clickc 65 315
+wait 900
+shotc work/captures/fi_step_a.png
+clickc 190 315
+wait 1100
+shotc work/captures/fi_step_b.png

@@ -1,0 +1,6 @@
+# M14: close success dialog and leave the parts shop back to the map
+clickc 550 200
+wait 900
+clickc 24 66
+wait 2200
+shotc work/captures/m14_after_shop_exit.png

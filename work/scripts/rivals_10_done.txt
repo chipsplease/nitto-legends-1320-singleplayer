@@ -1,0 +1,4 @@
+# Send the Rivals challenge (Done)
+clickc 520 300
+wait 3000
+shotc work/captures/rivals_10_announce.png

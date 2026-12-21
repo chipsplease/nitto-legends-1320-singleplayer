@@ -1,0 +1,21 @@
+{
+  "_note": "Diamond Point rig for the turbo/supercharger system wizard, engine-internals and dyno checks: one McLaren plus spare forced-induction parts, a header (needed to swap back to NA) and dyno-controller parts.",
+  "money": 1000000,
+  "points": 5000,
+  "lid": 500,
+  "clear_cars": true,
+  "clear_parts": true,
+  "add_cars": [
+    {"model": 90, "color": "F9A825", "select": true}
+  ],
+  "add_parts": [
+    {"id": 8702},
+    {"id": 8602},
+    {"id": 6102},
+    {"id": 6202},
+    {"id": 5901},
+    {"id": 1501},
+    {"id": 2601},
+    {"id": 2301}
+  ]
+}

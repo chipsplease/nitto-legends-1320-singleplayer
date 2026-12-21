@@ -1,0 +1,7 @@
+# Create a Challenge: choose Heads Up, then Next to the bet step
+clickc 480 385
+wait 700
+shotc work/captures/rivals_07_h2h_selected.png
+clickc 520 300
+wait 1400
+shotc work/captures/rivals_08_bet.png

@@ -1,0 +1,8 @@
+clickc 707 82
+wait 2600
+clickc 604 400
+wait 3200
+shotc work/captures/dyno_options_2.png
+clickc 225 560
+wait 3500
+shotc work/captures/dyno_ready_1.png

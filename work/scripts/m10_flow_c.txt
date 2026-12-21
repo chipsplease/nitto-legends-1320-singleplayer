@@ -1,0 +1,41 @@
+# Fresh login -> Create Account -> carousel: tC -> Integra GSR -> Sentra SE-R -> back to Integra -> blue -> form -> Create
+wait 6500
+clickc 350 351
+wait 3500
+clickc 366 290
+wait 1200
+shotc work/captures/m10_step1_integra.png
+clickc 366 290
+wait 1200
+shotc work/captures/m10_step1_sentra.png
+clickc 209 290
+wait 1200
+clickc 450 295
+wait 1000
+shotc work/captures/m10_step1_integra_blue.png
+clickc 448 180
+wait 5000
+shotc work/captures/m10_step2_integra.png
+clickc 300 287
+wait 400
+type BlueLegend
+wait 400
+clickc 300 327
+wait 400
+type turbo88
+wait 400
+clickc 300 367
+wait 400
+type turbo88
+wait 500
+clickc 448 180
+wait 4500
+shotc work/captures/m10_success_integra.png
+clickc 551 180
+wait 10000
+shotc work/captures/m10_ingame_integra_map.png
+clickc 318 321
+wait 4000
+clickc 490 96
+wait 4000
+shotc work/captures/m10_garage_integra.png

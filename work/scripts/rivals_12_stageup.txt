@@ -1,0 +1,4 @@
+# Rivals: click Stage Up
+clickc 550 182
+wait 2200
+shotc work/captures/rivals_12_stageup.png

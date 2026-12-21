@@ -1,0 +1,7 @@
+setfield 300 116 Tester
+wait 500
+clickc 500 118
+wait 2200
+clickc 228 255
+wait 2800
+shotc work/captures/m29_profile_tester_diamond_badge.png

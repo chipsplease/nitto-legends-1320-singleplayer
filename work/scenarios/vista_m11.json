@@ -1,0 +1,10 @@
+{
+  "_note": "Milestone 11 Vista Heights live check: lid 400, non-member, plenty of cash/points, one garage car (McLaren) so the Visa Heights dealership and its Premium Cars list can be checked.",
+  "money": 1000000,
+  "points": 5000,
+  "lid": 400,
+  "clear_cars": true,
+  "add_cars": [
+    {"model": 90, "select": true}
+  ]
+}

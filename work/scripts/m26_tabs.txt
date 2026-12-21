@@ -1,0 +1,6 @@
+clickc 690 115
+wait 1500
+shotc work/captures/m26_dbg_teams_tab.png
+clickc 600 115
+wait 2500
+shotc work/captures/m26_dbg_racers_tab.png

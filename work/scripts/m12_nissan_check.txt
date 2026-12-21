@@ -1,0 +1,15 @@
+# M12: Diamond Point -> OE Cars > Nissan -> Nissan GT-R (40) then Nissan Skyline GT-R R34 (125)
+wait 5500
+clickc 742 143
+wait 3500
+clickc 56 131
+wait 1500
+clickc 190 271
+wait 1800
+shotc work/captures/m12_nissan_list.png
+clickc 350 131
+wait 2000
+shotc work/captures/m12_gtr_r35.png
+clickc 350 145
+wait 2000
+shotc work/captures/m12_skyline_r34.png

@@ -1,0 +1,13 @@
+{
+  "_note": "Milestone 15 beginner-car balance rig: all three stock starter cars at Diamond Point, selected car is the black Scion tC; red Acura Integra GSR and blue Nissan Sentra SE-R are in the garage for the Practice Track 'Select a different car' picker. $25,000 and 100 points, no parts or custom gears. All numbers remain mock placeholders.",
+  "money": 25000,
+  "points": 100,
+  "lid": 500,
+  "clear_cars": true,
+  "clear_parts": true,
+  "add_cars": [
+    {"model": 13, "color": "111111", "select": true},
+    {"model": 1, "color": "C62828"},
+    {"model": 47, "color": "1565C0"}
+  ]
+}

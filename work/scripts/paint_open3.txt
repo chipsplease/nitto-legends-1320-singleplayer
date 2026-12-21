@@ -1,0 +1,5 @@
+clickc 707 82
+wait 2600
+clickc 229 240
+wait 3200
+shotc work/captures/paint_shop_1.png

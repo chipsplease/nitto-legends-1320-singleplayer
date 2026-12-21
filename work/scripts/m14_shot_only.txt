@@ -1,0 +1,2 @@
+# M14: capture only, no input
+shotc work/captures/m14_user_run_now.png

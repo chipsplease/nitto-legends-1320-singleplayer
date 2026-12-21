@@ -1,0 +1,39 @@
+{
+  "_notes": [
+    "MOCK paint shop data for the Nitto 1320 Legends revival server.",
+    "Paint slot ids follow the client: -2 = full car paint job (car body colour + every installed paintable part), -1 = main body only, other ids = a paintable installed part category (see CarSpecs.isPaintable in the client).",
+    "Prices, palette and slot labels are editable placeholders; the client itself hard-codes the Main Body label for -1 and the full-car button label.",
+    "Every location 100..500 has its own paint shop with the same prices and palette in this mock."
+  ],
+  "full": {"cash": 1500, "points": 15},
+  "main": {"cash": 700, "points": 7},
+  "panel": {"cash": 200, "points": 2},
+  "panel_categories": [
+    {"id": 65, "name": "Spoiler"},
+    {"id": 68, "name": "Roof Scoop"},
+    {"id": 71, "name": "Hood"},
+    {"id": 72, "name": "Hood Scoop"},
+    {"id": 73, "name": "Side Panels"},
+    {"id": 74, "name": "Hood Vents"},
+    {"id": 75, "name": "Eyelids"},
+    {"id": 76, "name": "Headlights"},
+    {"id": 77, "name": "Tail Lights"},
+    {"id": 128, "name": "Front Bumper"},
+    {"id": 129, "name": "Side Skirts"},
+    {"id": 130, "name": "Rear Bumper"},
+    {"id": 140, "name": "Grille"},
+    {"id": 141, "name": "C-Pillars"},
+    {"id": 142, "name": "Fenders"},
+    {"id": 143, "name": "Doors"},
+    {"id": 144, "name": "Trunk"},
+    {"id": 174, "name": "Roof Top"}
+  ],
+  "palette": [
+    "FF1744", "B71C1C", "FF5722", "FF7043", "FF9100", "FFB300", "FFD600", "FFF176",
+    "9CCC65", "2E7D32", "1B5E20", "00BFA5", "00ACC1", "4FC3F7", "1E88E5", "0D47A1",
+    "3F51B5", "7B1FA2", "BA68C8", "F06292", "E91E63", "FFFFFF", "F5F5F5", "ECEFF1",
+    "B0BEC5", "9E9E9E", "616161", "424242", "263238", "212121", "111111", "000000",
+    "8D6E63", "6D4C41", "FFCC80", "C0CA33", "26C6DA", "00838F", "AD1457", "827717",
+    "9575CD", "D84315"
+  ]
+}

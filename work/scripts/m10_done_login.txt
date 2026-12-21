@@ -1,0 +1,4 @@
+# Success screen -> Done -> auto-login as the new account
+clickc 551 180
+wait 10000
+shotc work/captures/m10_ingame.png

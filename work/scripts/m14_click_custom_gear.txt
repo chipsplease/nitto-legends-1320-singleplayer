@@ -1,0 +1,4 @@
+# M14: Drivetrain submenu -> Custom Gear Box -> gear editor
+clickc 200 133
+wait 1800
+shotc work/captures/m14_gear_editor.png

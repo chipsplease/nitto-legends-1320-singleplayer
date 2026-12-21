@@ -1,0 +1,10 @@
+clickc 680 152
+wait 3200
+clickc 490 96
+wait 3500
+clickc 76 499
+wait 2800
+shotc work/captures/sell_dialog_1.png
+clickc 452 200
+wait 3000
+shotc work/captures/sell_after_1.png

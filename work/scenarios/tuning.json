@@ -1,0 +1,17 @@
+{
+  "money": 1000000,
+  "points": 5000,
+  "lid": 500,
+  "clear_cars": true,
+  "clear_parts": true,
+  "add_cars": [
+    {"model": 90, "color": "F9A825", "select": true},
+    {"model": 40, "color": "1565C0"}
+  ],
+  "add_parts": [
+    {"id": 5901, "install": true},
+    {"id": 1402, "install": true},
+    {"id": 1301, "install": true},
+    {"id": 5501}
+  ]
+}

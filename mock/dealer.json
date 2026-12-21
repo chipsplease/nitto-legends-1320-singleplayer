@@ -1,0 +1,7317 @@
+{
+  "_notes": {
+    "source": "Model ids, names, logos and 3D body art come from the client's own cache (cache/car/logo_<id>.swf, cache/car/packages/<id>f|b, cache/car/wheel/wheelFF|FR_<id>.swf). Names are transcribed from the logo art; where a logo shows only a brand or trim (e.g. McLaren, Chevrolet SS), the label stays at that level.",
+    "placeholders": "Dealership stock lists (locs), cash and points prices for cars other than the GT-R (2,000 points, members only, Game Cash N/A), grades, years, paint swatches, wheel sizes and ride heights are editable mock values chosen for testing, not recovered original server data. 151 models now have car art in the dev client cache (71 original list + 34 hidden local bodies + 46 bodies imported from Nev-l/nitto-legends-cache).",
+    "dealer_layout": "Original showroom menu structure from old 0.9.12.9 screenshots supplied by the user: root categories OE Cars (branch), Premium Cars (leaf), Trophy Cars (leaf). OE Cars lists car manufacturers in this order: Acura, Infiniti, Mitsubishi, Ford, Chevrolet, Honda, Dodge, Scion, Toyota, Mazda, Nissan, Pontiac, Volkswagen (visible in the Diamond Point screenshot); makes present in the local 71-model cache but not visible there (Buick, McLaren, Subaru) are appended alphabetically. Each model's manufacturer (make) is inferred from its name/logo art and known real car; 'SRT-8' is filed under Dodge, 'Shelby Cobra' and 'Ford Shelby GT500' under Ford. In the old screenshots the client shows a brand's cars directly in the next menu column (no third category level), which is what cats 101.. + pi=1 reproduce. Premium Cars is the special/limited tuner & event-car section (old Vista Heights screenshot: RX-7 Dragster, Bergenholtz Mazda 6, NSX Race Edition, WD-40 Camaro; Game Cash N/A, points only). Trophy Cars is kept as the third original menu entry but is empty here: the local cache has no trophy livery models (old videos show trophy cars as event-liveried one-offs).",
+    "dealer_classes": "dealer_class='OE' = regular manufacturer model under its brand leaf. dealer_class='Premium' (cat 2, cash=-1 points-only) = only Acura NSX Race Edition 29 is confirmed by the old Vista Heights screenshot; 86 X Motorsports Drag Spec Camaro, 94 Hellion Mustang, 42 Corvette ZR1 Rumble and 26 350Z Royal Purple Rumble are placed there as an inference from their names / the Hellion news post 555, marked in each model's class_basis. Everything else stays OE.",
+    "members_only": "mo=1 makes the client show '(members only)' next to 'Purchasing options:'; cash=-1 shows 'N/A' in the Game Cash box and the client refuses cash purchase; points=-1 hides the points group. Only model 40 Nissan GT-R carries mo=1, cash=-1, points=2000 here (old Diamond Point screenshot). The 2007 news post 130 says the Supra launched members-only at 875 points before later changes, so that launch price is NOT applied to the mock's Supra 14. Server buycar returns s=-1 (Access Denied, paid membership needed) when mo=1 and the player is not a member, and s=0 when paying cash for a cash=-1 model.",
+    "specs": "The dealer XML keeps the client's own detail-line fields: eo/dt/np/ct build the layout line ('eo engine, dt, np-pass, ct'), et is shown under Engine:, tt under Transmission:, sw is followed by ' lb (mfr)', st by ' sec (est)'. Only Nissan GT-R 40 uses the values read from the old screenshot (eo Front, dt AWD, 4, Coupe, et VR38DETT, tt 6 speed dual clutch, sw 3836, st 3.5). Other models keep mock placeholder values; eo is set to Front for every model except the real-world mid-engine cars 28, 29, 57, 90, 98, 101, 102 (Mid).",
+    "gears": "Each model has gears: {ratios: [g1..g6], final, source}. 24 models use original player-posted stock ratios from the original forum thread 81812 \"All You Need - Stock Ratios\" (nittolegends.com/community, Wayback Machine), a 2009-04-08 list stickied by a moderator and read from the game's stock gear screen; 3 of them (1, 3, 13) were already sourced from 1320legends.weebly.com. 45 models still use approximate real-world-reference ratios and 2 (57 Mazda Furai, 86 X Motorsports Drag Spec Camaro) are labelled placeholders. Thread entries with fewer than six nonzero ratios send 0 for missing gears (the client's gearUp treats 0 as no such gear): 48 Camaro SS and 50 GTO list four each. Not applied from the thread: 'Honda Civic Si Coupe' (5 ratios, ambiguous between the 6-speed 2006/2008 Civic Si models), 'K24A2' (engine label), and entries for cars without a dealer model (Scion XB, MAZDASPEED3, Pontiac Solstice, Chevrolet Camaro Z28, Nissan 300ZX, CORVETTE Z06, Ford SVT Cobra, FORD GT, MAZDA RX-7 DRAGSTER, BERGENHOLTZ MAZDA 6, Ford Mustang Boss 429 (Limited), WD-40 CAMARO, Nissan R34 GT-R). Base-car entries were not copied to separate dealer variants: 17 RX-7 Widebody (thread says non prem), 26 350Z Royal Purple Rumble, 109 Viper ACR-X. Engine XML f..k = ratios (0 = no such gear), l = final drive, s = tire radius estimate (wheel + 8.5 in)/24 ft.",
+    "hillclimb_additions": "Milestone 12: 80 models added. (1) 34 car bodies that were already in the local archive cache but had never been listed (ids 5,7,18,19,20,21,22,23,25,30,32,33,34,35,36,38,41,43,46,60,61,62,67,73,78,79,80,81,82,83,85,95,104,110). (2) 46 bodies taken from the GitHub repository Nev-l/nitto-legends-cache (main branch snapshot 2026-07-04, 'Nitto Legends game cache - served to clients'): ids 107, 113-118 that were wheel-only or missing locally, plus ids 119-163 new to our cache. That repo is a revival-server cache, not an original CIE archive, and mixes original-era cars with later livery versions and community customs (Travs Customs, 1320 Outlaw, livery Mustangs/FR-S etc.); each Premium/Trophy placement carries a class_basis string saying it is inferred. The repo has no logo_140.swf, logo_148.swf or logo_163.swf (those three cars show no make watermark); ids 107, 143, 145, 158, 159, 160, 161, 162 and 163 have no wheel art in the repo, so a copy of the donor wheel set of model 61 was aliased as their wheel files in the dev client cache. Models are named from each car's own logo watermark + rendered body; trims/years marked 'inferred' where the art does not settle them. BMW M3 (140), Ferrari Enzo (163) and Saleen S7 (118) are stock cars but are filed under Premium Cars (points only) so the OE Cars manufacturer list stays at 18 entries and fits the client's menu panel; their class_basis says so. Premium Cars is split by dealership (18 models at Diamond Point, 18 at Vista Heights, 1 at Creekside) and Trophy Cars holds 1-7 per dealership so every leaf list stays within the 18-row menu panel of the old client; locs are mock placeholders.",
+    "audit_corrections": "Self-audit fixes applied in Milestone 12: 3 renamed Ford Mustang GT (32 is the plain Mustang); 11 = Subaru Impreza WRX STI Drag Spec livery; 17 = X Motorsports RX-7 Widebody (moved to Premium Cars); 24 = Mazda RX-8; 39 = WD-40 SEMA Camaro; 40 = Nissan GT-R (R35 body with TireBuyer Showdown livery art; carries the old-screenshot members-only / N.A. cash / 2,000 points / VR38DETT fields; id 125 turned out to be an R34 Skyline body and is now Nissan Skyline GT-R R34); 45 = 2003-04 Ford Mustang SVT Cobra (now runs the thread 'Ford SVT Cobra' gears); 55 = Nissan 370Z (keeps the thread gear entry labelled 'Nissan 350Z'); 56 = Pontiac Firebird (1993); 69 = WD-40 SEMA Mustang and moved from Chevrolet to Ford; 70 = Import vs Domestic Challenger (Trophy); 71 = Import vs Domestic 240SX (Trophy); 75 = Dodge Charger R/T (1969); 97 = Dodge Charger SRT8; 98 = McLaren MP4-12C (1st Place) (Trophy); 99 = Toyota Corolla GT-S (1986); 100 = Chevrolet Corvette (C5); 101 = McLaren SLR; 102 = McLaren SLR 722; 105 = Honda Civic Type R (2000); 111/112 = Year of the Dragon STI liveries (Trophy). Thread 81812 gear entries moved: CAMARO SS 48 -> 18 (classic 4-speed), GTO 50 -> 43 (classic 4-speed), Nissan GT-R kept on 40; added to 5 (FORD GT), 7 (CORVETTE Z06), 19 (BERGENHOLTZ MAZDA 6), 22 (Scion XB), 23 (MAZDASPEED3), 35 (Nissan 300ZX), 45 (Ford SVT Cobra).",
+    "specs_new": "New-model detail lines (et/tt/sw/st), prices, points, grades, years, swatch palettes, dealership lists (locs), wheel sizes and ride heights are mock placeholders chosen for testing unless a model carries basis/members_basis/spec_basis from an old screenshot, player-site list, old news post or forum thread as noted.",
+    "stock_torque": "Milestone 14: optional per-model stock_torque block overrides the generic mock torque curve (78 lb-ft per litre N/A; peak at 4600 rpm, 18% drop to 6500 redline). All three starter cars use it as mock placeholders, NOT recovered original server data. Model 13 Scion tC was fitted to the old 0.10.09 tutorial clip's 16.340 s @ 83.110 mph (GEAR 4, shifts around 3,300-3,650 rpm) and the live 1.003 14.213 s pass at ~5,900 rpm, so both kinds of pass land around 16.1-16.3 s / 82-83 mph; real-world 2007 tC reference is 161 hp @ 6000 rpm and 162 lb-ft @ 4000 rpm. Models 1 Acura Integra GSR and 47 Nissan Sentra SE-R have no old clip and were fitted only for beginner balance: stock curves sit just behind the tC, around 16.27 s at ~5,900 rpm shifts and 16.67-16.70 s at ~3,600 rpm in 4th, and stay at or above 16.0 s across the tested 3,600-6,500 rpm shift points, instead of the generic curve's 14.0-14.9 s. The generic curve remains in place for every other model."
+  },
+  "categories": [
+    {
+      "id": 1,
+      "parent": 0,
+      "name": "OE Cars",
+      "leaf": false,
+      "color": "90A4AE"
+    },
+    {
+      "id": 2,
+      "parent": 0,
+      "name": "Premium Cars",
+      "leaf": true,
+      "color": "FFB300"
+    },
+    {
+      "id": 3,
+      "parent": 0,
+      "name": "Trophy Cars",
+      "leaf": true,
+      "color": "FF7043"
+    },
+    {
+      "id": 101,
+      "parent": 1,
+      "name": "Acura",
+      "leaf": true,
+      "color": "4FC3F7"
+    },
+    {
+      "id": 102,
+      "parent": 1,
+      "name": "Infiniti",
+      "leaf": true,
+      "color": "FFB74D"
+    },
+    {
+      "id": 103,
+      "parent": 1,
+      "name": "Mitsubishi",
+      "leaf": true,
+      "color": "FF7043"
+    },
+    {
+      "id": 104,
+      "parent": 1,
+      "name": "Ford",
+      "leaf": true,
+      "color": "81C784"
+    },
+    {
+      "id": 105,
+      "parent": 1,
+      "name": "Chevrolet",
+      "leaf": true,
+      "color": "BA68C8"
+    },
+    {
+      "id": 106,
+      "parent": 1,
+      "name": "Honda",
+      "leaf": true,
+      "color": "F06292"
+    },
+    {
+      "id": 107,
+      "parent": 1,
+      "name": "Dodge",
+      "leaf": true,
+      "color": "9575CD"
+    },
+    {
+      "id": 108,
+      "parent": 1,
+      "name": "Scion",
+      "leaf": true,
+      "color": "4DB6AC"
+    },
+    {
+      "id": 109,
+      "parent": 1,
+      "name": "Toyota",
+      "leaf": true,
+      "color": "DCE775"
+    },
+    {
+      "id": 110,
+      "parent": 1,
+      "name": "Mazda",
+      "leaf": true,
+      "color": "FFD54F"
+    },
+    {
+      "id": 111,
+      "parent": 1,
+      "name": "Nissan",
+      "leaf": true,
+      "color": "A1887F"
+    },
+    {
+      "id": 112,
+      "parent": 1,
+      "name": "Pontiac",
+      "leaf": true,
+      "color": "7986CB"
+    },
+    {
+      "id": 113,
+      "parent": 1,
+      "name": "Volkswagen",
+      "leaf": true,
+      "color": "4DD0E1"
+    },
+    {
+      "id": 114,
+      "parent": 1,
+      "name": "Buick",
+      "leaf": true,
+      "color": "AED581"
+    },
+    {
+      "id": 115,
+      "parent": 1,
+      "name": "McLaren",
+      "leaf": true,
+      "color": "FF8A65"
+    },
+    {
+      "id": 116,
+      "parent": 1,
+      "name": "Subaru",
+      "leaf": true,
+      "color": "4FC3F7"
+    },
+    {
+      "id": 117,
+      "parent": 1,
+      "name": "Hyundai",
+      "leaf": true,
+      "color": "81C784"
+    },
+    {
+      "id": 118,
+      "parent": 1,
+      "name": "Plymouth",
+      "leaf": true,
+      "color": "BA68C8"
+    }
+  ],
+  "models": [
+    {
+      "id": 1,
+      "name": "Acura Integra GSR",
+      "cat": 101,
+      "locs": [
+        100
+      ],
+      "cash": 9500,
+      "points": 18,
+      "grade": "Class D",
+      "year": 1997,
+      "engine": "1.8L I4",
+      "disp": "1.8L",
+      "drive": "FWD",
+      "seats": 4,
+      "body": "Coupe",
+      "trans": "5-speed",
+      "weight": 2600,
+      "zero60": 7.1,
+      "wheel": 16,
+      "ride": 3,
+      "tire": 0,
+      "swatches": [
+        "111111",
+        "C62828",
+        "1565C0",
+        "E0E0E0",
+        "F9A825"
+      ],
+      "gears": {
+        "ratios": [
+          3.23,
+          1.9,
+          1.269,
+          0.966,
+          0.714,
+          0.0
+        ],
+        "final": 4.4,
+        "source": "original-posted: nittolegends.com forum thread 81812 \"All You Need - Stock Ratios\" (Wayback Machine snapshot 2012-07-04) [thread label: \"Integra GSR (B18C1)\"]",
+        "thread_label": "Integra GSR (B18C1)"
+      },
+      "stock_torque": {
+        "peak_tq": 140.0,
+        "peak_rpm": 2600,
+        "end_tq": 24.0,
+        "redline": 6500,
+        "low_fraction": 0.75,
+        "start_fraction": 0.80,
+        "falloff_exp": 1.6,
+        "source": "mock placeholder calibrated for beginner-car balance in the Milestone 14/15 follow-up: 2,600 lb Integra GSR with stock ratios should sit just behind the stock Scion tC and not dip under 16.0 s (about 16.27 s at ~5,900 rpm shifts; 16.67 s at ~3,600 rpm in 4th; 16.0-16.3 s across 4,500-5,900 rpm in the recovered RaceEngine driver). No old clip exists for this car; NOT recovered original server data."
+      },
+      "make": "Acura",
+      "dealer_class": "OE",
+      "eo": "Front",
+      "mo": 0
+    },
+    {
+      "id": 2,
+      "name": "Mitsubishi Lancer Evolution VIII",
+      "cat": 103,
+      "locs": [
+        200
+      ],
+      "cash": 28000,
+      "points": 52,
+      "grade": "Class B",
+      "year": 2004,
+      "engine": "2.0L I4 Turbo",
+      "disp": "2.0L",
+      "drive": "AWD",
+      "seats": 4,
+      "body": "Sedan",
+      "trans": "5-speed",
+      "weight": 3200,
+      "zero60": 4.9,
+      "wheel": 17,
+      "ride": 5,
+      "tire": 0,
+      "swatches": [
+        "111111",
+        "C62828",
+        "1565C0",
+        "E0E0E0",
+        "F9A825"
+      ],
+      "gears": {
+        "ratios": [
+          2.928,
+          1.95,
+          1.407,
+          1.031,
+          0.72,
+          0.0
+        ],
+        "final": 4.529,
+        "source": "original-posted: nittolegends.com forum thread 81812 \"All You Need - Stock Ratios\" (Wayback Machine snapshot 2012-07-04) [thread label: \"LANCER VIII\"]",
+        "thread_label": "LANCER VIII"
+      },
+      "make": "Mitsubishi",
+      "dealer_class": "OE",
+      "eo": "Front",
+      "mo": 0
+    },
+    {
+      "id": 3,
+      "name": "Ford Mustang GT",
+      "cat": 104,
+      "locs": [
+        100
+      ],
+      "cash": 11000,
+      "points": 21,
+      "grade": "Class D",
+      "year": 2005,
+      "engine": "4.0L V6",
+      "disp": "4.0L",
+      "drive": "RWD",
+      "seats": 4,
+      "body": "Coupe",
+      "trans": "5-speed",
+      "weight": 3400,
+      "zero60": 6.9,
+      "wheel": 17,
+      "ride": 4,
+      "tire": 0,
+      "swatches": [
+        "111111",
+        "E0E0E0",
+        "1565C0",
+        "F9A825",
+        "C62828"
+      ],
+      "gears": {
+        "ratios": [
+          3.22,
+          2.29,
+          1.54,
+          1.0,
+          0.71,
+          0.0
+        ],
+        "final": 3.31,
+        "source": "original-posted: nittolegends.com forum thread 81812 \"All You Need - Stock Ratios\" (Wayback Machine snapshot 2012-07-04) [thread label: \"MUSTANG GT\"]",
+        "thread_label": "MUSTANG GT"
+      },
+      "make": "Ford",
+      "dealer_class": "OE",
+      "eo": "Front",
+      "mo": 0
+    },
+    {
+      "id": 4,
+      "name": "Infiniti G35 Coupe",
+      "cat": 102,
+      "locs": [
+        200
+      ],
+      "cash": 31000,
+      "points": 58,
+      "grade": "Class B",
+      "year": 2005,
+      "engine": "3.5L V6",
+      "disp": "3.5L",
+      "drive": "RWD",
+      "seats": 4,
+      "body": "Coupe",
+      "trans": "6-speed",
+      "weight": 3500,
+      "zero60": 5.8,
+      "wheel": 18,
+      "ride": 3,
+      "tire": 0,
+      "swatches": [
+        "111111",
+        "E0E0E0",
+        "F9A825",
+        "C62828",
+        "1565C0"
+      ],
+      "gears": {
+        "ratios": [
+          3.794,
+          2.324,
+          1.624,
+          1.271,
+          1.0,
+          0.794
+        ],
+        "final": 3.538,
+        "source": "original-posted: nittolegends.com forum thread 81812 \"All You Need - Stock Ratios\" (Wayback Machine snapshot 2012-07-04) [thread label: \"INFINITI G35 COUPE\"]",
+        "thread_label": "INFINITI G35 COUPE"
+      },
+      "make": "Infiniti",
+      "dealer_class": "OE",
+      "eo": "Front",
+      "mo": 0
+    },
+    {
+      "id": 5,
+      "name": "Ford GT",
+      "make": "Ford",
+      "dealer_class": "OE",
+      "year": 2005,
+      "engine": "5.4L V8 Supercharged",
+      "disp": "5.4L",
+      "drive": "RWD",
+      "seats": 2,
+      "body": "Coupe",
+      "trans": "6-speed",
+      "weight": 3480,
+      "zero60": 3.7,
+      "wheel": 19,
+      "ride": 3,
+      "tire": 0,
+      "swatches": [
+        "9E9E9E",
+        "E0E0E0",
+        "111111",
+        "1565C0",
+        "C62828"
+      ],
+      "locs": [
+        300,
+        400,
+        500
+      ],
+      "cash": 150000,
+      "points": 260,
+      "grade": "Class A",
+      "eo": "Mid",
+      "mo": 0,
+      "cat": 104,
+      "gears": {
+        "ratios": [
+          2.61,
+          1.71,
+          1.23,
+          0.94,
+          0.77,
+          0.63
+        ],
+        "final": 3.36,
+        "source": "original-posted: nittolegends.com forum thread 81812 \"All You Need - Stock Ratios\" (Wayback Machine snapshot 2012-07-04) [thread label: \"FORD GT\"]",
+        "thread_label": "FORD GT"
+      }
+    },
+    {
+      "id": 6,
+      "name": "Acura RSX Type-S",
+      "cat": 101,
+      "locs": [
+        100
+      ],
+      "cash": 12000,
+      "points": 22,
+      "grade": "Class D",
+      "year": 2003,
+      "engine": "2.0L I4",
+      "disp": "2.0L",
+      "drive": "FWD",
+      "seats": 4,
+      "body": "Coupe",
+      "trans": "6-speed",
+      "weight": 2800,
+      "zero60": 6.6,
+      "wheel": 17,
+      "ride": 3,
+      "tire": 0,
+      "swatches": [
+        "111111",
+        "C62828",
+        "1565C0",
+        "E0E0E0",
+        "F9A825"
+      ],
+      "gears": {
+        "ratios": [
+          3.27,
+          2.13,
+          1.57,
+          1.21,
+          0.97,
+          0.78
+        ],
+        "final": 4.76,
+        "source": "original-posted: nittolegends.com forum thread 81812 \"All You Need - Stock Ratios\" (Wayback Machine snapshot 2012-07-04) [thread label: \"RSX TYPE-S (K20A2)\"]",
+        "thread_label": "RSX TYPE-S (K20A2)"
+      },
+      "make": "Acura",
+      "dealer_class": "OE",
+      "eo": "Front",
+      "mo": 0
+    },
+    {
+      "id": 7,
+      "name": "Chevrolet Corvette Z06",
+      "make": "Chevrolet",
+      "dealer_class": "OE",
+      "year": 2007,
+      "engine": "7.0L V8",
+      "disp": "7.0L",
+      "drive": "RWD",
+      "seats": 2,
+      "body": "Coupe",
+      "trans": "6-speed",
+      "weight": 3180,
+      "zero60": 3.6,
+      "wheel": 18,
+      "ride": 3,
+      "tire": 0,
+      "swatches": [
+        "9E9E9E",
+        "E0E0E0",
+        "111111",
+        "1565C0",
+        "C62828"
+      ],
+      "locs": [
+        300,
+        400,
+        500
+      ],
+      "cash": 76000,
+      "points": 150,
+      "grade": "Class A",
+      "eo": "Front",
+      "mo": 0,
+      "cat": 105,
+      "gears": {
+        "ratios": [
+          2.66,
+          1.78,
+          1.3,
+          1.0,
+          0.74,
+          0.67
+        ],
+        "final": 3.42,
+        "source": "original-posted: nittolegends.com forum thread 81812 \"All You Need - Stock Ratios\" (Wayback Machine snapshot 2012-07-04) [thread label: \"CORVETTE Z06\"]",
+        "thread_label": "CORVETTE Z06"
+      }
+    },
+    {
+      "id": 8,
+      "name": "Acura Integra Type R",
+      "cat": 101,
+      "locs": [
+        200
+      ],
+      "cash": 22000,
+      "points": 42,
+      "grade": "Class C",
+      "year": 1998,
+      "engine": "1.8L I4",
+      "disp": "1.8L",
+      "drive": "FWD",
+      "seats": 4,
+      "body": "Coupe",
+      "trans": "5-speed",
+      "weight": 2600,
+      "zero60": 6.5,
+      "wheel": 16,
+      "ride": 2,
+      "tire": 0,
+      "swatches": [
+        "111111",
+        "C62828",
+        "1565C0",
+        "E0E0E0",
+        "F9A825"
+      ],
+      "gears": {
+        "ratios": [
+          3.23,
+          2.105,
+          1.458,
+          1.034,
+          0.787,
+          0.0
+        ],
+        "final": 4.785,
+        "source": "original-posted: nittolegends.com forum thread 81812 \"All You Need - Stock Ratios\" (Wayback Machine snapshot 2012-07-04) [thread label: \"INTEGRA TYPE-R\"]",
+        "thread_label": "INTEGRA TYPE-R"
+      },
+      "make": "Acura",
+      "dealer_class": "OE",
+      "eo": "Front",
+      "mo": 0
+    },
+    {
+      "id": 9,
+      "name": "Honda S2000",
+      "cat": 106,
+      "locs": [
+        200
+      ],
+      "cash": 34000,
+      "points": 64,
+      "grade": "Class B",
+      "year": 2004,
+      "engine": "2.2L I4",
+      "disp": "2.2L",
+      "drive": "RWD",
+      "seats": 2,
+      "body": "Convertible",
+      "trans": "6-speed",
+      "weight": 2800,
+      "zero60": 5.6,
+      "wheel": 17,
+      "ride": 2,
+      "tire": 0,
+      "swatches": [
+        "111111",
+        "E0E0E0",
+        "F9A825",
+        "C62828",
+        "1565C0"
+      ],
+      "gears": {
+        "ratios": [
+          3.133,
+          2.045,
+          1.481,
+          1.161,
+          0.942,
+          0.763
+        ],
+        "final": 4.1,
+        "source": "original-posted: nittolegends.com forum thread 81812 \"All You Need - Stock Ratios\" (Wayback Machine snapshot 2012-07-04) [thread label: \"HONDA S2000\"]",
+        "thread_label": "HONDA S2000"
+      },
+      "make": "Honda",
+      "dealer_class": "OE",
+      "eo": "Front",
+      "mo": 0
+    },
+    {
+      "id": 10,
+      "name": "Dodge Viper",
+      "cat": 107,
+      "locs": [
+        400,
+        500
+      ],
+      "cash": 135000,
+      "points": 260,
+      "grade": "Class S",
+      "year": 2008,
+      "engine": "8.4L V10",
+      "disp": "8.4L",
+      "drive": "RWD",
+      "seats": 2,
+      "body": "Coupe",
+      "trans": "6-speed",
+      "weight": 3400,
+      "zero60": 3.7,
+      "wheel": 19,
+      "ride": 3,
+      "tire": 0,
+      "swatches": [
+        "111111",
+        "C62828",
+        "1565C0",
+        "E0E0E0",
+        "F9A825"
+      ],
+      "gears": {
+        "ratios": [
+          2.66,
+          1.78,
+          1.3,
+          1.0,
+          0.74,
+          0.5
+        ],
+        "final": 3.07,
+        "source": "original-posted: nittolegends.com forum thread 81812 \"All You Need - Stock Ratios\" (Wayback Machine snapshot 2012-07-04) [thread label: \"DODGE VIPER\"]",
+        "thread_label": "DODGE VIPER"
+      },
+      "make": "Dodge",
+      "dealer_class": "OE",
+      "eo": "Front",
+      "mo": 0
+    },
+    {
+      "id": 11,
+      "name": "Subaru Impreza WRX STI Drag Spec",
+      "cat": 116,
+      "locs": [
+        200
+      ],
+      "cash": 29000,
+      "points": 55,
+      "grade": "Class B",
+      "year": 2004,
+      "engine": "2.5L Flat-4 Turbo",
+      "disp": "2.5L",
+      "drive": "AWD",
+      "seats": 4,
+      "body": "Sedan",
+      "trans": "6-speed",
+      "weight": 3300,
+      "zero60": 4.8,
+      "wheel": 17,
+      "ride": 5,
+      "tire": 0,
+      "swatches": [
+        "111111",
+        "C62828",
+        "1565C0",
+        "E0E0E0",
+        "F9A825"
+      ],
+      "gears": {
+        "ratios": [
+          3.583,
+          2.022,
+          1.444,
+          1.111,
+          0.907,
+          0.707
+        ],
+        "final": 3.9,
+        "source": "real-world-reference (approximate production ratios, not original game data)"
+      },
+      "make": "Subaru",
+      "dealer_class": "OE",
+      "eo": "Front",
+      "mo": 0
+    },
+    {
+      "id": 13,
+      "name": "Scion tC",
+      "cat": 108,
+      "locs": [
+        100
+      ],
+      "cash": 6500,
+      "points": 12,
+      "grade": "Class D",
+      "year": 2007,
+      "engine": "2.4L I4",
+      "disp": "2.4L",
+      "drive": "FWD",
+      "seats": 4,
+      "body": "Coupe",
+      "trans": "5-speed",
+      "weight": 3060,
+      "zero60": 7.8,
+      "wheel": 17,
+      "ride": 4,
+      "tire": 0,
+      "swatches": [
+        "111111",
+        "C62828",
+        "1565C0",
+        "F9A825",
+        "E0E0E0"
+      ],
+      "gears": {
+        "ratios": [
+          3.538,
+          2.045,
+          1.333,
+          0.972,
+          0.775,
+          0.0
+        ],
+        "final": 4.235,
+        "source": "original-posted: nittolegends.com forum thread 81812 \"All You Need - Stock Ratios\" (Wayback Machine snapshot 2012-07-04) [thread label: \"Scion TC\"]",
+        "thread_label": "Scion TC"
+      },
+      "stock_torque": {
+        "peak_tq": 176.0,
+        "peak_rpm": 2400,
+        "end_tq": 20.0,
+        "redline": 6500,
+        "low_fraction": 0.75,
+        "start_fraction": 0.80,
+        "falloff_exp": 1.6,
+        "source": "mock placeholder calibrated to the old 0.10.09 tutorial video stock Scion tC pass (RT 0.606, ET 16.340 s, TS 83.110 mph, GEAR 4, shifts ~25/45/68-69 mph at ~3,300-3,650 rpm) and the live 1.003 client ET 14.213 s at ~5,900 rpm shifts. Reshapes the top end so later shifts do not turn the stock tC into a 13.9 s car. NOT recovered original server data."
+      },
+      "make": "Scion",
+      "dealer_class": "OE",
+      "eo": "Front",
+      "mo": 0
+    },
+    {
+      "id": 14,
+      "name": "Toyota Supra",
+      "cat": 109,
+      "locs": [
+        200
+      ],
+      "cash": 38000,
+      "points": 70,
+      "grade": "Class B",
+      "year": 1998,
+      "engine": "3.0L I6 Twin-Turbo",
+      "disp": "3.0L",
+      "drive": "RWD",
+      "seats": 4,
+      "body": "Coupe",
+      "trans": "6-speed",
+      "weight": 3400,
+      "zero60": 4.9,
+      "wheel": 17,
+      "ride": 3,
+      "tire": 0,
+      "swatches": [
+        "111111",
+        "E0E0E0",
+        "F9A825",
+        "C62828",
+        "1565C0"
+      ],
+      "gears": {
+        "ratios": [
+          3.724,
+          2.246,
+          1.541,
+          1.205,
+          1.0,
+          0.818
+        ],
+        "final": 3.266,
+        "source": "original-posted: nittolegends.com forum thread 81812 \"All You Need - Stock Ratios\" (Wayback Machine snapshot 2012-07-04) [thread label: \"TOYOTA SUPRA\"]",
+        "thread_label": "TOYOTA SUPRA"
+      },
+      "make": "Toyota",
+      "dealer_class": "OE",
+      "eo": "Front",
+      "mo": 0
+    },
+    {
+      "id": 15,
+      "name": "Dodge Neon SRT-4",
+      "cat": 107,
+      "locs": [
+        100
+      ],
+      "cash": 10500,
+      "points": 20,
+      "grade": "Class D",
+      "year": 2004,
+      "engine": "2.4L I4 Turbo",
+      "disp": "2.4L",
+      "drive": "FWD",
+      "seats": 4,
+      "body": "Sedan",
+      "trans": "5-speed",
+      "weight": 2900,
+      "zero60": 5.9,
+      "wheel": 17,
+      "ride": 3,
+      "tire": 0,
+      "swatches": [
+        "111111",
+        "C62828",
+        "1565C0",
+        "E0E0E0",
+        "F9A825"
+      ],
+      "gears": {
+        "ratios": [
+          3.65,
+          2.05,
+          1.37,
+          0.95,
+          0.76,
+          0.0
+        ],
+        "final": 3.53,
+        "source": "original-posted: nittolegends.com forum thread 81812 \"All You Need - Stock Ratios\" (Wayback Machine snapshot 2012-07-04) [thread label: \"SRT4\"]",
+        "thread_label": "SRT4"
+      },
+      "make": "Dodge",
+      "dealer_class": "OE",
+      "eo": "Front",
+      "mo": 0
+    },
+    {
+      "id": 16,
+      "name": "Mazda RX-7",
+      "cat": 110,
+      "locs": [
+        100
+      ],
+      "cash": 14000,
+      "points": 27,
+      "grade": "Class C",
+      "year": 1993,
+      "engine": "1.3L Twin-Turbo Rotary",
+      "disp": "1.3L",
+      "drive": "RWD",
+      "seats": 2,
+      "body": "Coupe",
+      "trans": "5-speed",
+      "weight": 2800,
+      "zero60": 5.9,
+      "wheel": 16,
+      "ride": 3,
+      "tire": 0,
+      "swatches": [
+        "111111",
+        "E0E0E0",
+        "F9A825",
+        "C62828",
+        "1565C0"
+      ],
+      "gears": {
+        "ratios": [
+          3.483,
+          2.015,
+          1.391,
+          1.0,
+          0.719,
+          0.0
+        ],
+        "final": 4.1,
+        "source": "original-posted: nittolegends.com forum thread 81812 \"All You Need - Stock Ratios\" (Wayback Machine snapshot 2012-07-04) [thread label: \"MAZDA RX-7 (non prem)\"]",
+        "thread_label": "MAZDA RX-7 (non prem)"
+      },
+      "make": "Mazda",
+      "dealer_class": "OE",
+      "eo": "Front",
+      "mo": 0
+    },
+    {
+      "id": 17,
+      "name": "X Motorsports RX-7 Widebody",
+      "cat": 2,
+      "locs": [
+        400
+      ],
+      "cash": -1,
+      "points": 390,
+      "grade": "Class A",
+      "year": 1997,
+      "engine": "1.3L Twin-Turbo Rotary",
+      "disp": "1.3L",
+      "drive": "RWD",
+      "seats": 2,
+      "body": "Coupe",
+      "trans": "5-speed",
+      "weight": 2800,
+      "zero60": 5.2,
+      "wheel": 18,
+      "ride": 2,
+      "tire": 0,
+      "swatches": [
+        "111111",
+        "E0E0E0",
+        "F9A825",
+        "C62828",
+        "1565C0"
+      ],
+      "gears": {
+        "ratios": [
+          3.483,
+          2.015,
+          1.391,
+          1.0,
+          0.719,
+          0.0
+        ],
+        "final": 4.1,
+        "source": "real-world-reference (approximate production ratios, not original game data)"
+      },
+      "make": "Mazda",
+      "dealer_class": "Premium",
+      "eo": "Front",
+      "mo": 0,
+      "class_basis": "drag-spec widebody RX-7 (logo 'X MOTORSPORTS DRAG SPEC RX-7 WIDEBODY'); Premium placement inferred"
+    },
+    {
+      "id": 18,
+      "name": "Chevrolet Camaro SS (1969)",
+      "make": "Chevrolet",
+      "dealer_class": "OE",
+      "year": 1969,
+      "engine": "6.5L V8",
+      "disp": "6.5L",
+      "drive": "RWD",
+      "seats": 4,
+      "body": "Coupe",
+      "trans": "4-speed",
+      "weight": 3600,
+      "zero60": 5.4,
+      "wheel": 15,
+      "ride": 3,
+      "tire": 0,
+      "swatches": [
+        "9E9E9E",
+        "E0E0E0",
+        "111111",
+        "1565C0",
+        "C62828"
+      ],
+      "locs": [
+        300,
+        400,
+        500
+      ],
+      "cash": 68000,
+      "points": 125,
+      "grade": "Class B",
+      "eo": "Front",
+      "mo": 0,
+      "cat": 105,
+      "gears": {
+        "ratios": [
+          2.56,
+          1.91,
+          1.48,
+          1.0,
+          0.0,
+          0.0
+        ],
+        "final": 3.73,
+        "source": "original-posted: nittolegends.com forum thread 81812 \"All You Need - Stock Ratios\" (Wayback Machine snapshot 2012-07-04) [thread label: \"CAMARO SS\"]",
+        "thread_label": "CAMARO SS"
+      }
+    },
+    {
+      "id": 19,
+      "name": "Bergenholtz Mazda 6",
+      "make": "Mazda",
+      "dealer_class": "Premium",
+      "year": 2003,
+      "engine": "2.3L I4 Turbo",
+      "disp": "2.3L",
+      "drive": "FWD",
+      "seats": 4,
+      "body": "Sedan",
+      "trans": "5-speed",
+      "weight": 2900,
+      "zero60": 4.8,
+      "wheel": 18,
+      "ride": 3,
+      "tire": 0,
+      "swatches": [
+        "FFFFFF"
+      ],
+      "locs": [
+        400
+      ],
+      "cash": -1,
+      "points": 2500,
+      "grade": "Class B",
+      "eo": "Front",
+      "mo": 0,
+      "cat": 2,
+      "et": "MZR",
+      "tt": "5 speed manual",
+      "sw": 2345,
+      "st": "1.30",
+      "class_basis": "original screenshot: Vista Heights Dealership > Premium Cars lists Bergenholtz Mazda 6 with MZR engine, 5 speed manual, 2345 lb (mfr), 1.30 sec (est), Game Cash N/A, 2,500 Points, white swatch",
+      "gears": {
+        "ratios": [
+          4.255,
+          2.755,
+          1.865,
+          1.255,
+          0.945,
+          0.0
+        ],
+        "final": 3.65,
+        "source": "original-posted: nittolegends.com forum thread 81812 \"All You Need - Stock Ratios\" (Wayback Machine snapshot 2012-07-04) [thread label: \"BERGENHOLTZ MAZDA 6\"]",
+        "thread_label": "BERGENHOLTZ MAZDA 6"
+      }
+    },
+    {
+      "id": 20,
+      "name": "NOS 24 Hours of Nitto tC",
+      "make": "Scion",
+      "dealer_class": "Trophy",
+      "year": 2008,
+      "engine": "2.4L I4 Turbo",
+      "disp": "2.4L",
+      "drive": "FWD",
+      "seats": 4,
+      "body": "Coupe",
+      "trans": "5-speed",
+      "weight": 2950,
+      "zero60": 5.4,
+      "wheel": 18,
+      "ride": 3,
+      "tire": 0,
+      "swatches": [
+        "9E9E9E",
+        "E0E0E0",
+        "111111",
+        "1565C0",
+        "C62828"
+      ],
+      "locs": [
+        300,
+        400,
+        500
+      ],
+      "cash": -1,
+      "points": 700,
+      "grade": "Class B",
+      "eo": "Front",
+      "mo": 0,
+      "cat": 3,
+      "class_basis": "livery car seen in the old Trophy Car Collection video (logo 'NOS 24 HOUR ENDURANCE CHALLENGE tC'); placed in Trophy Cars",
+      "gears": {
+        "ratios": [
+          2.95,
+          1.8,
+          1.25,
+          0.95,
+          0.75,
+          0.6
+        ],
+        "final": 3.4,
+        "source": "placeholder: mock gear ratios for an added car (not sourced)"
+      }
+    },
+    {
+      "id": 21,
+      "name": "Nissan 370Z Nismo",
+      "make": "Nissan",
+      "dealer_class": "OE",
+      "year": 2009,
+      "engine": "3.7L V6",
+      "disp": "3.7L",
+      "drive": "RWD",
+      "seats": 2,
+      "body": "Coupe",
+      "trans": "6-speed",
+      "weight": 3280,
+      "zero60": 5.0,
+      "wheel": 19,
+      "ride": 3,
+      "tire": 0,
+      "swatches": [
+        "9E9E9E",
+        "E0E0E0",
+        "111111",
+        "1565C0",
+        "C62828"
+      ],
+      "locs": [
+        200,
+        300,
+        400
+      ],
+      "cash": 34000,
+      "points": 64,
+      "grade": "Class B",
+      "eo": "Front",
+      "mo": 0,
+      "cat": 111,
+      "gears": {
+        "ratios": [
+          3.54,
+          2.1,
+          1.48,
+          1.14,
+          0.92,
+          0.75
+        ],
+        "final": 3.9,
+        "source": "real-world reference: generic 6-speed manual (placeholder ratios for the added car, not recovered original data)"
+      },
+      "basis": "Nismo-style 370Z body with stripe wheels from the local hidden cache; trim inferred"
+    },
+    {
+      "id": 22,
+      "name": "Scion xB",
+      "make": "Scion",
+      "dealer_class": "OE",
+      "year": 2008,
+      "engine": "2.4L I4",
+      "disp": "2.4L",
+      "drive": "FWD",
+      "seats": 5,
+      "body": "Wagon",
+      "trans": "5-speed",
+      "weight": 3020,
+      "zero60": 8.0,
+      "wheel": 16,
+      "ride": 3,
+      "tire": 0,
+      "swatches": [
+        "9E9E9E",
+        "E0E0E0",
+        "111111",
+        "1565C0",
+        "C62828"
+      ],
+      "locs": [
+        100,
+        200
+      ],
+      "cash": 12500,
+      "points": 24,
+      "grade": "Class D",
+      "eo": "Front",
+      "mo": 0,
+      "cat": 108,
+      "gears": {
+        "ratios": [
+          3.54,
+          1.9,
+          1.31,
+          0.96,
+          0.81,
+          0.0
+        ],
+        "final": 4.31,
+        "source": "original-posted: nittolegends.com forum thread 81812 \"All You Need - Stock Ratios\" (Wayback Machine snapshot 2012-07-04) [thread label: \"Scion XB\"]",
+        "thread_label": "Scion XB"
+      }
+    },
+    {
+      "id": 23,
+      "name": "Mazdaspeed 3",
+      "make": "Mazda",
+      "dealer_class": "OE",
+      "year": 2008,
+      "engine": "2.3L I4 Turbo",
+      "disp": "2.3L",
+      "drive": "FWD",
+      "seats": 5,
+      "body": "Hatchback",
+      "trans": "6-speed",
+      "weight": 3150,
+      "zero60": 6.0,
+      "wheel": 18,
+      "ride": 3,
+      "tire": 0,
+      "swatches": [
+        "9E9E9E",
+        "E0E0E0",
+        "111111",
+        "1565C0",
+        "C62828"
+      ],
+      "locs": [
+        200,
+        300
+      ],
+      "cash": 24000,
+      "points": 46,
+      "grade": "Class B",
+      "eo": "Front",
+      "mo": 0,
+      "cat": 110,
+      "gears": {
+        "ratios": [
+          3.538,
+          2.238,
+          1.535,
+          1.171,
+          1.085,
+          0.853
+        ],
+        "final": 3.35,
+        "source": "original-posted: nittolegends.com forum thread 81812 \"All You Need - Stock Ratios\" (Wayback Machine snapshot 2012-07-04) [thread label: \"MAZDASPEED3\"]",
+        "thread_label": "MAZDASPEED3"
+      }
+    },
+    {
+      "id": 24,
+      "name": "Mazda RX-8",
+      "cat": 110,
+      "locs": [
+        300
+      ],
+      "cash": 49000,
+      "points": 92,
+      "grade": "Class B",
+      "year": 2005,
+      "engine": "1.3L Rotary",
+      "disp": "1.3L",
+      "drive": "RWD",
+      "seats": 4,
+      "body": "Coupe",
+      "trans": "6-speed",
+      "weight": 3000,
+      "zero60": 5.9,
+      "wheel": 18,
+      "ride": 3,
+      "tire": 0,
+      "swatches": [
+        "111111",
+        "E0E0E0",
+        "F9A825",
+        "C62828",
+        "1565C0"
+      ],
+      "gears": {
+        "ratios": [
+          3.815,
+          2.26,
+          1.536,
+          1.177,
+          1.0,
+          0.787
+        ],
+        "final": 4.777,
+        "source": "original-posted: nittolegends.com forum thread 81812 \"All You Need - Stock Ratios\" (Wayback Machine snapshot 2012-07-04) [thread label: \"MAZDA RX8\"]",
+        "thread_label": "MAZDA RX8"
+      },
+      "make": "Mazda",
+      "dealer_class": "OE",
+      "eo": "Front",
+      "mo": 0
+    },
+    {
+      "id": 25,
+      "name": "Nissan 350Z",
+      "make": "Nissan",
+      "dealer_class": "OE",
+      "year": 2003,
+      "engine": "3.5L V6",
+      "disp": "3.5L",
+      "drive": "RWD",
+      "seats": 2,
+      "body": "Coupe",
+      "trans": "6-speed",
+      "weight": 3200,
+      "zero60": 5.4,
+      "wheel": 18,
+      "ride": 3,
+      "tire": 0,
+      "swatches": [
+        "9E9E9E",
+        "E0E0E0",
+        "111111",
+        "1565C0",
+        "C62828"
+      ],
+      "locs": [
+        200,
+        300
+      ],
+      "cash": 30000,
+      "points": 58,
+      "grade": "Class B",
+      "eo": "Front",
+      "mo": 0,
+      "cat": 111,
+      "gears": {
+        "ratios": [
+          3.54,
+          2.1,
+          1.48,
+          1.14,
+          0.92,
+          0.75
+        ],
+        "final": 3.9,
+        "source": "real-world reference: generic 6-speed manual (placeholder ratios for the added car, not recovered original data)"
+      }
+    },
+    {
+      "id": 26,
+      "name": "Nissan 350Z Royal Purple Rumble",
+      "cat": 2,
+      "locs": [
+        400
+      ],
+      "cash": -1,
+      "points": 185,
+      "grade": "Class A",
+      "year": 2005,
+      "engine": "3.5L V6",
+      "disp": "3.5L",
+      "drive": "RWD",
+      "seats": 2,
+      "body": "Coupe",
+      "trans": "6-speed",
+      "weight": 3200,
+      "zero60": 5.2,
+      "wheel": 19,
+      "ride": 2,
+      "tire": 0,
+      "swatches": [
+        "111111",
+        "E0E0E0",
+        "F9A825",
+        "C62828",
+        "1565C0"
+      ],
+      "gears": {
+        "ratios": [
+          3.538,
+          2.062,
+          1.392,
+          1.03,
+          0.864,
+          0.794
+        ],
+        "final": 3.538,
+        "source": "real-world-reference (approximate production ratios, not original game data)"
+      },
+      "make": "Nissan",
+      "dealer_class": "Premium",
+      "class_basis": "inferred: Royal Purple Rumble event-livery special (news posts 165/171)",
+      "eo": "Front",
+      "mo": 0
+    },
+    {
+      "id": 28,
+      "name": "Acura NSX",
+      "cat": 101,
+      "locs": [
+        300
+      ],
+      "cash": 68000,
+      "points": 124,
+      "grade": "Class A",
+      "year": 2001,
+      "engine": "3.2L V6",
+      "disp": "3.2L",
+      "drive": "RWD",
+      "seats": 2,
+      "body": "Coupe",
+      "trans": "6-speed",
+      "weight": 3100,
+      "zero60": 4.9,
+      "wheel": 17,
+      "ride": 2,
+      "tire": 0,
+      "swatches": [
+        "111111",
+        "C62828",
+        "1565C0",
+        "E0E0E0",
+        "F9A825"
+      ],
+      "gears": {
+        "ratios": [
+          3.07,
+          1.96,
+          1.43,
+          1.13,
+          0.91,
+          0.72
+        ],
+        "final": 4.06,
+        "source": "original-posted: nittolegends.com forum thread 81812 \"All You Need - Stock Ratios\" (Wayback Machine snapshot 2012-07-04) [thread label: \"ACURA NSX\"]",
+        "thread_label": "ACURA NSX"
+      },
+      "make": "Acura",
+      "dealer_class": "OE",
+      "eo": "Mid",
+      "mo": 0
+    },
+    {
+      "id": 29,
+      "name": "Acura NSX Race Edition",
+      "cat": 2,
+      "locs": [
+        400
+      ],
+      "cash": -1,
+      "points": 240,
+      "grade": "Class S",
+      "year": 2001,
+      "engine": "3.2L V6",
+      "disp": "3.2L",
+      "drive": "RWD",
+      "seats": 2,
+      "body": "Coupe",
+      "trans": "6-speed",
+      "weight": 3000,
+      "zero60": 4.4,
+      "wheel": 18,
+      "ride": 2,
+      "tire": 0,
+      "swatches": [
+        "111111",
+        "C62828",
+        "1565C0",
+        "E0E0E0",
+        "F9A825"
+      ],
+      "gears": {
+        "ratios": [
+          3.07,
+          1.96,
+          1.43,
+          1.13,
+          0.91,
+          0.72
+        ],
+        "final": 4.06,
+        "source": "original-posted: nittolegends.com forum thread 81812 \"All You Need - Stock Ratios\" (Wayback Machine snapshot 2012-07-04) [thread label: \"NSX RACE EDITION\"]",
+        "thread_label": "NSX RACE EDITION"
+      },
+      "make": "Acura",
+      "dealer_class": "Premium",
+      "class_basis": "original screenshot: Vista Heights Dealership > Premium Cars lists NSX Race Edition",
+      "eo": "Mid",
+      "mo": 0
+    },
+    {
+      "id": 30,
+      "name": "Scion tC Challenge",
+      "make": "Scion",
+      "dealer_class": "Premium",
+      "year": 2005,
+      "engine": "2.4L I4",
+      "disp": "2.4L",
+      "drive": "FWD",
+      "seats": 4,
+      "body": "Coupe",
+      "trans": "5-speed",
+      "weight": 2900,
+      "zero60": 6.8,
+      "wheel": 18,
+      "ride": 3,
+      "tire": 0,
+      "swatches": [
+        "9E9E9E",
+        "E0E0E0",
+        "111111",
+        "1565C0",
+        "C62828"
+      ],
+      "locs": [
+        300
+      ],
+      "cash": -1,
+      "points": 500,
+      "grade": "Class C",
+      "eo": "Front",
+      "mo": 0,
+      "cat": 2,
+      "class_basis": "tuner/challenge livery car (logo 'SCION tC CHALLENGE'); Premium placement inferred",
+      "gears": {
+        "ratios": [
+          3.1,
+          1.95,
+          1.35,
+          1.0,
+          0.8,
+          0.65
+        ],
+        "final": 3.6,
+        "source": "placeholder: mock gear ratios for an added car (not sourced)"
+      }
+    },
+    {
+      "id": 31,
+      "name": "Honda Civic Si",
+      "cat": 106,
+      "locs": [
+        100
+      ],
+      "cash": 8000,
+      "points": 15,
+      "grade": "Class D",
+      "year": 2000,
+      "engine": "1.6L I4",
+      "disp": "1.6L",
+      "drive": "FWD",
+      "seats": 4,
+      "body": "Coupe",
+      "trans": "5-speed",
+      "weight": 2600,
+      "zero60": 7.9,
+      "wheel": 16,
+      "ride": 3,
+      "tire": 0,
+      "swatches": [
+        "111111",
+        "C62828",
+        "1565C0",
+        "E0E0E0",
+        "F9A825"
+      ],
+      "gears": {
+        "ratios": [
+          3.25,
+          1.9,
+          1.25,
+          0.909,
+          0.75,
+          0.0
+        ],
+        "final": 4.25,
+        "source": "original-posted: nittolegends.com forum thread 81812 \"All You Need - Stock Ratios\" (Wayback Machine snapshot 2012-07-04) [thread label: \"Honda Civic Si\"]",
+        "thread_label": "Honda Civic Si"
+      },
+      "make": "Honda",
+      "dealer_class": "OE",
+      "eo": "Front",
+      "mo": 0
+    },
+    {
+      "id": 32,
+      "name": "Ford Mustang",
+      "make": "Ford",
+      "dealer_class": "OE",
+      "year": 2005,
+      "engine": "4.0L V6",
+      "disp": "4.0L",
+      "drive": "RWD",
+      "seats": 4,
+      "body": "Coupe",
+      "trans": "5-speed",
+      "weight": 3400,
+      "zero60": 7.0,
+      "wheel": 17,
+      "ride": 3,
+      "tire": 0,
+      "swatches": [
+        "9E9E9E",
+        "E0E0E0",
+        "111111",
+        "1565C0",
+        "C62828"
+      ],
+      "locs": [
+        100,
+        200,
+        300
+      ],
+      "cash": 19000,
+      "points": 36,
+      "grade": "Class C",
+      "eo": "Front",
+      "mo": 0,
+      "cat": 104,
+      "gears": {
+        "ratios": [
+          3.32,
+          1.9,
+          1.31,
+          1.0,
+          0.76,
+          0
+        ],
+        "final": 4.08,
+        "source": "real-world reference: generic 5-speed manual (placeholder ratios for the added car, not recovered original data)"
+      }
+    },
+    {
+      "id": 33,
+      "name": "Pontiac Firebird (1998)",
+      "make": "Pontiac",
+      "dealer_class": "OE",
+      "year": 1998,
+      "engine": "3.8L V6",
+      "disp": "3.8L",
+      "drive": "RWD",
+      "seats": 4,
+      "body": "Coupe",
+      "trans": "5-speed",
+      "weight": 3300,
+      "zero60": 7.2,
+      "wheel": 16,
+      "ride": 3,
+      "tire": 0,
+      "swatches": [
+        "9E9E9E",
+        "E0E0E0",
+        "111111",
+        "1565C0",
+        "C62828"
+      ],
+      "locs": [
+        200,
+        300
+      ],
+      "cash": 23000,
+      "points": 42,
+      "grade": "Class C",
+      "eo": "Front",
+      "mo": 0,
+      "cat": 112,
+      "gears": {
+        "ratios": [
+          3.32,
+          1.9,
+          1.31,
+          1.0,
+          0.76,
+          0
+        ],
+        "final": 4.08,
+        "source": "real-world reference: generic 5-speed manual (placeholder ratios for the added car, not recovered original data)"
+      }
+    },
+    {
+      "id": 34,
+      "name": "Chevrolet Corvette (C4)",
+      "make": "Chevrolet",
+      "dealer_class": "OE",
+      "year": 1990,
+      "engine": "5.7L V8",
+      "disp": "5.7L",
+      "drive": "RWD",
+      "seats": 2,
+      "body": "Coupe",
+      "trans": "6-speed",
+      "weight": 3300,
+      "zero60": 5.8,
+      "wheel": 17,
+      "ride": 3,
+      "tire": 0,
+      "swatches": [
+        "9E9E9E",
+        "E0E0E0",
+        "111111",
+        "1565C0",
+        "C62828"
+      ],
+      "locs": [
+        200,
+        300
+      ],
+      "cash": 26000,
+      "points": 48,
+      "grade": "Class B",
+      "eo": "Front",
+      "mo": 0,
+      "cat": 105,
+      "gears": {
+        "ratios": [
+          3.54,
+          2.1,
+          1.48,
+          1.14,
+          0.92,
+          0.75
+        ],
+        "final": 3.9,
+        "source": "real-world reference: generic 6-speed manual (placeholder ratios for the added car, not recovered original data)"
+      }
+    },
+    {
+      "id": 35,
+      "name": "Nissan 300ZX",
+      "make": "Nissan",
+      "dealer_class": "OE",
+      "year": 1990,
+      "engine": "3.0L V6 Twin-Turbo",
+      "disp": "3.0L",
+      "drive": "RWD",
+      "seats": 2,
+      "body": "Coupe",
+      "trans": "5-speed",
+      "weight": 3350,
+      "zero60": 5.9,
+      "wheel": 16,
+      "ride": 3,
+      "tire": 0,
+      "swatches": [
+        "9E9E9E",
+        "E0E0E0",
+        "111111",
+        "1565C0",
+        "C62828"
+      ],
+      "locs": [
+        200,
+        300
+      ],
+      "cash": 25000,
+      "points": 46,
+      "grade": "Class B",
+      "eo": "Front",
+      "mo": 0,
+      "cat": 111,
+      "gears": {
+        "ratios": [
+          3.214,
+          1.925,
+          1.302,
+          1.0,
+          0.752,
+          0.0
+        ],
+        "final": 3.692,
+        "source": "original-posted: nittolegends.com forum thread 81812 \"All You Need - Stock Ratios\" (Wayback Machine snapshot 2012-07-04) [thread label: \"Nissan 300ZX\"]",
+        "thread_label": "Nissan 300ZX"
+      }
+    },
+    {
+      "id": 36,
+      "name": "Chevrolet Camaro SS (2011)",
+      "make": "Chevrolet",
+      "dealer_class": "OE",
+      "year": 2011,
+      "engine": "6.2L V8",
+      "disp": "6.2L",
+      "drive": "RWD",
+      "seats": 4,
+      "body": "Coupe",
+      "trans": "6-speed",
+      "weight": 3860,
+      "zero60": 4.7,
+      "wheel": 20,
+      "ride": 3,
+      "tire": 0,
+      "swatches": [
+        "9E9E9E",
+        "E0E0E0",
+        "111111",
+        "1565C0",
+        "C62828"
+      ],
+      "locs": [
+        300,
+        400,
+        500
+      ],
+      "cash": 56000,
+      "points": 104,
+      "grade": "Class B",
+      "eo": "Front",
+      "mo": 0,
+      "cat": 105,
+      "gears": {
+        "ratios": [
+          3.54,
+          2.1,
+          1.48,
+          1.14,
+          0.92,
+          0.75
+        ],
+        "final": 3.9,
+        "source": "real-world reference: generic 6-speed manual (placeholder ratios for the added car, not recovered original data)"
+      }
+    },
+    {
+      "id": 37,
+      "name": "Honda Civic Si",
+      "cat": 106,
+      "locs": [
+        200
+      ],
+      "cash": 19000,
+      "points": 36,
+      "grade": "Class D",
+      "year": 2006,
+      "engine": "2.0L I4",
+      "disp": "2.0L",
+      "drive": "FWD",
+      "seats": 4,
+      "body": "Coupe",
+      "trans": "6-speed",
+      "weight": 2900,
+      "zero60": 7.1,
+      "wheel": 17,
+      "ride": 3,
+      "tire": 0,
+      "swatches": [
+        "111111",
+        "C62828",
+        "1565C0",
+        "E0E0E0",
+        "F9A825"
+      ],
+      "gears": {
+        "ratios": [
+          3.266,
+          2.13,
+          1.517,
+          1.147,
+          0.921,
+          0.738
+        ],
+        "final": 4.389,
+        "source": "real-world-reference (approximate production ratios, not original game data)"
+      },
+      "make": "Honda",
+      "dealer_class": "OE",
+      "eo": "Front",
+      "mo": 0
+    },
+    {
+      "id": 38,
+      "name": "Nissan Skyline GT-R R32",
+      "make": "Nissan",
+      "dealer_class": "OE",
+      "year": 1992,
+      "engine": "2.6L I6 Twin-Turbo",
+      "disp": "2.6L",
+      "drive": "AWD",
+      "seats": 4,
+      "body": "Coupe",
+      "trans": "5-speed",
+      "weight": 3150,
+      "zero60": 4.7,
+      "wheel": 16,
+      "ride": 3,
+      "tire": 0,
+      "swatches": [
+        "9E9E9E",
+        "E0E0E0",
+        "111111",
+        "1565C0",
+        "C62828"
+      ],
+      "locs": [
+        300,
+        400
+      ],
+      "cash": 52000,
+      "points": 96,
+      "grade": "Class B",
+      "eo": "Front",
+      "mo": 0,
+      "cat": 111,
+      "gears": {
+        "ratios": [
+          3.32,
+          1.9,
+          1.31,
+          1.0,
+          0.76,
+          0
+        ],
+        "final": 4.08,
+        "source": "real-world reference: generic 5-speed manual (placeholder ratios for the added car, not recovered original data)"
+      }
+    },
+    {
+      "id": 39,
+      "name": "WD-40 SEMA Camaro",
+      "cat": 105,
+      "locs": [
+        200
+      ],
+      "cash": 26000,
+      "points": 48,
+      "grade": "Class C",
+      "year": 2010,
+      "engine": "3.6L V6",
+      "disp": "3.6L",
+      "drive": "RWD",
+      "seats": 4,
+      "body": "Coupe",
+      "trans": "6-speed",
+      "weight": 3700,
+      "zero60": 5.8,
+      "wheel": 18,
+      "ride": 4,
+      "tire": 0,
+      "swatches": [
+        "111111",
+        "E0E0E0",
+        "1565C0",
+        "F9A825",
+        "C62828"
+      ],
+      "gears": {
+        "ratios": [
+          4.236,
+          2.538,
+          1.665,
+          1.238,
+          1.0,
+          0.704
+        ],
+        "final": 3.27,
+        "source": "real-world-reference (approximate production ratios, not original game data)"
+      },
+      "make": "Chevrolet",
+      "dealer_class": "OE",
+      "eo": "Front",
+      "mo": 0
+    },
+    {
+      "id": 40,
+      "name": "Nissan GT-R",
+      "cat": 111,
+      "locs": [
+        500
+      ],
+      "cash": -1,
+      "points": 2000,
+      "grade": "Class S",
+      "year": 2009,
+      "engine": "3.8L V6 Twin-Turbo",
+      "disp": "3.8L",
+      "drive": "AWD",
+      "seats": 4,
+      "body": "Coupe",
+      "trans": "6-speed",
+      "weight": 3800,
+      "zero60": 3.5,
+      "wheel": 20,
+      "ride": 4,
+      "tire": 0,
+      "swatches": [
+        "111111",
+        "E0E0E0",
+        "F9A825",
+        "C62828",
+        "1565C0"
+      ],
+      "gears": {
+        "ratios": [
+          4.056,
+          2.301,
+          1.595,
+          1.248,
+          1.001,
+          0.796
+        ],
+        "final": 3.7,
+        "source": "original-posted: nittolegends.com forum thread 81812 \"All You Need - Stock Ratios\" (Wayback Machine snapshot 2012-07-04) [thread label: \"Nissan GT-R\"]",
+        "thread_label": "Nissan GT-R"
+      },
+      "make": "Nissan",
+      "dealer_class": "OE",
+      "eo": "Front",
+      "mo": 1,
+      "et": "VR38DETT",
+      "tt": "6 speed dual clutch",
+      "sw": 3836,
+      "st": "3.50",
+      "members_basis": "original screenshot: Diamond Point Dealership, OE Cars > Nissan > GT-R, 'Purchasing options: (members only)', Game Cash N/A, Points 2,000",
+      "spec_basis": "original screenshot: Front engine, AWD, 4-passenger coupe; Engine VR38DETT; 6 speed dual clutch; 3836 lb (mfr); 0-60 3.50 sec (est)",
+      "basis": "the only R35-bodied GT-R in the caches; its art is the TireBuyer Showdown livery (logo 'TireBuyer SHOWDOWN GT-R'); carries the old Diamond Point screenshot's stock GT-R fields until plain OE body art is found"
+    },
+    {
+      "id": 41,
+      "name": "Nissan 240SX (1998)",
+      "make": "Nissan",
+      "dealer_class": "OE",
+      "year": 1998,
+      "engine": "2.4L I4",
+      "disp": "2.4L",
+      "drive": "RWD",
+      "seats": 4,
+      "body": "Coupe",
+      "trans": "5-speed",
+      "weight": 2750,
+      "zero60": 7.9,
+      "wheel": 16,
+      "ride": 3,
+      "tire": 0,
+      "swatches": [
+        "9E9E9E",
+        "E0E0E0",
+        "111111",
+        "1565C0",
+        "C62828"
+      ],
+      "locs": [
+        200,
+        300
+      ],
+      "cash": 23000,
+      "points": 42,
+      "grade": "Class D",
+      "eo": "Front",
+      "mo": 0,
+      "cat": 111,
+      "gears": {
+        "ratios": [
+          3.32,
+          1.9,
+          1.31,
+          1.0,
+          0.76,
+          0
+        ],
+        "final": 4.08,
+        "source": "real-world reference: generic 5-speed manual (placeholder ratios for the added car, not recovered original data)"
+      }
+    },
+    {
+      "id": 42,
+      "name": "Corvette ZR1 Rumble",
+      "cat": 2,
+      "locs": [
+        400
+      ],
+      "cash": -1,
+      "points": 270,
+      "grade": "Class S",
+      "year": 2010,
+      "engine": "6.2L V8 Supercharged",
+      "disp": "6.2L",
+      "drive": "RWD",
+      "seats": 2,
+      "body": "Coupe",
+      "trans": "6-speed",
+      "weight": 3300,
+      "zero60": 3.6,
+      "wheel": 20,
+      "ride": 3,
+      "tire": 0,
+      "swatches": [
+        "111111",
+        "E0E0E0",
+        "1565C0",
+        "F9A825",
+        "C62828"
+      ],
+      "gears": {
+        "ratios": [
+          2.29,
+          1.61,
+          1.21,
+          1.0,
+          0.81,
+          0.67
+        ],
+        "final": 3.42,
+        "source": "real-world-reference (approximate production ratios, not original game data)"
+      },
+      "make": "Chevrolet",
+      "dealer_class": "Premium",
+      "class_basis": "inferred: 'Rumble' event-livery special (cf. Royal Purple Rumble tournament, news posts 165/171)",
+      "eo": "Front",
+      "mo": 0
+    },
+    {
+      "id": 43,
+      "name": "Pontiac GTO (1966)",
+      "make": "Pontiac",
+      "dealer_class": "OE",
+      "year": 1966,
+      "engine": "6.5L V8",
+      "disp": "6.5L",
+      "drive": "RWD",
+      "seats": 4,
+      "body": "Coupe",
+      "trans": "4-speed",
+      "weight": 3700,
+      "zero60": 5.8,
+      "wheel": 15,
+      "ride": 3,
+      "tire": 0,
+      "swatches": [
+        "9E9E9E",
+        "E0E0E0",
+        "111111",
+        "1565C0",
+        "C62828"
+      ],
+      "locs": [
+        300,
+        400,
+        500
+      ],
+      "cash": 60000,
+      "points": 110,
+      "grade": "Class B",
+      "eo": "Front",
+      "mo": 0,
+      "cat": 112,
+      "gears": {
+        "ratios": [
+          2.56,
+          1.91,
+          1.48,
+          1.0,
+          0.0,
+          0.0
+        ],
+        "final": 3.23,
+        "source": "original-posted: nittolegends.com forum thread 81812 \"All You Need - Stock Ratios\" (Wayback Machine snapshot 2012-07-04) [thread label: \"GTO\"]",
+        "thread_label": "GTO"
+      }
+    },
+    {
+      "id": 44,
+      "name": "Honda Prelude VTEC",
+      "cat": 106,
+      "locs": [
+        100
+      ],
+      "cash": 9000,
+      "points": 17,
+      "grade": "Class D",
+      "year": 1995,
+      "engine": "2.2L I4",
+      "disp": "2.2L",
+      "drive": "FWD",
+      "seats": 4,
+      "body": "Coupe",
+      "trans": "5-speed",
+      "weight": 2900,
+      "zero60": 7.2,
+      "wheel": 16,
+      "ride": 3,
+      "tire": 0,
+      "swatches": [
+        "111111",
+        "C62828",
+        "1565C0",
+        "F9A825",
+        "E0E0E0"
+      ],
+      "gears": {
+        "ratios": [
+          3.31,
+          1.95,
+          1.36,
+          1.07,
+          0.87,
+          0.0
+        ],
+        "final": 4.27,
+        "source": "original-posted: nittolegends.com forum thread 81812 \"All You Need - Stock Ratios\" (Wayback Machine snapshot 2012-07-04) [thread label: \"Prelude VTEC\"]",
+        "thread_label": "Prelude VTEC"
+      },
+      "make": "Honda",
+      "dealer_class": "OE",
+      "eo": "Front",
+      "mo": 0
+    },
+    {
+      "id": 45,
+      "name": "Ford Mustang SVT Cobra",
+      "cat": 104,
+      "locs": [
+        400,
+        500
+      ],
+      "cash": 160000,
+      "points": 310,
+      "grade": "Class S",
+      "year": 2003,
+      "engine": "4.6L V8 Supercharged",
+      "disp": "4.6L",
+      "drive": "RWD",
+      "seats": 4,
+      "body": "Coupe",
+      "trans": "6-speed",
+      "weight": 3665,
+      "zero60": 4.5,
+      "wheel": 15,
+      "ride": 4,
+      "tire": 0,
+      "swatches": [
+        "111111",
+        "C62828",
+        "1565C0",
+        "E0E0E0",
+        "F9A825"
+      ],
+      "gears": {
+        "ratios": [
+          3.35,
+          1.99,
+          1.33,
+          1.0,
+          0.68,
+          0.0
+        ],
+        "final": 3.08,
+        "source": "original-posted: nittolegends.com forum thread 81812 \"All You Need - Stock Ratios\" (Wayback Machine snapshot 2012-07-04) [thread label: \"Ford SVT Cobra\"]",
+        "thread_label": "Ford SVT Cobra"
+      },
+      "make": "Ford",
+      "dealer_class": "OE",
+      "eo": "Front",
+      "mo": 0
+    },
+    {
+      "id": 46,
+      "name": "Chevrolet Camaro SS (2002)",
+      "make": "Chevrolet",
+      "dealer_class": "OE",
+      "year": 2002,
+      "engine": "5.7L V8",
+      "disp": "5.7L",
+      "drive": "RWD",
+      "seats": 4,
+      "body": "Coupe",
+      "trans": "6-speed",
+      "weight": 3500,
+      "zero60": 5.2,
+      "wheel": 17,
+      "ride": 3,
+      "tire": 0,
+      "swatches": [
+        "9E9E9E",
+        "E0E0E0",
+        "111111",
+        "1565C0",
+        "C62828"
+      ],
+      "locs": [
+        200,
+        300
+      ],
+      "cash": 28000,
+      "points": 52,
+      "grade": "Class B",
+      "eo": "Front",
+      "mo": 0,
+      "cat": 105,
+      "gears": {
+        "ratios": [
+          3.54,
+          2.1,
+          1.48,
+          1.14,
+          0.92,
+          0.75
+        ],
+        "final": 3.9,
+        "source": "real-world reference: generic 6-speed manual (placeholder ratios for the added car, not recovered original data)"
+      }
+    },
+    {
+      "id": 47,
+      "name": "Nissan Sentra SE-R",
+      "cat": 111,
+      "locs": [
+        100
+      ],
+      "cash": 7000,
+      "points": 13,
+      "grade": "Class D",
+      "year": 1993,
+      "engine": "2.0L I4",
+      "disp": "2.0L",
+      "drive": "FWD",
+      "seats": 4,
+      "body": "Coupe",
+      "trans": "5-speed",
+      "weight": 2600,
+      "zero60": 7.6,
+      "wheel": 15,
+      "ride": 3,
+      "tire": 0,
+      "swatches": [
+        "111111",
+        "C62828",
+        "1565C0",
+        "E0E0E0",
+        "F9A825"
+      ],
+      "gears": {
+        "ratios": [
+          3.333,
+          1.955,
+          1.286,
+          0.926,
+          0.733,
+          0.0
+        ],
+        "final": 4.167,
+        "source": "real-world-reference (approximate production ratios, not original game data)"
+      },
+      "stock_torque": {
+        "peak_tq": 140.0,
+        "peak_rpm": 2600,
+        "end_tq": 21.0,
+        "redline": 6500,
+        "low_fraction": 0.75,
+        "start_fraction": 0.80,
+        "falloff_exp": 1.6,
+        "source": "mock placeholder calibrated for beginner-car balance in the Milestone 14/15 follow-up: 2,600 lb Sentra SE-R with stock ratios should sit just behind the stock Scion tC and not dip under 16.0 s (about 16.27 s at ~5,900 rpm shifts; 16.70 s at ~3,600 rpm in 4th; 16.0-16.3 s across 4,500-5,900 rpm in the recovered RaceEngine driver). No old clip exists for this car; NOT recovered original server data."
+      },
+      "make": "Nissan",
+      "dealer_class": "OE",
+      "eo": "Front",
+      "mo": 0
+    },
+    {
+      "id": 48,
+      "name": "Chevrolet Camaro SS (2010)",
+      "cat": 105,
+      "locs": [
+        300
+      ],
+      "cash": 54000,
+      "points": 102,
+      "grade": "Class A",
+      "year": 2010,
+      "engine": "6.2L V8",
+      "disp": "6.2L",
+      "drive": "RWD",
+      "seats": 4,
+      "body": "Coupe",
+      "trans": "6-speed",
+      "weight": 3900,
+      "zero60": 4.6,
+      "wheel": 20,
+      "ride": 4,
+      "tire": 0,
+      "swatches": [
+        "111111",
+        "E0E0E0",
+        "1565C0",
+        "F9A825",
+        "C62828"
+      ],
+      "gears": {
+        "ratios": [
+          3.01,
+          2.07,
+          1.43,
+          1.0,
+          0.84,
+          0.57
+        ],
+        "final": 3.45,
+        "source": "real-world reference: 2010 Camaro SS 6-speed manual TR6060 ratios"
+      },
+      "make": "Chevrolet",
+      "dealer_class": "OE",
+      "eo": "Front",
+      "mo": 0
+    },
+    {
+      "id": 49,
+      "name": "Pontiac Trans Am",
+      "cat": 112,
+      "locs": [
+        100
+      ],
+      "cash": 12500,
+      "points": 24,
+      "grade": "Class C",
+      "year": 1998,
+      "engine": "5.7L V8",
+      "disp": "5.7L",
+      "drive": "RWD",
+      "seats": 4,
+      "body": "Coupe",
+      "trans": "6-speed",
+      "weight": 3500,
+      "zero60": 5.5,
+      "wheel": 17,
+      "ride": 4,
+      "tire": 0,
+      "swatches": [
+        "111111",
+        "E0E0E0",
+        "1565C0",
+        "F9A825",
+        "C62828"
+      ],
+      "gears": {
+        "ratios": [
+          2.66,
+          1.78,
+          1.3,
+          1.0,
+          0.74,
+          0.5
+        ],
+        "final": 3.42,
+        "source": "real-world-reference (approximate production ratios, not original game data)"
+      },
+      "make": "Pontiac",
+      "dealer_class": "OE",
+      "eo": "Front",
+      "mo": 0
+    },
+    {
+      "id": 50,
+      "name": "Pontiac GTO",
+      "cat": 112,
+      "locs": [
+        200
+      ],
+      "cash": 30000,
+      "points": 56,
+      "grade": "Class B",
+      "year": 2005,
+      "engine": "6.0L V8",
+      "disp": "6.0L",
+      "drive": "RWD",
+      "seats": 4,
+      "body": "Coupe",
+      "trans": "6-speed",
+      "weight": 3700,
+      "zero60": 5.0,
+      "wheel": 17,
+      "ride": 4,
+      "tire": 0,
+      "swatches": [
+        "111111",
+        "E0E0E0",
+        "1565C0",
+        "F9A825",
+        "C62828"
+      ],
+      "gears": {
+        "ratios": [
+          3.46,
+          2.06,
+          1.43,
+          1.0,
+          0.84,
+          0.57
+        ],
+        "final": 3.46,
+        "source": "real-world reference: 2005 Pontiac GTO 6-speed manual ratios"
+      },
+      "make": "Pontiac",
+      "dealer_class": "OE",
+      "eo": "Front",
+      "mo": 0
+    },
+    {
+      "id": 51,
+      "name": "Infiniti G37 S",
+      "cat": 102,
+      "locs": [
+        300
+      ],
+      "cash": 47000,
+      "points": 89,
+      "grade": "Class B",
+      "year": 2009,
+      "engine": "3.7L V6",
+      "disp": "3.7L",
+      "drive": "RWD",
+      "seats": 4,
+      "body": "Coupe",
+      "trans": "6-speed",
+      "weight": 3600,
+      "zero60": 5.4,
+      "wheel": 19,
+      "ride": 3,
+      "tire": 0,
+      "swatches": [
+        "111111",
+        "E0E0E0",
+        "F9A825",
+        "C62828",
+        "1565C0"
+      ],
+      "gears": {
+        "ratios": [
+          3.538,
+          2.062,
+          1.392,
+          1.03,
+          0.864,
+          0.794
+        ],
+        "final": 3.538,
+        "source": "real-world-reference (approximate production ratios, not original game data)"
+      },
+      "make": "Infiniti",
+      "dealer_class": "OE",
+      "eo": "Front",
+      "mo": 0
+    },
+    {
+      "id": 52,
+      "name": "Chevrolet SS",
+      "cat": 105,
+      "locs": [
+        300
+      ],
+      "cash": 58000,
+      "points": 108,
+      "grade": "Class A",
+      "year": 2013,
+      "engine": "6.2L V8",
+      "disp": "6.2L",
+      "drive": "RWD",
+      "seats": 4,
+      "body": "Sedan",
+      "trans": "6-speed",
+      "weight": 3900,
+      "zero60": 4.9,
+      "wheel": 19,
+      "ride": 4,
+      "tire": 0,
+      "swatches": [
+        "111111",
+        "E0E0E0",
+        "1565C0",
+        "F9A825",
+        "C62828"
+      ],
+      "gears": {
+        "ratios": [
+          3.01,
+          2.07,
+          1.43,
+          1.0,
+          0.84,
+          0.57
+        ],
+        "final": 3.7,
+        "source": "real-world-reference (approximate production ratios, not original game data)"
+      },
+      "make": "Chevrolet",
+      "dealer_class": "OE",
+      "eo": "Front",
+      "mo": 0
+    },
+    {
+      "id": 53,
+      "name": "Nissan 240SX",
+      "cat": 111,
+      "locs": [
+        100
+      ],
+      "cash": 9000,
+      "points": 17,
+      "grade": "Class D",
+      "year": 1995,
+      "engine": "2.4L I4",
+      "disp": "2.4L",
+      "drive": "RWD",
+      "seats": 4,
+      "body": "Coupe",
+      "trans": "5-speed",
+      "weight": 2700,
+      "zero60": 8.0,
+      "wheel": 16,
+      "ride": 3,
+      "tire": 0,
+      "swatches": [
+        "111111",
+        "E0E0E0",
+        "F9A825",
+        "C62828",
+        "1565C0"
+      ],
+      "gears": {
+        "ratios": [
+          3.321,
+          1.902,
+          1.308,
+          1.0,
+          0.759,
+          0.0
+        ],
+        "final": 4.083,
+        "source": "original-posted: nittolegends.com forum thread 81812 \"All You Need - Stock Ratios\" (Wayback Machine snapshot 2012-07-04) [thread label: \"Nissan 240SX\"]",
+        "thread_label": "Nissan 240SX"
+      },
+      "make": "Nissan",
+      "dealer_class": "OE",
+      "eo": "Front",
+      "mo": 0
+    },
+    {
+      "id": 54,
+      "name": "Ford Mustang",
+      "cat": 104,
+      "locs": [
+        200
+      ],
+      "cash": 24000,
+      "points": 45,
+      "grade": "Class C",
+      "year": 2011,
+      "engine": "3.7L V6",
+      "disp": "3.7L",
+      "drive": "RWD",
+      "seats": 4,
+      "body": "Coupe",
+      "trans": "6-speed",
+      "weight": 3500,
+      "zero60": 5.6,
+      "wheel": 18,
+      "ride": 4,
+      "tire": 0,
+      "swatches": [
+        "111111",
+        "E0E0E0",
+        "1565C0",
+        "F9A825",
+        "C62828"
+      ],
+      "gears": {
+        "ratios": [
+          4.236,
+          2.538,
+          1.665,
+          1.238,
+          1.0,
+          0.704
+        ],
+        "final": 3.31,
+        "source": "real-world-reference (approximate production ratios, not original game data)"
+      },
+      "make": "Ford",
+      "dealer_class": "OE",
+      "eo": "Front",
+      "mo": 0
+    },
+    {
+      "id": 55,
+      "name": "Nissan 370Z",
+      "cat": 111,
+      "locs": [
+        200
+      ],
+      "cash": 32000,
+      "points": 60,
+      "grade": "Class B",
+      "year": 2009,
+      "engine": "3.7L V6",
+      "disp": "3.7L",
+      "drive": "RWD",
+      "seats": 2,
+      "body": "Coupe",
+      "trans": "6-speed",
+      "weight": 3280,
+      "zero60": 5.0,
+      "wheel": 18,
+      "ride": 3,
+      "tire": 0,
+      "swatches": [
+        "111111",
+        "E0E0E0",
+        "F9A825",
+        "C62828",
+        "1565C0"
+      ],
+      "gears": {
+        "ratios": [
+          3.784,
+          2.324,
+          1.624,
+          1.271,
+          1.0,
+          0.794
+        ],
+        "final": 3.538,
+        "source": "original-posted: nittolegends.com forum thread 81812 \"All You Need - Stock Ratios\" (Wayback Machine snapshot 2012-07-04) [thread label: \"Nissan 350Z\"]",
+        "thread_label": "Nissan 350Z"
+      },
+      "make": "Nissan",
+      "dealer_class": "OE",
+      "eo": "Front",
+      "mo": 0
+    },
+    {
+      "id": 56,
+      "name": "Pontiac Firebird (1993)",
+      "cat": 112,
+      "locs": [
+        100
+      ],
+      "cash": 10000,
+      "points": 19,
+      "grade": "Class D",
+      "year": 1993,
+      "engine": "3.8L V6",
+      "disp": "3.8L",
+      "drive": "RWD",
+      "seats": 4,
+      "body": "Coupe",
+      "trans": "5-speed",
+      "weight": 3400,
+      "zero60": 7.2,
+      "wheel": 16,
+      "ride": 4,
+      "tire": 0,
+      "swatches": [
+        "111111",
+        "E0E0E0",
+        "1565C0",
+        "F9A825",
+        "C62828"
+      ],
+      "gears": {
+        "ratios": [
+          3.75,
+          2.27,
+          1.49,
+          1.0,
+          0.78,
+          0.0
+        ],
+        "final": 3.42,
+        "source": "real-world-reference (approximate production ratios, not original game data)"
+      },
+      "make": "Pontiac",
+      "dealer_class": "OE",
+      "eo": "Front",
+      "mo": 0
+    },
+    {
+      "id": 57,
+      "name": "Mazda Furai",
+      "cat": 110,
+      "locs": [
+        300
+      ],
+      "cash": 72000,
+      "points": 130,
+      "grade": "Class S",
+      "year": 2008,
+      "engine": "2.7L 3-Rotor",
+      "disp": "2.7L",
+      "drive": "RWD",
+      "seats": 2,
+      "body": "Coupe",
+      "trans": "6-speed",
+      "weight": 2200,
+      "zero60": 3.9,
+      "wheel": 18,
+      "ride": 2,
+      "tire": 0,
+      "swatches": [
+        "111111",
+        "C62828",
+        "1565C0",
+        "E0E0E0",
+        "F9A825"
+      ],
+      "gears": {
+        "ratios": [
+          3.15,
+          2.05,
+          1.5,
+          1.15,
+          0.9,
+          0.74
+        ],
+        "final": 4.1,
+        "source": "placeholder (no stock data found)"
+      },
+      "make": "Mazda",
+      "dealer_class": "OE",
+      "eo": "Mid",
+      "mo": 0
+    },
+    {
+      "id": 58,
+      "name": "Volkswagen R32",
+      "cat": 113,
+      "locs": [
+        300
+      ],
+      "cash": 44000,
+      "points": 84,
+      "grade": "Class B",
+      "year": 2008,
+      "engine": "3.2L VR6",
+      "disp": "3.2L",
+      "drive": "AWD",
+      "seats": 4,
+      "body": "Hatchback",
+      "trans": "6-speed",
+      "weight": 3500,
+      "zero60": 5.8,
+      "wheel": 18,
+      "ride": 3,
+      "tire": 0,
+      "swatches": [
+        "111111",
+        "C62828",
+        "1565C0",
+        "E0E0E0",
+        "F9A825"
+      ],
+      "gears": {
+        "ratios": [
+          3.357,
+          2.087,
+          1.469,
+          1.15,
+          0.921,
+          0.788
+        ],
+        "final": 3.36,
+        "source": "real-world-reference (approximate production ratios, not original game data)"
+      },
+      "make": "Volkswagen",
+      "dealer_class": "OE",
+      "eo": "Front",
+      "mo": 0
+    },
+    {
+      "id": 59,
+      "name": "Dodge Challenger",
+      "cat": 107,
+      "locs": [
+        300
+      ],
+      "cash": 48000,
+      "points": 90,
+      "grade": "Class B",
+      "year": 2009,
+      "engine": "5.7L V8",
+      "disp": "5.7L",
+      "drive": "RWD",
+      "seats": 4,
+      "body": "Coupe",
+      "trans": "6-speed",
+      "weight": 4100,
+      "zero60": 5.3,
+      "wheel": 18,
+      "ride": 5,
+      "tire": 0,
+      "swatches": [
+        "111111",
+        "E0E0E0",
+        "1565C0",
+        "F9A825",
+        "C62828"
+      ],
+      "gears": {
+        "ratios": [
+          2.97,
+          2.1,
+          1.46,
+          1.0,
+          0.74,
+          0.5
+        ],
+        "final": 3.73,
+        "source": "real-world-reference (approximate production ratios, not original game data)"
+      },
+      "make": "Dodge",
+      "dealer_class": "OE",
+      "eo": "Front",
+      "mo": 0
+    },
+    {
+      "id": 60,
+      "name": "Dodge Charger (2006)",
+      "make": "Dodge",
+      "dealer_class": "OE",
+      "year": 2006,
+      "engine": "5.7L V8",
+      "disp": "5.7L",
+      "drive": "RWD",
+      "seats": 5,
+      "body": "Sedan",
+      "trans": "5-speed",
+      "weight": 4100,
+      "zero60": 5.6,
+      "wheel": 18,
+      "ride": 3,
+      "tire": 0,
+      "swatches": [
+        "9E9E9E",
+        "E0E0E0",
+        "111111",
+        "1565C0",
+        "C62828"
+      ],
+      "locs": [
+        200,
+        300,
+        400
+      ],
+      "cash": 32000,
+      "points": 60,
+      "grade": "Class B",
+      "eo": "Front",
+      "mo": 0,
+      "cat": 107,
+      "gears": {
+        "ratios": [
+          3.32,
+          1.9,
+          1.31,
+          1.0,
+          0.76,
+          0
+        ],
+        "final": 4.08,
+        "source": "real-world reference: generic 5-speed manual (placeholder ratios for the added car, not recovered original data)"
+      }
+    },
+    {
+      "id": 61,
+      "name": "Toyota MR2 Turbo",
+      "make": "Toyota",
+      "dealer_class": "OE",
+      "year": 1992,
+      "engine": "2.0L I4 Turbo",
+      "disp": "2.0L",
+      "drive": "RWD",
+      "seats": 2,
+      "body": "Coupe",
+      "trans": "5-speed",
+      "weight": 2800,
+      "zero60": 6.1,
+      "wheel": 15,
+      "ride": 3,
+      "tire": 0,
+      "swatches": [
+        "9E9E9E",
+        "E0E0E0",
+        "111111",
+        "1565C0",
+        "C62828"
+      ],
+      "locs": [
+        200,
+        300
+      ],
+      "cash": 22000,
+      "points": 40,
+      "grade": "Class C",
+      "eo": "Mid",
+      "mo": 0,
+      "cat": 109,
+      "gears": {
+        "ratios": [
+          3.32,
+          1.9,
+          1.31,
+          1.0,
+          0.76,
+          0
+        ],
+        "final": 4.08,
+        "source": "real-world reference: generic 5-speed manual (placeholder ratios for the added car, not recovered original data)"
+      }
+    },
+    {
+      "id": 62,
+      "name": "1967 Volkswagen Beetle",
+      "make": "Volkswagen",
+      "dealer_class": "OE",
+      "year": 1967,
+      "engine": "1.5L Flat-4",
+      "disp": "1.5L",
+      "drive": "RWD",
+      "seats": 4,
+      "body": "Coupe",
+      "trans": "4-speed",
+      "weight": 1800,
+      "zero60": 18.0,
+      "wheel": 15,
+      "ride": 4,
+      "tire": 0,
+      "swatches": [
+        "9E9E9E",
+        "E0E0E0",
+        "111111",
+        "1565C0",
+        "C62828"
+      ],
+      "locs": [
+        100,
+        200
+      ],
+      "cash": 8500,
+      "points": 16,
+      "grade": "Class D",
+      "eo": "Front",
+      "mo": 0,
+      "cat": 113,
+      "gears": {
+        "ratios": [
+          2.52,
+          1.52,
+          1.0,
+          0.7,
+          0,
+          0
+        ],
+        "final": 3.55,
+        "source": "real-world reference: generic 4-speed manual (placeholder ratios for the added car, not recovered original data)"
+      }
+    },
+    {
+      "id": 63,
+      "name": "Dodge Challenger R/T",
+      "cat": 107,
+      "locs": [
+        300
+      ],
+      "cash": 55000,
+      "points": 104,
+      "grade": "Class A",
+      "year": 2010,
+      "engine": "5.7L V8",
+      "disp": "5.7L",
+      "drive": "RWD",
+      "seats": 4,
+      "body": "Coupe",
+      "trans": "6-speed",
+      "weight": 4100,
+      "zero60": 5.1,
+      "wheel": 20,
+      "ride": 5,
+      "tire": 0,
+      "swatches": [
+        "111111",
+        "E0E0E0",
+        "1565C0",
+        "F9A825",
+        "C62828"
+      ],
+      "gears": {
+        "ratios": [
+          2.97,
+          2.1,
+          1.46,
+          1.0,
+          0.74,
+          0.5
+        ],
+        "final": 3.73,
+        "source": "real-world-reference (approximate production ratios, not original game data)"
+      },
+      "make": "Dodge",
+      "dealer_class": "OE",
+      "eo": "Front",
+      "mo": 0
+    },
+    {
+      "id": 64,
+      "name": "Volkswagen GTI",
+      "cat": 113,
+      "locs": [
+        200
+      ],
+      "cash": 16000,
+      "points": 32,
+      "grade": "Class D",
+      "year": 2006,
+      "engine": "2.0L I4 Turbo",
+      "disp": "2.0L",
+      "drive": "FWD",
+      "seats": 4,
+      "body": "Hatchback",
+      "trans": "6-speed",
+      "weight": 3100,
+      "zero60": 6.9,
+      "wheel": 17,
+      "ride": 3,
+      "tire": 0,
+      "swatches": [
+        "111111",
+        "C62828",
+        "1565C0",
+        "F9A825",
+        "E0E0E0"
+      ],
+      "gears": {
+        "ratios": [
+          3.357,
+          2.087,
+          1.469,
+          1.15,
+          0.921,
+          0.788
+        ],
+        "final": 3.273,
+        "source": "real-world-reference (approximate production ratios, not original game data)"
+      },
+      "make": "Volkswagen",
+      "dealer_class": "OE",
+      "eo": "Front",
+      "mo": 0
+    },
+    {
+      "id": 65,
+      "name": "Toyota Celica",
+      "cat": 109,
+      "locs": [
+        100
+      ],
+      "cash": 7500,
+      "points": 14,
+      "grade": "Class D",
+      "year": 2000,
+      "engine": "1.8L I4",
+      "disp": "1.8L",
+      "drive": "FWD",
+      "seats": 4,
+      "body": "Coupe",
+      "trans": "5-speed",
+      "weight": 2500,
+      "zero60": 8.4,
+      "wheel": 16,
+      "ride": 3,
+      "tire": 0,
+      "swatches": [
+        "111111",
+        "C62828",
+        "1565C0",
+        "F9A825",
+        "E0E0E0"
+      ],
+      "gears": {
+        "ratios": [
+          3.538,
+          2.045,
+          1.333,
+          0.972,
+          0.775,
+          0.0
+        ],
+        "final": 4.235,
+        "source": "real-world-reference (approximate production ratios, not original game data)"
+      },
+      "make": "Toyota",
+      "dealer_class": "OE",
+      "eo": "Front",
+      "mo": 0
+    },
+    {
+      "id": 66,
+      "name": "Corvette ZR1 Supercharged",
+      "cat": 105,
+      "locs": [
+        400,
+        500
+      ],
+      "cash": 150000,
+      "points": 290,
+      "grade": "Class S",
+      "year": 2009,
+      "engine": "6.2L V8 Supercharged",
+      "disp": "6.2L",
+      "drive": "RWD",
+      "seats": 2,
+      "body": "Coupe",
+      "trans": "6-speed",
+      "weight": 3300,
+      "zero60": 3.4,
+      "wheel": 20,
+      "ride": 2,
+      "tire": 0,
+      "swatches": [
+        "111111",
+        "C62828",
+        "1565C0",
+        "E0E0E0",
+        "F9A825"
+      ],
+      "gears": {
+        "ratios": [
+          2.29,
+          1.61,
+          1.21,
+          1.0,
+          0.81,
+          0.67
+        ],
+        "final": 3.42,
+        "source": "real-world-reference (approximate production ratios, not original game data)"
+      },
+      "make": "Chevrolet",
+      "dealer_class": "OE",
+      "eo": "Front",
+      "mo": 0
+    },
+    {
+      "id": 67,
+      "name": "1992 Volkswagen Golf GTI",
+      "make": "Volkswagen",
+      "dealer_class": "OE",
+      "year": 1992,
+      "engine": "1.8L I4",
+      "disp": "1.8L",
+      "drive": "FWD",
+      "seats": 4,
+      "body": "Hatchback",
+      "trans": "5-speed",
+      "weight": 2400,
+      "zero60": 8.5,
+      "wheel": 15,
+      "ride": 3,
+      "tire": 0,
+      "swatches": [
+        "9E9E9E",
+        "E0E0E0",
+        "111111",
+        "1565C0",
+        "C62828"
+      ],
+      "locs": [
+        100,
+        200
+      ],
+      "cash": 9500,
+      "points": 18,
+      "grade": "Class D",
+      "eo": "Front",
+      "mo": 0,
+      "cat": 113,
+      "gears": {
+        "ratios": [
+          3.32,
+          1.9,
+          1.31,
+          1.0,
+          0.76,
+          0
+        ],
+        "final": 4.08,
+        "source": "real-world reference: generic 5-speed manual (placeholder ratios for the added car, not recovered original data)"
+      }
+    },
+    {
+      "id": 68,
+      "name": "Ford Shelby GT500 (2011)",
+      "cat": 104,
+      "locs": [
+        300
+      ],
+      "cash": 65000,
+      "points": 120,
+      "grade": "Class A",
+      "year": 2011,
+      "engine": "5.4L V8 Supercharged",
+      "disp": "5.4L",
+      "drive": "RWD",
+      "seats": 4,
+      "body": "Coupe",
+      "trans": "6-speed",
+      "weight": 3900,
+      "zero60": 4.2,
+      "wheel": 19,
+      "ride": 4,
+      "tire": 0,
+      "swatches": [
+        "111111",
+        "E0E0E0",
+        "1565C0",
+        "F9A825",
+        "C62828"
+      ],
+      "gears": {
+        "ratios": [
+          2.97,
+          1.78,
+          1.3,
+          1.0,
+          0.8,
+          0.63
+        ],
+        "final": 3.31,
+        "source": "real-world-reference (approximate production ratios, not original game data)"
+      },
+      "make": "Ford",
+      "dealer_class": "OE",
+      "eo": "Front",
+      "mo": 0
+    },
+    {
+      "id": 69,
+      "name": "WD-40 SEMA Mustang",
+      "cat": 104,
+      "locs": [
+        400
+      ],
+      "cash": 88000,
+      "points": 170,
+      "grade": "Class A",
+      "year": 2011,
+      "engine": "5.0L V8",
+      "disp": "5.0L",
+      "drive": "RWD",
+      "seats": 4,
+      "body": "Coupe",
+      "trans": "6-speed",
+      "weight": 3900,
+      "zero60": 4.5,
+      "wheel": 20,
+      "ride": 4,
+      "tire": 0,
+      "swatches": [
+        "111111",
+        "E0E0E0",
+        "1565C0",
+        "F9A825",
+        "C62828"
+      ],
+      "gears": {
+        "ratios": [
+          3.01,
+          2.07,
+          1.43,
+          1.0,
+          0.84,
+          0.57
+        ],
+        "final": 3.73,
+        "source": "real-world-reference (approximate production ratios, not original game data)"
+      },
+      "make": "Ford",
+      "dealer_class": "OE",
+      "eo": "Front",
+      "mo": 0
+    },
+    {
+      "id": 70,
+      "name": "Import vs Domestic Challenger",
+      "cat": 3,
+      "locs": [
+        300,
+        400,
+        500
+      ],
+      "cash": -1,
+      "points": 600,
+      "grade": "Class C",
+      "year": 1970,
+      "engine": "7.0L V8",
+      "disp": "7.0L",
+      "drive": "RWD",
+      "seats": 4,
+      "body": "Coupe",
+      "trans": "4-speed",
+      "weight": 3600,
+      "zero60": 5.9,
+      "wheel": 15,
+      "ride": 5,
+      "tire": 0,
+      "swatches": [
+        "111111",
+        "E0E0E0",
+        "1565C0",
+        "F9A825",
+        "C62828"
+      ],
+      "gears": {
+        "ratios": [
+          2.44,
+          1.77,
+          1.38,
+          1.0,
+          0.0,
+          0.0
+        ],
+        "final": 3.54,
+        "source": "real-world-reference (approximate production ratios, not original game data)"
+      },
+      "make": "Dodge",
+      "dealer_class": "Trophy",
+      "eo": "Front",
+      "mo": 0,
+      "class_basis": "Import vs Domestic Battle trophy livery car (logo + 'The Champ'); Trophy Cars"
+    },
+    {
+      "id": 71,
+      "name": "Import vs Domestic 240SX",
+      "cat": 3,
+      "locs": [
+        300,
+        400,
+        500
+      ],
+      "cash": -1,
+      "points": 600,
+      "grade": "Class B",
+      "year": 1990,
+      "engine": "2.4L I4",
+      "disp": "2.4L",
+      "drive": "RWD",
+      "seats": 4,
+      "body": "Coupe",
+      "trans": "5-speed",
+      "weight": 2700,
+      "zero60": 7.5,
+      "wheel": 17,
+      "ride": 2,
+      "tire": 0,
+      "swatches": [
+        "111111",
+        "E0E0E0",
+        "F9A825",
+        "C62828",
+        "1565C0"
+      ],
+      "gears": {
+        "ratios": [
+          3.321,
+          1.902,
+          1.308,
+          1.0,
+          0.759,
+          0.0
+        ],
+        "final": 4.083,
+        "source": "original-posted: nittolegends.com forum thread 81812 \"All You Need - Stock Ratios\" (Wayback Machine snapshot 2012-07-04) [thread label: \"Nissan 240SX\"]",
+        "thread_label": "Nissan 240SX"
+      },
+      "make": "Nissan",
+      "dealer_class": "Trophy",
+      "eo": "Front",
+      "mo": 0,
+      "class_basis": "Import vs Domestic Battle trophy livery car; Trophy Cars"
+    },
+    {
+      "id": 72,
+      "name": "Grand National",
+      "cat": 114,
+      "locs": [
+        300
+      ],
+      "cash": 46000,
+      "points": 88,
+      "grade": "Class B",
+      "year": 1987,
+      "engine": "3.8L V6 Turbo",
+      "disp": "3.8L",
+      "drive": "RWD",
+      "seats": 4,
+      "body": "Coupe",
+      "trans": "4-speed",
+      "weight": 3400,
+      "zero60": 4.9,
+      "wheel": 15,
+      "ride": 5,
+      "tire": 0,
+      "swatches": [
+        "111111",
+        "E0E0E0",
+        "1565C0",
+        "F9A825",
+        "C62828"
+      ],
+      "gears": {
+        "ratios": [
+          2.74,
+          1.57,
+          1.0,
+          0.67,
+          0.0,
+          0.0
+        ],
+        "final": 3.42,
+        "source": "real-world-reference (approximate production ratios, not original game data)"
+      },
+      "make": "Buick",
+      "dealer_class": "OE",
+      "eo": "Front",
+      "mo": 0
+    },
+    {
+      "id": 73,
+      "name": "Mazda RX-7 (1985)",
+      "make": "Mazda",
+      "dealer_class": "OE",
+      "year": 1985,
+      "engine": "1.1L Rotary",
+      "disp": "1.1L",
+      "drive": "RWD",
+      "seats": 2,
+      "body": "Coupe",
+      "trans": "5-speed",
+      "weight": 2400,
+      "zero60": 7.8,
+      "wheel": 14,
+      "ride": 3,
+      "tire": 0,
+      "swatches": [
+        "9E9E9E",
+        "E0E0E0",
+        "111111",
+        "1565C0",
+        "C62828"
+      ],
+      "locs": [
+        200,
+        300
+      ],
+      "cash": 19000,
+      "points": 36,
+      "grade": "Class D",
+      "eo": "Front",
+      "mo": 0,
+      "cat": 110,
+      "gears": {
+        "ratios": [
+          3.32,
+          1.9,
+          1.31,
+          1.0,
+          0.76,
+          0
+        ],
+        "final": 4.08,
+        "source": "real-world reference: generic 5-speed manual (placeholder ratios for the added car, not recovered original data)"
+      }
+    },
+    {
+      "id": 74,
+      "name": "Honda CRX Si",
+      "cat": 106,
+      "locs": [
+        100
+      ],
+      "cash": 4500,
+      "points": 8,
+      "grade": "Class D",
+      "year": 1991,
+      "engine": "1.6L I4",
+      "disp": "1.6L",
+      "drive": "FWD",
+      "seats": 4,
+      "body": "Hatchback",
+      "trans": "5-speed",
+      "weight": 2100,
+      "zero60": 8.6,
+      "wheel": 15,
+      "ride": 3,
+      "tire": 0,
+      "swatches": [
+        "111111",
+        "C62828",
+        "1565C0",
+        "F9A825",
+        "E0E0E0"
+      ],
+      "gears": {
+        "ratios": [
+          3.25,
+          1.894,
+          1.259,
+          0.937,
+          0.771,
+          0.0
+        ],
+        "final": 4.25,
+        "source": "real-world-reference (approximate production ratios, not original game data)"
+      },
+      "make": "Honda",
+      "dealer_class": "OE",
+      "eo": "Front",
+      "mo": 0
+    },
+    {
+      "id": 75,
+      "name": "Dodge Charger R/T (1969)",
+      "cat": 107,
+      "locs": [
+        200
+      ],
+      "cash": 27000,
+      "points": 50,
+      "grade": "Class C",
+      "year": 1969,
+      "engine": "7.0L V8",
+      "disp": "7.0L",
+      "drive": "RWD",
+      "seats": 4,
+      "body": "Coupe",
+      "trans": "4-speed",
+      "weight": 3900,
+      "zero60": 5.3,
+      "wheel": 18,
+      "ride": 4,
+      "tire": 0,
+      "swatches": [
+        "111111",
+        "E0E0E0",
+        "1565C0",
+        "F9A825",
+        "C62828"
+      ],
+      "gears": {
+        "ratios": [
+          3.587,
+          2.19,
+          1.405,
+          1.0,
+          0.78,
+          0.0
+        ],
+        "final": 2.82,
+        "source": "real-world-reference (approximate production ratios, not original game data)"
+      },
+      "make": "Dodge",
+      "dealer_class": "OE",
+      "eo": "Front",
+      "mo": 0
+    },
+    {
+      "id": 76,
+      "name": "Honda Civic Si",
+      "cat": 106,
+      "locs": [
+        200
+      ],
+      "cash": 21000,
+      "points": 40,
+      "grade": "Class C",
+      "year": 2008,
+      "engine": "2.0L I4",
+      "disp": "2.0L",
+      "drive": "FWD",
+      "seats": 4,
+      "body": "Sedan",
+      "trans": "6-speed",
+      "weight": 3000,
+      "zero60": 6.9,
+      "wheel": 17,
+      "ride": 3,
+      "tire": 0,
+      "swatches": [
+        "111111",
+        "C62828",
+        "1565C0",
+        "E0E0E0",
+        "F9A825"
+      ],
+      "gears": {
+        "ratios": [
+          3.266,
+          2.13,
+          1.517,
+          1.147,
+          0.921,
+          0.738
+        ],
+        "final": 4.389,
+        "source": "real-world-reference (approximate production ratios, not original game data)"
+      },
+      "make": "Honda",
+      "dealer_class": "OE",
+      "eo": "Front",
+      "mo": 0
+    },
+    {
+      "id": 77,
+      "name": "Volkswagen Corrado",
+      "cat": 113,
+      "locs": [
+        200
+      ],
+      "cash": 18000,
+      "points": 34,
+      "grade": "Class C",
+      "year": 1993,
+      "engine": "2.8L VR6",
+      "disp": "2.8L",
+      "drive": "FWD",
+      "seats": 4,
+      "body": "Hatchback",
+      "trans": "5-speed",
+      "weight": 2700,
+      "zero60": 6.9,
+      "wheel": 16,
+      "ride": 2,
+      "tire": 0,
+      "swatches": [
+        "111111",
+        "C62828",
+        "1565C0",
+        "E0E0E0",
+        "F9A825"
+      ],
+      "gears": {
+        "ratios": [
+          3.45,
+          2.12,
+          1.46,
+          1.13,
+          0.91,
+          0.0
+        ],
+        "final": 3.67,
+        "source": "real-world-reference (approximate production ratios, not original game data)"
+      },
+      "make": "Volkswagen",
+      "dealer_class": "OE",
+      "eo": "Front",
+      "mo": 0
+    },
+    {
+      "id": 78,
+      "name": "Ford SVT Lightning",
+      "make": "Ford",
+      "dealer_class": "OE",
+      "year": 2003,
+      "engine": "5.4L V8 Supercharged",
+      "disp": "5.4L",
+      "drive": "RWD",
+      "seats": 2,
+      "body": "Truck",
+      "trans": "4-speed",
+      "weight": 4700,
+      "zero60": 5.2,
+      "wheel": 18,
+      "ride": 4,
+      "tire": 0,
+      "swatches": [
+        "9E9E9E",
+        "E0E0E0",
+        "111111",
+        "1565C0",
+        "C62828"
+      ],
+      "locs": [
+        200,
+        300,
+        400
+      ],
+      "cash": 34000,
+      "points": 64,
+      "grade": "Class B",
+      "eo": "Front",
+      "mo": 0,
+      "cat": 104,
+      "gears": {
+        "ratios": [
+          2.74,
+          1.55,
+          1.0,
+          0.67,
+          0,
+          0
+        ],
+        "final": 3.08,
+        "source": "real-world reference: generic 4-speed automatic (placeholder ratios for the added car, not recovered original data)"
+      },
+      "logo_missing": true
+    },
+    {
+      "id": 79,
+      "name": "Plymouth Cuda",
+      "make": "Plymouth",
+      "dealer_class": "OE",
+      "year": 1970,
+      "engine": "7.0L V8",
+      "disp": "7.0L",
+      "drive": "RWD",
+      "seats": 4,
+      "body": "Coupe",
+      "trans": "4-speed",
+      "weight": 3600,
+      "zero60": 5.5,
+      "wheel": 15,
+      "ride": 3,
+      "tire": 0,
+      "swatches": [
+        "9E9E9E",
+        "E0E0E0",
+        "111111",
+        "1565C0",
+        "C62828"
+      ],
+      "locs": [
+        300,
+        400,
+        500
+      ],
+      "cash": 72000,
+      "points": 130,
+      "grade": "Class B",
+      "eo": "Front",
+      "mo": 0,
+      "cat": 118,
+      "gears": {
+        "ratios": [
+          2.52,
+          1.52,
+          1.0,
+          0.7,
+          0,
+          0
+        ],
+        "final": 3.55,
+        "source": "real-world reference: generic 4-speed manual (placeholder ratios for the added car, not recovered original data)"
+      }
+    },
+    {
+      "id": 80,
+      "name": "Plymouth Road Runner",
+      "make": "Plymouth",
+      "dealer_class": "OE",
+      "year": 1969,
+      "engine": "6.3L V8",
+      "disp": "6.3L",
+      "drive": "RWD",
+      "seats": 4,
+      "body": "Coupe",
+      "trans": "4-speed",
+      "weight": 3700,
+      "zero60": 5.6,
+      "wheel": 15,
+      "ride": 3,
+      "tire": 0,
+      "swatches": [
+        "9E9E9E",
+        "E0E0E0",
+        "111111",
+        "1565C0",
+        "C62828"
+      ],
+      "locs": [
+        200,
+        300,
+        400
+      ],
+      "cash": 45000,
+      "points": 88,
+      "grade": "Class B",
+      "eo": "Front",
+      "mo": 0,
+      "cat": 118,
+      "gears": {
+        "ratios": [
+          2.52,
+          1.52,
+          1.0,
+          0.7,
+          0,
+          0
+        ],
+        "final": 3.55,
+        "source": "real-world reference: generic 4-speed manual (placeholder ratios for the added car, not recovered original data)"
+      }
+    },
+    {
+      "id": 81,
+      "name": "Dodge RAM SRT10",
+      "make": "Dodge",
+      "dealer_class": "OE",
+      "year": 2006,
+      "engine": "8.3L V10",
+      "disp": "8.3L",
+      "drive": "RWD",
+      "seats": 2,
+      "body": "Truck",
+      "trans": "6-speed",
+      "weight": 5100,
+      "zero60": 4.9,
+      "wheel": 20,
+      "ride": 4,
+      "tire": 0,
+      "swatches": [
+        "9E9E9E",
+        "E0E0E0",
+        "111111",
+        "1565C0",
+        "C62828"
+      ],
+      "locs": [
+        300,
+        400
+      ],
+      "cash": 52000,
+      "points": 98,
+      "grade": "Class B",
+      "eo": "Front",
+      "mo": 0,
+      "cat": 107,
+      "gears": {
+        "ratios": [
+          3.54,
+          2.1,
+          1.48,
+          1.14,
+          0.92,
+          0.75
+        ],
+        "final": 3.9,
+        "source": "real-world reference: generic 6-speed manual (placeholder ratios for the added car, not recovered original data)"
+      }
+    },
+    {
+      "id": 82,
+      "name": "Chevrolet C10",
+      "make": "Chevrolet",
+      "dealer_class": "OE",
+      "year": 1972,
+      "engine": "5.7L V8",
+      "disp": "5.7L",
+      "drive": "RWD",
+      "seats": 3,
+      "body": "Truck",
+      "trans": "4-speed",
+      "weight": 3900,
+      "zero60": 8.5,
+      "wheel": 16,
+      "ride": 4,
+      "tire": 0,
+      "swatches": [
+        "9E9E9E",
+        "E0E0E0",
+        "111111",
+        "1565C0",
+        "C62828"
+      ],
+      "locs": [
+        100,
+        200
+      ],
+      "cash": 16000,
+      "points": 30,
+      "grade": "Class D",
+      "eo": "Front",
+      "mo": 0,
+      "cat": 105,
+      "gears": {
+        "ratios": [
+          2.52,
+          1.52,
+          1.0,
+          0.7,
+          0,
+          0
+        ],
+        "final": 3.55,
+        "source": "real-world reference: generic 4-speed manual (placeholder ratios for the added car, not recovered original data)"
+      }
+    },
+    {
+      "id": 83,
+      "name": "Chevrolet S-10",
+      "make": "Chevrolet",
+      "dealer_class": "OE",
+      "year": 2002,
+      "engine": "4.3L V6",
+      "disp": "4.3L",
+      "drive": "RWD",
+      "seats": 2,
+      "body": "Truck",
+      "trans": "5-speed",
+      "weight": 3300,
+      "zero60": 8.0,
+      "wheel": 16,
+      "ride": 4,
+      "tire": 0,
+      "swatches": [
+        "9E9E9E",
+        "E0E0E0",
+        "111111",
+        "1565C0",
+        "C62828"
+      ],
+      "locs": [
+        100,
+        200
+      ],
+      "cash": 15000,
+      "points": 28,
+      "grade": "Class D",
+      "eo": "Front",
+      "mo": 0,
+      "cat": 105,
+      "gears": {
+        "ratios": [
+          3.32,
+          1.9,
+          1.31,
+          1.0,
+          0.76,
+          0
+        ],
+        "final": 4.08,
+        "source": "real-world reference: generic 5-speed manual (placeholder ratios for the added car, not recovered original data)"
+      }
+    },
+    {
+      "id": 84,
+      "name": "Volkswagen GLI",
+      "cat": 113,
+      "locs": [
+        200
+      ],
+      "cash": 17500,
+      "points": 35,
+      "grade": "Class D",
+      "year": 2006,
+      "engine": "2.0L I4 Turbo",
+      "disp": "2.0L",
+      "drive": "FWD",
+      "seats": 4,
+      "body": "Sedan",
+      "trans": "6-speed",
+      "weight": 3200,
+      "zero60": 7.0,
+      "wheel": 17,
+      "ride": 3,
+      "tire": 0,
+      "swatches": [
+        "111111",
+        "C62828",
+        "1565C0",
+        "F9A825",
+        "E0E0E0"
+      ],
+      "gears": {
+        "ratios": [
+          3.357,
+          2.087,
+          1.469,
+          1.15,
+          0.921,
+          0.788
+        ],
+        "final": 3.273,
+        "source": "real-world-reference (approximate production ratios, not original game data)"
+      },
+      "make": "Volkswagen",
+      "dealer_class": "OE",
+      "eo": "Front",
+      "mo": 0
+    },
+    {
+      "id": 85,
+      "name": "Pontiac Firebird Trans Am (1971)",
+      "make": "Pontiac",
+      "dealer_class": "OE",
+      "year": 1971,
+      "engine": "7.5L V8",
+      "disp": "7.5L",
+      "drive": "RWD",
+      "seats": 4,
+      "body": "Coupe",
+      "trans": "4-speed",
+      "weight": 3600,
+      "zero60": 5.4,
+      "wheel": 15,
+      "ride": 3,
+      "tire": 0,
+      "swatches": [
+        "9E9E9E",
+        "E0E0E0",
+        "111111",
+        "1565C0",
+        "C62828"
+      ],
+      "locs": [
+        300,
+        400,
+        500
+      ],
+      "cash": 58000,
+      "points": 108,
+      "grade": "Class B",
+      "eo": "Front",
+      "mo": 0,
+      "cat": 112,
+      "gears": {
+        "ratios": [
+          2.52,
+          1.52,
+          1.0,
+          0.7,
+          0,
+          0
+        ],
+        "final": 3.55,
+        "source": "real-world reference: generic 4-speed manual (placeholder ratios for the added car, not recovered original data)"
+      }
+    },
+    {
+      "id": 86,
+      "name": "X Motorsports Drag Spec Camaro",
+      "cat": 2,
+      "locs": [
+        400
+      ],
+      "cash": -1,
+      "points": 230,
+      "grade": "Class S",
+      "year": 2011,
+      "engine": "7.0L V8 Drag",
+      "disp": "7.0L",
+      "drive": "RWD",
+      "seats": 2,
+      "body": "Coupe",
+      "trans": "5-speed",
+      "weight": 3600,
+      "zero60": 3.8,
+      "wheel": 20,
+      "ride": 6,
+      "tire": 0,
+      "swatches": [
+        "111111",
+        "E0E0E0",
+        "1565C0",
+        "F9A825",
+        "C62828"
+      ],
+      "gears": {
+        "ratios": [
+          2.97,
+          2.07,
+          1.43,
+          1.0,
+          0.74,
+          0.0
+        ],
+        "final": 4.1,
+        "source": "placeholder (no stock data found)"
+      },
+      "make": "Chevrolet",
+      "dealer_class": "Premium",
+      "class_basis": "inferred: turn-key drag special named after a game parts brand (X Motorsports); not a stock OE model",
+      "eo": "Front",
+      "mo": 0
+    },
+    {
+      "id": 87,
+      "name": "Mitsubishi Lancer Evolution X",
+      "cat": 103,
+      "locs": [
+        300
+      ],
+      "cash": 52000,
+      "points": 98,
+      "grade": "Class A",
+      "year": 2008,
+      "engine": "2.0L I4 Turbo",
+      "disp": "2.0L",
+      "drive": "AWD",
+      "seats": 4,
+      "body": "Sedan",
+      "trans": "5-speed",
+      "weight": 3500,
+      "zero60": 4.6,
+      "wheel": 18,
+      "ride": 5,
+      "tire": 0,
+      "swatches": [
+        "111111",
+        "C62828",
+        "1565C0",
+        "E0E0E0",
+        "F9A825"
+      ],
+      "gears": {
+        "ratios": [
+          2.857,
+          1.95,
+          1.407,
+          1.031,
+          0.72,
+          0.0
+        ],
+        "final": 4.687,
+        "source": "real-world-reference (approximate production ratios, not original game data)"
+      },
+      "make": "Mitsubishi",
+      "dealer_class": "OE",
+      "eo": "Front",
+      "mo": 0
+    },
+    {
+      "id": 88,
+      "name": "Mitsubishi Eclipse",
+      "cat": 103,
+      "locs": [
+        300
+      ],
+      "cash": 40000,
+      "points": 76,
+      "grade": "Class B",
+      "year": 2009,
+      "engine": "3.8L V6",
+      "disp": "3.8L",
+      "drive": "FWD",
+      "seats": 4,
+      "body": "Coupe",
+      "trans": "6-speed",
+      "weight": 3500,
+      "zero60": 5.9,
+      "wheel": 18,
+      "ride": 3,
+      "tire": 0,
+      "swatches": [
+        "111111",
+        "C62828",
+        "1565C0",
+        "E0E0E0",
+        "F9A825"
+      ],
+      "gears": {
+        "ratios": [
+          3.769,
+          2.087,
+          1.324,
+          0.977,
+          0.975,
+          0.814
+        ],
+        "final": 3.238,
+        "source": "real-world-reference (approximate production ratios, not original game data)"
+      },
+      "make": "Mitsubishi",
+      "dealer_class": "OE",
+      "eo": "Front",
+      "mo": 0
+    },
+    {
+      "id": 89,
+      "name": "Subaru WRX STI",
+      "cat": 116,
+      "locs": [
+        300
+      ],
+      "cash": 50000,
+      "points": 95,
+      "grade": "Class A",
+      "year": 2011,
+      "engine": "2.5L Flat-4 Turbo",
+      "disp": "2.5L",
+      "drive": "AWD",
+      "seats": 4,
+      "body": "Sedan",
+      "trans": "6-speed",
+      "weight": 3400,
+      "zero60": 4.7,
+      "wheel": 18,
+      "ride": 5,
+      "tire": 0,
+      "swatches": [
+        "111111",
+        "C62828",
+        "1565C0",
+        "E0E0E0",
+        "F9A825"
+      ],
+      "gears": {
+        "ratios": [
+          3.583,
+          2.022,
+          1.444,
+          1.111,
+          0.907,
+          0.707
+        ],
+        "final": 3.9,
+        "source": "real-world-reference (approximate production ratios, not original game data)"
+      },
+      "make": "Subaru",
+      "dealer_class": "OE",
+      "eo": "Front",
+      "mo": 0
+    },
+    {
+      "id": 90,
+      "name": "McLaren MP4-12C",
+      "cat": 115,
+      "locs": [
+        500
+      ],
+      "cash": 650000,
+      "points": 1200,
+      "grade": "Class S",
+      "year": 2012,
+      "engine": "3.8L V8 Twin-Turbo",
+      "disp": "3.8L",
+      "drive": "RWD",
+      "seats": 2,
+      "body": "Coupe",
+      "trans": "7-speed",
+      "weight": 3000,
+      "zero60": 3.1,
+      "wheel": 20,
+      "ride": 2,
+      "tire": 0,
+      "swatches": [
+        "111111",
+        "C62828",
+        "1565C0",
+        "E0E0E0",
+        "F9A825"
+      ],
+      "gears": {
+        "ratios": [
+          3.857,
+          2.303,
+          1.603,
+          1.179,
+          0.882,
+          0.681
+        ],
+        "final": 3.636,
+        "source": "real-world-reference (approximate production ratios, not original game data) (6 of the 7 ratios; client engine has 6 gear slots)"
+      },
+      "make": "McLaren",
+      "dealer_class": "OE",
+      "eo": "Mid",
+      "mo": 0
+    },
+    {
+      "id": 91,
+      "name": "Subaru WRX STI",
+      "cat": 116,
+      "locs": [
+        400
+      ],
+      "cash": 100000,
+      "points": 190,
+      "grade": "Class A",
+      "year": 2013,
+      "engine": "2.5L Flat-4 Turbo",
+      "disp": "2.5L",
+      "drive": "AWD",
+      "seats": 4,
+      "body": "Sedan",
+      "trans": "6-speed",
+      "weight": 3400,
+      "zero60": 4.5,
+      "wheel": 18,
+      "ride": 5,
+      "tire": 0,
+      "swatches": [
+        "111111",
+        "C62828",
+        "1565C0",
+        "E0E0E0",
+        "F9A825"
+      ],
+      "gears": {
+        "ratios": [
+          3.583,
+          2.022,
+          1.444,
+          1.111,
+          0.907,
+          0.707
+        ],
+        "final": 3.9,
+        "source": "real-world-reference (approximate production ratios, not original game data)"
+      },
+      "make": "Subaru",
+      "dealer_class": "OE",
+      "eo": "Front",
+      "mo": 0
+    },
+    {
+      "id": 92,
+      "name": "Subaru WRX STI",
+      "cat": 116,
+      "locs": [
+        400
+      ],
+      "cash": 95000,
+      "points": 180,
+      "grade": "Class A",
+      "year": 2012,
+      "engine": "2.5L Flat-4 Turbo",
+      "disp": "2.5L",
+      "drive": "AWD",
+      "seats": 4,
+      "body": "Sedan",
+      "trans": "6-speed",
+      "weight": 3400,
+      "zero60": 4.6,
+      "wheel": 18,
+      "ride": 5,
+      "tire": 0,
+      "swatches": [
+        "111111",
+        "C62828",
+        "1565C0",
+        "E0E0E0",
+        "F9A825"
+      ],
+      "gears": {
+        "ratios": [
+          3.583,
+          2.022,
+          1.444,
+          1.111,
+          0.907,
+          0.707
+        ],
+        "final": 3.9,
+        "source": "real-world-reference (approximate production ratios, not original game data)"
+      },
+      "make": "Subaru",
+      "dealer_class": "OE",
+      "eo": "Front",
+      "mo": 0
+    },
+    {
+      "id": 94,
+      "name": "Hellion Mustang",
+      "cat": 2,
+      "locs": [
+        400
+      ],
+      "cash": -1,
+      "points": 250,
+      "grade": "Class S",
+      "year": 2010,
+      "engine": "5.4L V8 Turbo",
+      "disp": "5.4L",
+      "drive": "RWD",
+      "seats": 2,
+      "body": "Coupe",
+      "trans": "6-speed",
+      "weight": 3700,
+      "zero60": 3.9,
+      "wheel": 20,
+      "ride": 5,
+      "tire": 0,
+      "swatches": [
+        "111111",
+        "E0E0E0",
+        "1565C0",
+        "F9A825",
+        "C62828"
+      ],
+      "gears": {
+        "ratios": [
+          2.97,
+          1.78,
+          1.3,
+          1.0,
+          0.8,
+          0.63
+        ],
+        "final": 3.31,
+        "source": "real-world-reference (approximate production ratios, not original game data)"
+      },
+      "make": "Ford",
+      "dealer_class": "Premium",
+      "class_basis": "inferred: one-off tuner car (Hellion Power Systems '93 Mustang LX, news post 555 at Vista Heights)",
+      "eo": "Front",
+      "mo": 0
+    },
+    {
+      "id": 95,
+      "name": "2012 Scion tC",
+      "make": "Scion",
+      "dealer_class": "OE",
+      "year": 2012,
+      "engine": "2.5L I4",
+      "disp": "2.5L",
+      "drive": "FWD",
+      "seats": 5,
+      "body": "Coupe",
+      "trans": "6-speed",
+      "weight": 3100,
+      "zero60": 7.0,
+      "wheel": 18,
+      "ride": 3,
+      "tire": 0,
+      "swatches": [
+        "9E9E9E",
+        "E0E0E0",
+        "111111",
+        "1565C0",
+        "C62828"
+      ],
+      "locs": [
+        100,
+        200
+      ],
+      "cash": 17000,
+      "points": 32,
+      "grade": "Class C",
+      "eo": "Front",
+      "mo": 0,
+      "cat": 108,
+      "gears": {
+        "ratios": [
+          3.54,
+          2.1,
+          1.48,
+          1.14,
+          0.92,
+          0.75
+        ],
+        "final": 3.9,
+        "source": "real-world reference: generic 6-speed manual (placeholder ratios for the added car, not recovered original data)"
+      }
+    },
+    {
+      "id": 97,
+      "name": "Dodge Charger SRT8",
+      "cat": 107,
+      "locs": [
+        200
+      ],
+      "cash": 32000,
+      "points": 60,
+      "grade": "Class B",
+      "year": 2006,
+      "engine": "6.1L V8",
+      "disp": "6.1L",
+      "drive": "RWD",
+      "seats": 4,
+      "body": "Sedan",
+      "trans": "5-speed",
+      "weight": 4200,
+      "zero60": 5.1,
+      "wheel": 20,
+      "ride": 4,
+      "tire": 0,
+      "swatches": [
+        "111111",
+        "E0E0E0",
+        "1565C0",
+        "F9A825",
+        "C62828"
+      ],
+      "gears": {
+        "ratios": [
+          3.59,
+          2.19,
+          1.41,
+          1.0,
+          0.78,
+          0.0
+        ],
+        "final": 3.06,
+        "source": "real-world-reference (approximate production ratios, not original game data)"
+      },
+      "make": "Dodge",
+      "dealer_class": "OE",
+      "eo": "Front",
+      "mo": 0
+    },
+    {
+      "id": 98,
+      "name": "McLaren MP4-12C (1st Place)",
+      "cat": 3,
+      "locs": [
+        500
+      ],
+      "cash": -1,
+      "points": 1300,
+      "grade": "Class S",
+      "year": 2013,
+      "engine": "3.8L V8 Twin-Turbo",
+      "disp": "3.8L",
+      "drive": "RWD",
+      "seats": 2,
+      "body": "Coupe",
+      "trans": "7-speed",
+      "weight": 3000,
+      "zero60": 3.0,
+      "wheel": 20,
+      "ride": 2,
+      "tire": 0,
+      "swatches": [
+        "111111",
+        "C62828",
+        "1565C0",
+        "E0E0E0",
+        "D4AF37"
+      ],
+      "gears": {
+        "ratios": [
+          3.857,
+          2.303,
+          1.603,
+          1.179,
+          0.882,
+          0.681
+        ],
+        "final": 3.636,
+        "source": "real-world-reference (approximate production ratios, not original game data) (6 of the 7 ratios; client engine has 6 gear slots)"
+      },
+      "make": "McLaren",
+      "dealer_class": "Trophy",
+      "eo": "Mid",
+      "mo": 0,
+      "class_basis": "'1st place' medal logo + white/green livery on the MP4-12C; placed in Trophy Cars (inferred)"
+    },
+    {
+      "id": 99,
+      "name": "Toyota Corolla GT-S",
+      "cat": 109,
+      "locs": [
+        300
+      ],
+      "cash": 45000,
+      "points": 85,
+      "grade": "Class B",
+      "year": 1986,
+      "engine": "1.6L I4",
+      "disp": "1.6L",
+      "drive": "RWD",
+      "seats": 4,
+      "body": "Hatchback",
+      "trans": "5-speed",
+      "weight": 2200,
+      "zero60": 8.5,
+      "wheel": 17,
+      "ride": 3,
+      "tire": 0,
+      "swatches": [
+        "111111",
+        "E0E0E0",
+        "F9A825",
+        "C62828",
+        "1565C0"
+      ],
+      "gears": {
+        "ratios": [
+          3.167,
+          2.045,
+          1.481,
+          1.167,
+          0.979,
+          0.815
+        ],
+        "final": 4.529,
+        "source": "real-world-reference (approximate production ratios, not original game data)"
+      },
+      "make": "Toyota",
+      "dealer_class": "OE",
+      "eo": "Front",
+      "mo": 0
+    },
+    {
+      "id": 100,
+      "name": "Chevrolet Corvette (C5)",
+      "cat": 105,
+      "locs": [
+        400,
+        500
+      ],
+      "cash": 115000,
+      "points": 220,
+      "grade": "Class A",
+      "year": 2004,
+      "engine": "5.7L V8",
+      "disp": "5.7L",
+      "drive": "RWD",
+      "seats": 2,
+      "body": "Coupe",
+      "trans": "6-speed",
+      "weight": 3250,
+      "zero60": 4.8,
+      "wheel": 19,
+      "ride": 2,
+      "tire": 0,
+      "swatches": [
+        "111111",
+        "C62828",
+        "1565C0",
+        "E0E0E0",
+        "F9A825"
+      ],
+      "gears": {
+        "ratios": [
+          2.97,
+          2.07,
+          1.43,
+          1.0,
+          0.71,
+          0.57
+        ],
+        "final": 3.42,
+        "source": "original-posted: nittolegends.com forum thread 81812 \"All You Need - Stock Ratios\" (Wayback Machine snapshot 2012-07-04) [thread label: \"CORVETTE\"]",
+        "thread_label": "CORVETTE"
+      },
+      "make": "Chevrolet",
+      "dealer_class": "OE",
+      "eo": "Front",
+      "mo": 0
+    },
+    {
+      "id": 101,
+      "name": "McLaren SLR",
+      "cat": 115,
+      "locs": [
+        500
+      ],
+      "cash": 800000,
+      "points": 1400,
+      "grade": "Class S",
+      "year": 2006,
+      "engine": "5.4L V8 Supercharged",
+      "disp": "5.4L",
+      "drive": "RWD",
+      "seats": 2,
+      "body": "Coupe",
+      "trans": "5-speed",
+      "weight": 3900,
+      "zero60": 3.8,
+      "wheel": 20,
+      "ride": 2,
+      "tire": 0,
+      "swatches": [
+        "111111",
+        "C62828",
+        "1565C0",
+        "E0E0E0",
+        "F9A825"
+      ],
+      "gears": {
+        "ratios": [
+          3.857,
+          2.303,
+          1.603,
+          1.179,
+          0.882,
+          0.681
+        ],
+        "final": 3.636,
+        "source": "real-world-reference (approximate production ratios, not original game data) (6 of the 7 ratios; client engine has 6 gear slots)"
+      },
+      "make": "McLaren",
+      "dealer_class": "OE",
+      "eo": "Mid",
+      "mo": 0,
+      "basis": "art is a Mercedes SLR McLaren, logo 'McLaren Automotive'; named McLaren SLR (inferred)"
+    },
+    {
+      "id": 102,
+      "name": "McLaren SLR 722",
+      "cat": 115,
+      "locs": [
+        500
+      ],
+      "cash": 850000,
+      "points": 1500,
+      "grade": "Class S",
+      "year": 2007,
+      "engine": "5.4L V8 Supercharged",
+      "disp": "5.4L",
+      "drive": "RWD",
+      "seats": 2,
+      "body": "Coupe",
+      "trans": "5-speed",
+      "weight": 3800,
+      "zero60": 3.6,
+      "wheel": 20,
+      "ride": 2,
+      "tire": 0,
+      "swatches": [
+        "111111",
+        "C62828",
+        "1565C0",
+        "E0E0E0",
+        "F9A825"
+      ],
+      "gears": {
+        "ratios": [
+          3.857,
+          2.303,
+          1.603,
+          1.179,
+          0.882,
+          0.681
+        ],
+        "final": 3.636,
+        "source": "real-world-reference (approximate production ratios, not original game data) (6 of the 7 ratios; client engine has 6 gear slots)"
+      },
+      "make": "McLaren",
+      "dealer_class": "OE",
+      "eo": "Mid",
+      "mo": 0,
+      "basis": "art is a Mercedes SLR McLaren, logo 'McLaren Automotive'; named SLR 722 variant (inferred)"
+    },
+    {
+      "id": 104,
+      "name": "Dodge Challenger Mopar",
+      "make": "Dodge",
+      "dealer_class": "Premium",
+      "year": 1970,
+      "engine": "7.0L V8",
+      "disp": "7.0L",
+      "drive": "RWD",
+      "seats": 4,
+      "body": "Coupe",
+      "trans": "4-speed",
+      "weight": 3700,
+      "zero60": 5.3,
+      "wheel": 15,
+      "ride": 3,
+      "tire": 0,
+      "swatches": [
+        "9E9E9E",
+        "E0E0E0",
+        "111111",
+        "1565C0",
+        "C62828"
+      ],
+      "locs": [
+        400
+      ],
+      "cash": -1,
+      "points": 420,
+      "grade": "Class B",
+      "eo": "Front",
+      "mo": 0,
+      "cat": 2,
+      "class_basis": "Mopar-liveried classic Challenger (logo 'MOPAR CHALLENGER'); Premium placement inferred",
+      "gears": {
+        "ratios": [
+          2.95,
+          1.8,
+          1.25,
+          0.95,
+          0.75,
+          0.6
+        ],
+        "final": 3.4,
+        "source": "placeholder: mock gear ratios for an added car (not sourced)"
+      }
+    },
+    {
+      "id": 105,
+      "name": "Honda Civic Type R (2000)",
+      "cat": 106,
+      "locs": [
+        300
+      ],
+      "cash": 42000,
+      "points": 80,
+      "grade": "Class B",
+      "year": 2000,
+      "engine": "1.6L I4",
+      "disp": "1.6L",
+      "drive": "FWD",
+      "seats": 4,
+      "body": "Hatchback",
+      "trans": "5-speed",
+      "weight": 2400,
+      "zero60": 6.7,
+      "wheel": 18,
+      "ride": 2,
+      "tire": 0,
+      "swatches": [
+        "111111",
+        "C62828",
+        "1565C0",
+        "E0E0E0",
+        "F9A825"
+      ],
+      "gears": {
+        "ratios": [
+          3.266,
+          2.13,
+          1.517,
+          1.147,
+          0.921,
+          0.738
+        ],
+        "final": 5.062,
+        "source": "real-world-reference (approximate production ratios, not original game data)"
+      },
+      "make": "Honda",
+      "dealer_class": "OE",
+      "eo": "Front",
+      "mo": 0
+    },
+    {
+      "id": 106,
+      "name": "Nissan Cube",
+      "cat": 111,
+      "locs": [
+        100
+      ],
+      "cash": 5500,
+      "points": 10,
+      "grade": "Class D",
+      "year": 2009,
+      "engine": "1.8L I4",
+      "disp": "1.8L",
+      "drive": "FWD",
+      "seats": 5,
+      "body": "Wagon",
+      "trans": "5-speed",
+      "weight": 2700,
+      "zero60": 9.1,
+      "wheel": 16,
+      "ride": 4,
+      "tire": 0,
+      "swatches": [
+        "111111",
+        "C62828",
+        "1565C0",
+        "F9A825",
+        "E0E0E0"
+      ],
+      "gears": {
+        "ratios": [
+          3.769,
+          2.095,
+          1.393,
+          1.029,
+          0.839,
+          0.0
+        ],
+        "final": 4.067,
+        "source": "real-world-reference (approximate production ratios, not original game data)"
+      },
+      "make": "Nissan",
+      "dealer_class": "OE",
+      "eo": "Front",
+      "mo": 0
+    },
+    {
+      "id": 107,
+      "name": "Mazda Miata",
+      "make": "Mazda",
+      "dealer_class": "OE",
+      "year": 1994,
+      "engine": "1.8L I4",
+      "disp": "1.8L",
+      "drive": "RWD",
+      "seats": 2,
+      "body": "Convertible",
+      "trans": "5-speed",
+      "weight": 2300,
+      "zero60": 8.2,
+      "wheel": 15,
+      "ride": 3,
+      "tire": 0,
+      "swatches": [
+        "9E9E9E",
+        "E0E0E0",
+        "111111",
+        "1565C0",
+        "C62828"
+      ],
+      "locs": [
+        100,
+        200
+      ],
+      "cash": 16000,
+      "points": 30,
+      "grade": "Class D",
+      "eo": "Front",
+      "mo": 0,
+      "cat": 110,
+      "gears": {
+        "ratios": [
+          3.32,
+          1.9,
+          1.31,
+          1.0,
+          0.76,
+          0
+        ],
+        "final": 4.08,
+        "source": "real-world reference: generic 5-speed manual (placeholder ratios for the added car, not recovered original data)"
+      }
+    },
+    {
+      "id": 109,
+      "name": "Dodge Viper ACR-X",
+      "cat": 107,
+      "locs": [
+        500
+      ],
+      "cash": 520000,
+      "points": 1000,
+      "grade": "Class S",
+      "year": 2010,
+      "engine": "8.4L V10",
+      "disp": "8.4L",
+      "drive": "RWD",
+      "seats": 2,
+      "body": "Coupe",
+      "trans": "6-speed",
+      "weight": 3300,
+      "zero60": 3.4,
+      "wheel": 18,
+      "ride": 2,
+      "tire": 0,
+      "swatches": [
+        "111111",
+        "C62828",
+        "1565C0",
+        "E0E0E0",
+        "F9A825"
+      ],
+      "gears": {
+        "ratios": [
+          2.26,
+          1.58,
+          1.19,
+          1.0,
+          0.77,
+          0.63
+        ],
+        "final": 3.55,
+        "source": "real-world-reference (approximate production ratios, not original game data)"
+      },
+      "make": "Dodge",
+      "dealer_class": "OE",
+      "eo": "Front",
+      "mo": 0
+    },
+    {
+      "id": 110,
+      "name": "McLaren SLR 722 GT",
+      "make": "McLaren",
+      "dealer_class": "OE",
+      "year": 2007,
+      "engine": "5.4L V8 Supercharged",
+      "disp": "5.4L",
+      "drive": "RWD",
+      "seats": 2,
+      "body": "Coupe",
+      "trans": "5-speed",
+      "weight": 3700,
+      "zero60": 3.5,
+      "wheel": 19,
+      "ride": 3,
+      "tire": 0,
+      "swatches": [
+        "9E9E9E",
+        "E0E0E0",
+        "111111",
+        "1565C0",
+        "C62828"
+      ],
+      "locs": [
+        400,
+        500
+      ],
+      "cash": 420000,
+      "points": 600,
+      "grade": "Class S",
+      "eo": "Mid",
+      "mo": 0,
+      "cat": 115,
+      "basis": "art is a Mercedes SLR McLaren (logo 'Speed ... McLaren Automotive'); named as an SLR variant, trim inferred",
+      "gears": {
+        "ratios": [
+          3.06,
+          1.63,
+          1.0,
+          0.7,
+          0,
+          0
+        ],
+        "final": 3.55,
+        "source": "real-world reference: generic 4/5-speed truck automatic (placeholder ratios for the added car, not recovered original data)"
+      }
+    },
+    {
+      "id": 111,
+      "name": "Subaru STI Year of the Dragon",
+      "cat": 3,
+      "locs": [
+        400,
+        500
+      ],
+      "cash": -1,
+      "points": 500,
+      "grade": "Class S",
+      "year": 2014,
+      "engine": "2.5L Flat-4 Turbo",
+      "disp": "2.5L",
+      "drive": "AWD",
+      "seats": 4,
+      "body": "Sedan",
+      "trans": "6-speed",
+      "weight": 3400,
+      "zero60": 4.4,
+      "wheel": 18,
+      "ride": 5,
+      "tire": 0,
+      "swatches": [
+        "111111",
+        "C62828",
+        "1565C0",
+        "E0E0E0",
+        "F9A825"
+      ],
+      "gears": {
+        "ratios": [
+          3.583,
+          2.022,
+          1.444,
+          1.111,
+          0.907,
+          0.707
+        ],
+        "final": 3.9,
+        "source": "real-world-reference (approximate production ratios, not original game data)"
+      },
+      "make": "Subaru",
+      "dealer_class": "Trophy",
+      "eo": "Front",
+      "mo": 0,
+      "class_basis": "'Year of the Dragon' STI livery (logo); placed in Trophy Cars (inferred)"
+    },
+    {
+      "id": 112,
+      "name": "Subaru STI Year of the Dragon (Red)",
+      "cat": 3,
+      "locs": [
+        400,
+        500
+      ],
+      "cash": -1,
+      "points": 500,
+      "grade": "Class S",
+      "year": 2015,
+      "engine": "2.5L Flat-4 Turbo",
+      "disp": "2.5L",
+      "drive": "AWD",
+      "seats": 4,
+      "body": "Sedan",
+      "trans": "6-speed",
+      "weight": 3400,
+      "zero60": 4.3,
+      "wheel": 18,
+      "ride": 5,
+      "tire": 0,
+      "swatches": [
+        "111111",
+        "C62828",
+        "1565C0",
+        "E0E0E0",
+        "F9A825"
+      ],
+      "gears": {
+        "ratios": [
+          3.583,
+          2.022,
+          1.444,
+          1.111,
+          0.907,
+          0.707
+        ],
+        "final": 3.9,
+        "source": "real-world-reference (approximate production ratios, not original game data)"
+      },
+      "make": "Subaru",
+      "dealer_class": "Trophy",
+      "eo": "Front",
+      "mo": 0,
+      "class_basis": "'Year of the Dragon' STI livery (logo); placed in Trophy Cars (inferred)"
+    },
+    {
+      "id": 113,
+      "name": "Scion FR-S",
+      "make": "Scion",
+      "dealer_class": "OE",
+      "year": 2013,
+      "engine": "2.0L Flat-4",
+      "disp": "2.0L",
+      "drive": "RWD",
+      "seats": 4,
+      "body": "Coupe",
+      "trans": "6-speed",
+      "weight": 2750,
+      "zero60": 6.2,
+      "wheel": 17,
+      "ride": 3,
+      "tire": 0,
+      "swatches": [
+        "9E9E9E",
+        "E0E0E0",
+        "111111",
+        "1565C0",
+        "C62828"
+      ],
+      "locs": [
+        200,
+        300
+      ],
+      "cash": 25000,
+      "points": 46,
+      "grade": "Class C",
+      "eo": "Front",
+      "mo": 0,
+      "cat": 108,
+      "gears": {
+        "ratios": [
+          3.54,
+          2.1,
+          1.48,
+          1.14,
+          0.92,
+          0.75
+        ],
+        "final": 3.9,
+        "source": "real-world reference: generic 6-speed manual (placeholder ratios for the added car, not recovered original data)"
+      }
+    },
+    {
+      "id": 114,
+      "name": "Toyota Supra (Widebody)",
+      "make": "Toyota",
+      "dealer_class": "OE",
+      "year": 1998,
+      "engine": "3.0L I6 Twin-Turbo",
+      "disp": "3.0L",
+      "drive": "RWD",
+      "seats": 4,
+      "body": "Coupe",
+      "trans": "6-speed",
+      "weight": 3400,
+      "zero60": 4.8,
+      "wheel": 18,
+      "ride": 3,
+      "tire": 0,
+      "swatches": [
+        "9E9E9E",
+        "E0E0E0",
+        "111111",
+        "1565C0",
+        "C62828"
+      ],
+      "locs": [
+        300,
+        400,
+        500
+      ],
+      "cash": 68000,
+      "points": 120,
+      "grade": "Class B",
+      "eo": "Front",
+      "mo": 0,
+      "cat": 109,
+      "gears": {
+        "ratios": [
+          3.54,
+          2.1,
+          1.48,
+          1.14,
+          0.92,
+          0.75
+        ],
+        "final": 3.9,
+        "source": "real-world reference: generic 6-speed manual (placeholder ratios for the added car, not recovered original data)"
+      }
+    },
+    {
+      "id": 115,
+      "name": "McLaren 650S",
+      "make": "McLaren",
+      "dealer_class": "OE",
+      "year": 2015,
+      "engine": "3.8L V8 Twin-Turbo",
+      "disp": "3.8L",
+      "drive": "RWD",
+      "seats": 2,
+      "body": "Coupe",
+      "trans": "7-speed",
+      "weight": 3000,
+      "zero60": 3.0,
+      "wheel": 19,
+      "ride": 3,
+      "tire": 0,
+      "swatches": [
+        "9E9E9E",
+        "E0E0E0",
+        "111111",
+        "1565C0",
+        "C62828"
+      ],
+      "locs": [
+        400,
+        500
+      ],
+      "cash": 280000,
+      "points": 420,
+      "grade": "Class S",
+      "eo": "Mid",
+      "mo": 0,
+      "cat": 115,
+      "basis": "McLaren mid-engine coupe body with unbranded McLaren emblem logo; model inferred",
+      "gears": {
+        "ratios": [
+          4.2,
+          2.6,
+          1.8,
+          1.35,
+          1.05,
+          0.85
+        ],
+        "final": 3.3,
+        "source": "real-world reference: generic 7-speed dual-clutch (placeholder ratios for the added car, not recovered original data)"
+      }
+    },
+    {
+      "id": 116,
+      "name": "Dodge Challenger 1320",
+      "make": "Dodge",
+      "dealer_class": "Premium",
+      "year": 2010,
+      "engine": "6.1L V8",
+      "disp": "6.1L",
+      "drive": "RWD",
+      "seats": 4,
+      "body": "Coupe",
+      "trans": "6-speed",
+      "weight": 4200,
+      "zero60": 4.8,
+      "wheel": 20,
+      "ride": 3,
+      "tire": 0,
+      "swatches": [
+        "9E9E9E",
+        "E0E0E0",
+        "111111",
+        "1565C0",
+        "C62828"
+      ],
+      "locs": [
+        500
+      ],
+      "cash": -1,
+      "points": 1500,
+      "grade": "Class B",
+      "eo": "Front",
+      "mo": 0,
+      "cat": 2,
+      "class_basis": "'1320 Challenger' limited edition (player site list + logo 'DODGE 1320 CHALLENGER'); Premium placement inferred",
+      "gears": {
+        "ratios": [
+          2.95,
+          1.8,
+          1.25,
+          0.95,
+          0.75,
+          0.6
+        ],
+        "final": 3.4,
+        "source": "placeholder: mock gear ratios for an added car (not sourced)"
+      }
+    },
+    {
+      "id": 117,
+      "name": "Mercedes-Benz AMG Hammer",
+      "make": "Mercedes-Benz",
+      "dealer_class": "Premium",
+      "year": 1987,
+      "engine": "5.0L V8",
+      "disp": "5.0L",
+      "drive": "RWD",
+      "seats": 4,
+      "body": "Coupe",
+      "trans": "4-speed",
+      "weight": 3400,
+      "zero60": 5.8,
+      "wheel": 17,
+      "ride": 3,
+      "tire": 0,
+      "swatches": [
+        "9E9E9E",
+        "E0E0E0",
+        "111111",
+        "1565C0",
+        "C62828"
+      ],
+      "locs": [
+        500
+      ],
+      "cash": -1,
+      "points": 800,
+      "grade": "Class B",
+      "eo": "Front",
+      "mo": 0,
+      "cat": 2,
+      "class_basis": "'AMG Mercedes' logo classic coupe from the revival cache; limited-edition placement inferred",
+      "gears": {
+        "ratios": [
+          3.1,
+          1.95,
+          1.35,
+          1.0,
+          0.8,
+          0.65
+        ],
+        "final": 3.6,
+        "source": "placeholder: mock gear ratios for an added car (not sourced)"
+      }
+    },
+    {
+      "id": 118,
+      "name": "Saleen S7",
+      "make": "Saleen",
+      "dealer_class": "Premium",
+      "year": 2005,
+      "engine": "7.0L V8",
+      "disp": "7.0L",
+      "drive": "RWD",
+      "seats": 2,
+      "body": "Coupe",
+      "trans": "6-speed",
+      "weight": 2950,
+      "zero60": 3.3,
+      "wheel": 19,
+      "ride": 3,
+      "tire": 0,
+      "swatches": [
+        "9E9E9E",
+        "E0E0E0",
+        "111111",
+        "1565C0",
+        "C62828"
+      ],
+      "locs": [
+        500
+      ],
+      "cash": -1,
+      "points": 1000,
+      "grade": "Class S",
+      "eo": "Mid",
+      "mo": 0,
+      "cat": 2,
+      "gears": {
+        "ratios": [
+          3.54,
+          2.1,
+          1.48,
+          1.14,
+          0.92,
+          0.75
+        ],
+        "final": 3.9,
+        "source": "real-world reference: generic 6-speed manual (placeholder ratios for the added car, not recovered original data)"
+      },
+      "class_basis": "stock Saleen S7; filed under Premium Cars as a points-only exotic because the OE manufacturer list is kept at 18 makes to fit the old client menu panel (mock layout choice)"
+    },
+    {
+      "id": 119,
+      "name": "Fast and Furious Scion FR-S",
+      "make": "Scion",
+      "dealer_class": "Premium",
+      "year": 2013,
+      "engine": "2.0L Flat-4",
+      "disp": "2.0L",
+      "drive": "RWD",
+      "seats": 4,
+      "body": "Coupe",
+      "trans": "6-speed",
+      "weight": 2700,
+      "zero60": 6.0,
+      "wheel": 18,
+      "ride": 3,
+      "tire": 0,
+      "swatches": [
+        "9E9E9E",
+        "E0E0E0",
+        "111111",
+        "1565C0",
+        "C62828"
+      ],
+      "locs": [
+        400
+      ],
+      "cash": -1,
+      "points": 500,
+      "grade": "Class B",
+      "eo": "Front",
+      "mo": 0,
+      "cat": 2,
+      "class_basis": "wide-body FR-S livery (logo 'Fast & Furious FR-S') from the revival cache; Premium placement inferred",
+      "gears": {
+        "ratios": [
+          2.95,
+          1.8,
+          1.25,
+          0.95,
+          0.75,
+          0.6
+        ],
+        "final": 3.4,
+        "source": "placeholder: mock gear ratios for an added car (not sourced)"
+      }
+    },
+    {
+      "id": 120,
+      "name": "Mazdaspeed RX-8",
+      "make": "Mazda",
+      "dealer_class": "Premium",
+      "year": 2005,
+      "engine": "1.3L Rotary",
+      "disp": "1.3L",
+      "drive": "RWD",
+      "seats": 4,
+      "body": "Coupe",
+      "trans": "6-speed",
+      "weight": 3000,
+      "zero60": 5.8,
+      "wheel": 18,
+      "ride": 3,
+      "tire": 0,
+      "swatches": [
+        "9E9E9E",
+        "E0E0E0",
+        "111111",
+        "1565C0",
+        "C62828"
+      ],
+      "locs": [
+        400
+      ],
+      "cash": -1,
+      "points": 500,
+      "grade": "Class B",
+      "eo": "Front",
+      "mo": 0,
+      "cat": 2,
+      "class_basis": "black/red Mazdaspeed-liveried RX-8 (logo MAZDASPEED RX-8) from the revival cache; Premium placement inferred",
+      "gears": {
+        "ratios": [
+          3.1,
+          1.95,
+          1.35,
+          1.0,
+          0.8,
+          0.65
+        ],
+        "final": 3.6,
+        "source": "placeholder: mock gear ratios for an added car (not sourced)"
+      }
+    },
+    {
+      "id": 121,
+      "name": "Travs Customs Cardboard Car",
+      "make": "Custom",
+      "dealer_class": "Premium",
+      "year": 2010,
+      "engine": "2.0L I4",
+      "disp": "2.0L",
+      "drive": "RWD",
+      "seats": 2,
+      "body": "Coupe",
+      "trans": "5-speed",
+      "weight": 2500,
+      "zero60": 9.0,
+      "wheel": 16,
+      "ride": 3,
+      "tire": 0,
+      "swatches": [
+        "9E9E9E",
+        "E0E0E0",
+        "111111",
+        "1565C0",
+        "C62828"
+      ],
+      "locs": [
+        400
+      ],
+      "cash": -1,
+      "points": 500,
+      "grade": "Class D",
+      "eo": "Front",
+      "mo": 0,
+      "cat": 2,
+      "class_basis": "community custom cardboard robot car (logo 'TRAVS Customs') from the revival cache; Premium placement",
+      "gears": {
+        "ratios": [
+          3.3,
+          2.05,
+          1.4,
+          1.05,
+          0.83,
+          0.67
+        ],
+        "final": 3.75,
+        "source": "placeholder: mock gear ratios for an added car (not sourced)"
+      }
+    },
+    {
+      "id": 122,
+      "name": "Toyota Starlet",
+      "make": "Toyota",
+      "dealer_class": "OE",
+      "year": 1986,
+      "engine": "1.3L I4",
+      "disp": "1.3L",
+      "drive": "RWD",
+      "seats": 4,
+      "body": "Hatchback",
+      "trans": "5-speed",
+      "weight": 1800,
+      "zero60": 11.5,
+      "wheel": 14,
+      "ride": 3,
+      "tire": 0,
+      "swatches": [
+        "9E9E9E",
+        "E0E0E0",
+        "111111",
+        "1565C0",
+        "C62828"
+      ],
+      "locs": [
+        100,
+        200
+      ],
+      "cash": 9000,
+      "points": 16,
+      "grade": "Class D",
+      "eo": "Front",
+      "mo": 0,
+      "cat": 109,
+      "gears": {
+        "ratios": [
+          3.32,
+          1.9,
+          1.31,
+          1.0,
+          0.76,
+          0
+        ],
+        "final": 4.08,
+        "source": "real-world reference: generic 5-speed manual (placeholder ratios for the added car, not recovered original data)"
+      }
+    },
+    {
+      "id": 123,
+      "name": "McLaren F1 GTR",
+      "make": "McLaren",
+      "dealer_class": "Premium",
+      "year": 1995,
+      "engine": "6.1L V12",
+      "disp": "6.1L",
+      "drive": "RWD",
+      "seats": 2,
+      "body": "Coupe",
+      "trans": "6-speed",
+      "weight": 2500,
+      "zero60": 3.2,
+      "wheel": 18,
+      "ride": 3,
+      "tire": 0,
+      "swatches": [
+        "9E9E9E",
+        "E0E0E0",
+        "111111",
+        "1565C0",
+        "C62828"
+      ],
+      "locs": [
+        500
+      ],
+      "cash": -1,
+      "points": 2500,
+      "grade": "Class S",
+      "eo": "Mid",
+      "mo": 0,
+      "cat": 2,
+      "class_basis": "race version of the McLaren F1 (logo 'F1 McLaren GTR'); Premium placement inferred",
+      "gears": {
+        "ratios": [
+          3.1,
+          1.95,
+          1.35,
+          1.0,
+          0.8,
+          0.65
+        ],
+        "final": 3.6,
+        "source": "placeholder: mock gear ratios for an added car (not sourced)"
+      }
+    },
+    {
+      "id": 124,
+      "name": "Ford Shelby GT500 (2013)",
+      "make": "Ford",
+      "dealer_class": "OE",
+      "year": 2013,
+      "engine": "5.8L V8 Supercharged",
+      "disp": "5.8L",
+      "drive": "RWD",
+      "seats": 4,
+      "body": "Coupe",
+      "trans": "6-speed",
+      "weight": 3850,
+      "zero60": 3.7,
+      "wheel": 20,
+      "ride": 3,
+      "tire": 0,
+      "swatches": [
+        "9E9E9E",
+        "E0E0E0",
+        "111111",
+        "1565C0",
+        "C62828"
+      ],
+      "locs": [
+        300,
+        400,
+        500
+      ],
+      "cash": 68000,
+      "points": 125,
+      "grade": "Class A",
+      "eo": "Front",
+      "mo": 0,
+      "cat": 104,
+      "gears": {
+        "ratios": [
+          3.54,
+          2.1,
+          1.48,
+          1.14,
+          0.92,
+          0.75
+        ],
+        "final": 3.9,
+        "source": "real-world reference: generic 6-speed manual (placeholder ratios for the added car, not recovered original data)"
+      }
+    },
+    {
+      "id": 125,
+      "name": "Nissan Skyline GT-R R34",
+      "make": "Nissan",
+      "dealer_class": "OE",
+      "year": 1999,
+      "engine": "2.6L I6 Twin-Turbo",
+      "disp": "2.6L",
+      "drive": "AWD",
+      "seats": 4,
+      "body": "Coupe",
+      "trans": "6-speed",
+      "weight": 3440,
+      "zero60": 4.9,
+      "wheel": 18,
+      "ride": 3,
+      "tire": 0,
+      "swatches": [
+        "111111",
+        "E0E0E0",
+        "F9A825",
+        "C62828",
+        "1565C0"
+      ],
+      "locs": [
+        300,
+        400,
+        500
+      ],
+      "cash": 62000,
+      "points": 115,
+      "grade": "Class A",
+      "eo": "Front",
+      "mo": 0,
+      "cat": 111,
+      "basis": "R34 Skyline GT-R body + 'NISSAN GT-R' logo from Nev-l/nitto-legends-cache; thread 81812 lists 'Nissan R34 GT-R' ratios",
+      "gears": {
+        "ratios": [
+          2.5,
+          2.15,
+          1.685,
+          1.312,
+          1.0,
+          0.793
+        ],
+        "final": 2.5,
+        "source": "original-posted: nittolegends.com forum thread 81812 \"All You Need - Stock Ratios\" (Wayback Machine snapshot 2012-07-04) [thread label: \"Nissan R34 GT-R\"]",
+        "thread_label": "Nissan R34 GT-R"
+      }
+    },
+    {
+      "id": 126,
+      "name": "Mazdaspeed Beast",
+      "make": "Mazda",
+      "dealer_class": "Premium",
+      "year": 1990,
+      "engine": "2.0L I4 Turbo",
+      "disp": "2.0L",
+      "drive": "AWD",
+      "seats": 4,
+      "body": "Hatchback",
+      "trans": "5-speed",
+      "weight": 2900,
+      "zero60": 6.5,
+      "wheel": 16,
+      "ride": 3,
+      "tire": 0,
+      "swatches": [
+        "9E9E9E",
+        "E0E0E0",
+        "111111",
+        "1565C0",
+        "C62828"
+      ],
+      "locs": [
+        400
+      ],
+      "cash": -1,
+      "points": 450,
+      "grade": "Class C",
+      "eo": "Front",
+      "mo": 0,
+      "cat": 2,
+      "class_basis": "logo 'MAZDASPEED BEAST'; Premium placement inferred",
+      "gears": {
+        "ratios": [
+          3.1,
+          1.95,
+          1.35,
+          1.0,
+          0.8,
+          0.65
+        ],
+        "final": 3.6,
+        "source": "placeholder: mock gear ratios for an added car (not sourced)"
+      }
+    },
+    {
+      "id": 127,
+      "name": "Ford Fiesta RS",
+      "make": "Ford",
+      "dealer_class": "OE",
+      "year": 2014,
+      "engine": "1.6L I4 Turbo",
+      "disp": "1.6L",
+      "drive": "FWD",
+      "seats": 4,
+      "body": "Hatchback",
+      "trans": "6-speed",
+      "weight": 2700,
+      "zero60": 6.5,
+      "wheel": 17,
+      "ride": 3,
+      "tire": 0,
+      "swatches": [
+        "9E9E9E",
+        "E0E0E0",
+        "111111",
+        "1565C0",
+        "C62828"
+      ],
+      "locs": [
+        200,
+        300,
+        400
+      ],
+      "cash": 27000,
+      "points": 50,
+      "grade": "Class C",
+      "eo": "Front",
+      "mo": 0,
+      "cat": 104,
+      "gears": {
+        "ratios": [
+          3.54,
+          2.1,
+          1.48,
+          1.14,
+          0.92,
+          0.75
+        ],
+        "final": 3.9,
+        "source": "real-world reference: generic 6-speed manual (placeholder ratios for the added car, not recovered original data)"
+      }
+    },
+    {
+      "id": 128,
+      "name": "Hyundai Genesis Coupe",
+      "make": "Hyundai",
+      "dealer_class": "OE",
+      "year": 2013,
+      "engine": "3.8L V6",
+      "disp": "3.8L",
+      "drive": "RWD",
+      "seats": 4,
+      "body": "Coupe",
+      "trans": "6-speed",
+      "weight": 3400,
+      "zero60": 5.5,
+      "wheel": 19,
+      "ride": 3,
+      "tire": 0,
+      "swatches": [
+        "9E9E9E",
+        "E0E0E0",
+        "111111",
+        "1565C0",
+        "C62828"
+      ],
+      "locs": [
+        200,
+        300,
+        400
+      ],
+      "cash": 28000,
+      "points": 52,
+      "grade": "Class B",
+      "eo": "Front",
+      "mo": 0,
+      "cat": 117,
+      "gears": {
+        "ratios": [
+          3.54,
+          2.1,
+          1.48,
+          1.14,
+          0.92,
+          0.75
+        ],
+        "final": 3.9,
+        "source": "real-world reference: generic 6-speed manual (placeholder ratios for the added car, not recovered original data)"
+      }
+    },
+    {
+      "id": 129,
+      "name": "Dodge RAM SRT10 Custom",
+      "make": "Dodge",
+      "dealer_class": "Premium",
+      "year": 2006,
+      "engine": "8.3L V10",
+      "disp": "8.3L",
+      "drive": "RWD",
+      "seats": 2,
+      "body": "Truck",
+      "trans": "6-speed",
+      "weight": 5100,
+      "zero60": 5.0,
+      "wheel": 20,
+      "ride": 4,
+      "tire": 0,
+      "swatches": [
+        "9E9E9E",
+        "E0E0E0",
+        "111111",
+        "1565C0",
+        "C62828"
+      ],
+      "locs": [
+        500
+      ],
+      "cash": -1,
+      "points": 500,
+      "grade": "Class B",
+      "eo": "Front",
+      "mo": 0,
+      "cat": 2,
+      "class_basis": "custom-livery RAM SRT-10 from the revival cache; Premium placement inferred",
+      "gears": {
+        "ratios": [
+          3.1,
+          1.95,
+          1.35,
+          1.0,
+          0.8,
+          0.65
+        ],
+        "final": 3.6,
+        "source": "placeholder: mock gear ratios for an added car (not sourced)"
+      }
+    },
+    {
+      "id": 131,
+      "name": "Ford Gran Torino",
+      "make": "Ford",
+      "dealer_class": "OE",
+      "year": 1972,
+      "engine": "5.8L V8",
+      "disp": "5.8L",
+      "drive": "RWD",
+      "seats": 4,
+      "body": "Coupe",
+      "trans": "4-speed",
+      "weight": 3700,
+      "zero60": 6.5,
+      "wheel": 15,
+      "ride": 3,
+      "tire": 0,
+      "swatches": [
+        "9E9E9E",
+        "E0E0E0",
+        "111111",
+        "1565C0",
+        "C62828"
+      ],
+      "locs": [
+        200,
+        300
+      ],
+      "cash": 26000,
+      "points": 48,
+      "grade": "Class C",
+      "eo": "Front",
+      "mo": 0,
+      "cat": 104,
+      "gears": {
+        "ratios": [
+          2.52,
+          1.52,
+          1.0,
+          0.7,
+          0,
+          0
+        ],
+        "final": 3.55,
+        "source": "real-world reference: generic 4-speed manual (placeholder ratios for the added car, not recovered original data)"
+      }
+    },
+    {
+      "id": 133,
+      "name": "Scion FR-S (Rocket Bunny)",
+      "make": "Scion",
+      "dealer_class": "Premium",
+      "year": 2013,
+      "engine": "2.0L Flat-4",
+      "disp": "2.0L",
+      "drive": "RWD",
+      "seats": 4,
+      "body": "Coupe",
+      "trans": "6-speed",
+      "weight": 2700,
+      "zero60": 6.0,
+      "wheel": 18,
+      "ride": 3,
+      "tire": 0,
+      "swatches": [
+        "9E9E9E",
+        "E0E0E0",
+        "111111",
+        "1565C0",
+        "C62828"
+      ],
+      "locs": [
+        400
+      ],
+      "cash": -1,
+      "points": 500,
+      "grade": "Class B",
+      "eo": "Front",
+      "mo": 0,
+      "cat": 2,
+      "class_basis": "wide-body FR-S livery (logo SCION FR-S) from the revival cache; Premium placement inferred",
+      "gears": {
+        "ratios": [
+          3.3,
+          2.05,
+          1.4,
+          1.05,
+          0.83,
+          0.67
+        ],
+        "final": 3.75,
+        "source": "placeholder: mock gear ratios for an added car (not sourced)"
+      }
+    },
+    {
+      "id": 134,
+      "name": "Plymouth Cuda (Livery)",
+      "make": "Plymouth",
+      "dealer_class": "Premium",
+      "year": 1970,
+      "engine": "7.0L V8",
+      "disp": "7.0L",
+      "drive": "RWD",
+      "seats": 4,
+      "body": "Coupe",
+      "trans": "4-speed",
+      "weight": 3600,
+      "zero60": 5.4,
+      "wheel": 16,
+      "ride": 3,
+      "tire": 0,
+      "swatches": [
+        "9E9E9E",
+        "E0E0E0",
+        "111111",
+        "1565C0",
+        "C62828"
+      ],
+      "locs": [
+        400
+      ],
+      "cash": -1,
+      "points": 500,
+      "grade": "Class B",
+      "eo": "Front",
+      "mo": 0,
+      "cat": 2,
+      "class_basis": "liveried Cuda (logo Plymouth cuda) from the revival cache; Premium placement inferred",
+      "gears": {
+        "ratios": [
+          2.95,
+          1.8,
+          1.25,
+          0.95,
+          0.75,
+          0.6
+        ],
+        "final": 3.4,
+        "source": "placeholder: mock gear ratios for an added car (not sourced)"
+      }
+    },
+    {
+      "id": 135,
+      "name": "Pontiac Trans Am (Livery)",
+      "make": "Pontiac",
+      "dealer_class": "Premium",
+      "year": 1970,
+      "engine": "7.5L V8",
+      "disp": "7.5L",
+      "drive": "RWD",
+      "seats": 4,
+      "body": "Coupe",
+      "trans": "4-speed",
+      "weight": 3600,
+      "zero60": 5.4,
+      "wheel": 16,
+      "ride": 3,
+      "tire": 0,
+      "swatches": [
+        "9E9E9E",
+        "E0E0E0",
+        "111111",
+        "1565C0",
+        "C62828"
+      ],
+      "locs": [
+        400
+      ],
+      "cash": -1,
+      "points": 500,
+      "grade": "Class B",
+      "eo": "Front",
+      "mo": 0,
+      "cat": 2,
+      "class_basis": "liveried Firebird (logo PONTIAC TRANS AM) from the revival cache; Premium placement inferred",
+      "gears": {
+        "ratios": [
+          3.1,
+          1.95,
+          1.35,
+          1.0,
+          0.8,
+          0.65
+        ],
+        "final": 3.6,
+        "source": "placeholder: mock gear ratios for an added car (not sourced)"
+      }
+    },
+    {
+      "id": 136,
+      "name": "Vorsteiner V-RT",
+      "make": "Porsche",
+      "dealer_class": "Premium",
+      "year": 2008,
+      "engine": "3.8L Flat-6",
+      "disp": "3.8L",
+      "drive": "RWD",
+      "seats": 2,
+      "body": "Coupe",
+      "trans": "6-speed",
+      "weight": 3300,
+      "zero60": 3.8,
+      "wheel": 19,
+      "ride": 3,
+      "tire": 0,
+      "swatches": [
+        "9E9E9E",
+        "E0E0E0",
+        "111111",
+        "1565C0",
+        "C62828"
+      ],
+      "locs": [
+        500
+      ],
+      "cash": -1,
+      "points": 600,
+      "grade": "Class A",
+      "eo": "Front",
+      "mo": 0,
+      "cat": 2,
+      "class_basis": "logo 'VORSTEINER V-RT', Porsche 911 body from the revival cache; Premium placement inferred",
+      "gears": {
+        "ratios": [
+          3.3,
+          2.05,
+          1.4,
+          1.05,
+          0.83,
+          0.67
+        ],
+        "final": 3.75,
+        "source": "placeholder: mock gear ratios for an added car (not sourced)"
+      }
+    },
+    {
+      "id": 137,
+      "name": "Hyundai Veloster",
+      "make": "Hyundai",
+      "dealer_class": "OE",
+      "year": 2013,
+      "engine": "1.6L I4 Turbo",
+      "disp": "1.6L",
+      "drive": "FWD",
+      "seats": 4,
+      "body": "Hatchback",
+      "trans": "6-speed",
+      "weight": 2700,
+      "zero60": 7.0,
+      "wheel": 18,
+      "ride": 3,
+      "tire": 0,
+      "swatches": [
+        "9E9E9E",
+        "E0E0E0",
+        "111111",
+        "1565C0",
+        "C62828"
+      ],
+      "locs": [
+        100,
+        200,
+        300
+      ],
+      "cash": 20000,
+      "points": 36,
+      "grade": "Class C",
+      "eo": "Front",
+      "mo": 0,
+      "cat": 117,
+      "gears": {
+        "ratios": [
+          3.54,
+          2.1,
+          1.48,
+          1.14,
+          0.92,
+          0.75
+        ],
+        "final": 3.9,
+        "source": "real-world reference: generic 6-speed manual (placeholder ratios for the added car, not recovered original data)"
+      }
+    },
+    {
+      "id": 138,
+      "name": "Ford Fiesta RS WRC",
+      "make": "Ford",
+      "dealer_class": "Premium",
+      "year": 2013,
+      "engine": "1.6L I4 Turbo",
+      "disp": "1.6L",
+      "drive": "AWD",
+      "seats": 4,
+      "body": "Hatchback",
+      "trans": "6-speed",
+      "weight": 2800,
+      "zero60": 5.5,
+      "wheel": 18,
+      "ride": 3,
+      "tire": 0,
+      "swatches": [
+        "9E9E9E",
+        "E0E0E0",
+        "111111",
+        "1565C0",
+        "C62828"
+      ],
+      "locs": [
+        500
+      ],
+      "cash": -1,
+      "points": 520,
+      "grade": "Class B",
+      "eo": "Front",
+      "mo": 0,
+      "cat": 2,
+      "class_basis": "winged Fiesta RS with livery (logo 'Ford Fiesta RS') from the revival cache; Premium placement inferred",
+      "gears": {
+        "ratios": [
+          3.1,
+          1.95,
+          1.35,
+          1.0,
+          0.8,
+          0.65
+        ],
+        "final": 3.6,
+        "source": "placeholder: mock gear ratios for an added car (not sourced)"
+      }
+    },
+    {
+      "id": 139,
+      "name": "Dodge Super Bee",
+      "make": "Dodge",
+      "dealer_class": "OE",
+      "year": 1970,
+      "engine": "7.0L V8",
+      "disp": "7.0L",
+      "drive": "RWD",
+      "seats": 4,
+      "body": "Coupe",
+      "trans": "4-speed",
+      "weight": 3700,
+      "zero60": 5.4,
+      "wheel": 15,
+      "ride": 3,
+      "tire": 0,
+      "swatches": [
+        "9E9E9E",
+        "E0E0E0",
+        "111111",
+        "1565C0",
+        "C62828"
+      ],
+      "locs": [
+        200,
+        300,
+        400
+      ],
+      "cash": 46000,
+      "points": 88,
+      "grade": "Class B",
+      "eo": "Front",
+      "mo": 0,
+      "cat": 107,
+      "gears": {
+        "ratios": [
+          2.52,
+          1.52,
+          1.0,
+          0.7,
+          0,
+          0
+        ],
+        "final": 3.55,
+        "source": "real-world reference: generic 4-speed manual (placeholder ratios for the added car, not recovered original data)"
+      }
+    },
+    {
+      "id": 140,
+      "name": "BMW M3",
+      "make": "BMW",
+      "dealer_class": "Premium",
+      "year": 2010,
+      "engine": "4.0L V8",
+      "disp": "4.0L",
+      "drive": "RWD",
+      "seats": 4,
+      "body": "Sedan",
+      "trans": "6-speed",
+      "weight": 3650,
+      "zero60": 4.8,
+      "wheel": 18,
+      "ride": 3,
+      "tire": 0,
+      "swatches": [
+        "9E9E9E",
+        "E0E0E0",
+        "111111",
+        "1565C0",
+        "C62828"
+      ],
+      "locs": [
+        500
+      ],
+      "cash": -1,
+      "points": 600,
+      "grade": "Class B",
+      "eo": "Front",
+      "mo": 0,
+      "cat": 2,
+      "basis": "name inferred from the M3-style body/bumper from the revival cache; the repo has no logo_140.swf (no watermark)",
+      "logo_missing": true,
+      "gears": {
+        "ratios": [
+          3.54,
+          2.1,
+          1.48,
+          1.14,
+          0.92,
+          0.75
+        ],
+        "final": 3.9,
+        "source": "real-world reference: generic 6-speed manual (placeholder ratios for the added car, not recovered original data)"
+      },
+      "class_basis": "stock BMW M3; filed under Premium Cars as a points-only make because the OE manufacturer list is kept at 18 makes to fit the old client menu panel (mock layout choice)"
+    },
+    {
+      "id": 141,
+      "name": "Ford RS200",
+      "make": "Ford",
+      "dealer_class": "OE",
+      "year": 1986,
+      "engine": "1.8L I4 Turbo",
+      "disp": "1.8L",
+      "drive": "AWD",
+      "seats": 2,
+      "body": "Coupe",
+      "trans": "5-speed",
+      "weight": 2600,
+      "zero60": 4.5,
+      "wheel": 16,
+      "ride": 3,
+      "tire": 0,
+      "swatches": [
+        "9E9E9E",
+        "E0E0E0",
+        "111111",
+        "1565C0",
+        "C62828"
+      ],
+      "locs": [
+        300,
+        400,
+        500
+      ],
+      "cash": 95000,
+      "points": 170,
+      "grade": "Class A",
+      "eo": "Front",
+      "mo": 0,
+      "cat": 104,
+      "gears": {
+        "ratios": [
+          3.32,
+          1.9,
+          1.31,
+          1.0,
+          0.76,
+          0
+        ],
+        "final": 4.08,
+        "source": "real-world reference: generic 5-speed manual (placeholder ratios for the added car, not recovered original data)"
+      }
+    },
+    {
+      "id": 142,
+      "name": "Mazdaspeed 3 (2012)",
+      "make": "Mazda",
+      "dealer_class": "OE",
+      "year": 2012,
+      "engine": "2.3L I4 Turbo",
+      "disp": "2.3L",
+      "drive": "FWD",
+      "seats": 5,
+      "body": "Hatchback",
+      "trans": "6-speed",
+      "weight": 3250,
+      "zero60": 5.9,
+      "wheel": 18,
+      "ride": 3,
+      "tire": 0,
+      "swatches": [
+        "9E9E9E",
+        "E0E0E0",
+        "111111",
+        "1565C0",
+        "C62828"
+      ],
+      "locs": [
+        200,
+        300
+      ],
+      "cash": 27000,
+      "points": 50,
+      "grade": "Class B",
+      "eo": "Front",
+      "mo": 0,
+      "cat": 110,
+      "gears": {
+        "ratios": [
+          3.54,
+          2.1,
+          1.48,
+          1.14,
+          0.92,
+          0.75
+        ],
+        "final": 3.9,
+        "source": "real-world reference: generic 6-speed manual (placeholder ratios for the added car, not recovered original data)"
+      }
+    },
+    {
+      "id": 143,
+      "name": "Ford Falcon GT",
+      "make": "Ford",
+      "dealer_class": "OE",
+      "year": 1973,
+      "engine": "5.8L V8",
+      "disp": "5.8L",
+      "drive": "RWD",
+      "seats": 4,
+      "body": "Sedan",
+      "trans": "4-speed",
+      "weight": 3700,
+      "zero60": 6.3,
+      "wheel": 15,
+      "ride": 3,
+      "tire": 0,
+      "swatches": [
+        "9E9E9E",
+        "E0E0E0",
+        "111111",
+        "1565C0",
+        "C62828"
+      ],
+      "locs": [
+        300,
+        400
+      ],
+      "cash": 48000,
+      "points": 92,
+      "grade": "Class C",
+      "eo": "Front",
+      "mo": 0,
+      "cat": 104,
+      "gears": {
+        "ratios": [
+          2.52,
+          1.52,
+          1.0,
+          0.7,
+          0,
+          0
+        ],
+        "final": 3.55,
+        "source": "real-world reference: generic 4-speed manual (placeholder ratios for the added car, not recovered original data)"
+      }
+    },
+    {
+      "id": 144,
+      "name": "1932 Ford Deuce Coupe",
+      "make": "Ford",
+      "dealer_class": "OE",
+      "year": 1932,
+      "engine": "5.0L V8",
+      "disp": "5.0L",
+      "drive": "RWD",
+      "seats": 2,
+      "body": "Coupe",
+      "trans": "5-speed",
+      "weight": 2400,
+      "zero60": 7.0,
+      "wheel": 15,
+      "ride": 3,
+      "tire": 0,
+      "swatches": [
+        "9E9E9E",
+        "E0E0E0",
+        "111111",
+        "1565C0",
+        "C62828"
+      ],
+      "locs": [
+        200,
+        300
+      ],
+      "cash": 38000,
+      "points": 72,
+      "grade": "Class C",
+      "eo": "Front",
+      "mo": 0,
+      "cat": 104,
+      "gears": {
+        "ratios": [
+          3.32,
+          1.9,
+          1.31,
+          1.0,
+          0.76,
+          0
+        ],
+        "final": 4.08,
+        "source": "real-world reference: generic 5-speed manual (placeholder ratios for the added car, not recovered original data)"
+      }
+    },
+    {
+      "id": 145,
+      "name": "Toyota Celica GT 2000",
+      "make": "Toyota",
+      "dealer_class": "OE",
+      "year": 1975,
+      "engine": "2.0L I4",
+      "disp": "2.0L",
+      "drive": "RWD",
+      "seats": 4,
+      "body": "Coupe",
+      "trans": "5-speed",
+      "weight": 2400,
+      "zero60": 10.5,
+      "wheel": 14,
+      "ride": 3,
+      "tire": 0,
+      "swatches": [
+        "9E9E9E",
+        "E0E0E0",
+        "111111",
+        "1565C0",
+        "C62828"
+      ],
+      "locs": [
+        100,
+        200
+      ],
+      "cash": 12000,
+      "points": 22,
+      "grade": "Class D",
+      "eo": "Front",
+      "mo": 0,
+      "cat": 109,
+      "gears": {
+        "ratios": [
+          3.32,
+          1.9,
+          1.31,
+          1.0,
+          0.76,
+          0
+        ],
+        "final": 4.08,
+        "source": "real-world reference: generic 5-speed manual (placeholder ratios for the added car, not recovered original data)"
+      }
+    },
+    {
+      "id": 146,
+      "name": "Ford Deuce Coupe (Show Rod)",
+      "make": "Ford",
+      "dealer_class": "Premium",
+      "year": 1932,
+      "engine": "5.7L V8",
+      "disp": "5.7L",
+      "drive": "RWD",
+      "seats": 2,
+      "body": "Coupe",
+      "trans": "4-speed",
+      "weight": 2300,
+      "zero60": 6.5,
+      "wheel": 16,
+      "ride": 3,
+      "tire": 0,
+      "swatches": [
+        "9E9E9E",
+        "E0E0E0",
+        "111111",
+        "1565C0",
+        "C62828"
+      ],
+      "locs": [
+        500
+      ],
+      "cash": -1,
+      "points": 600,
+      "grade": "Class C",
+      "eo": "Front",
+      "mo": 0,
+      "cat": 2,
+      "class_basis": "black/gold show-rod Deuce Coupe variant (logo 'Ford Deuce Coupe') from the revival cache; Premium placement inferred",
+      "gears": {
+        "ratios": [
+          2.95,
+          1.8,
+          1.25,
+          0.95,
+          0.75,
+          0.6
+        ],
+        "final": 3.4,
+        "source": "placeholder: mock gear ratios for an added car (not sourced)"
+      }
+    },
+    {
+      "id": 147,
+      "name": "Ford Deuce Coupe (Champion)",
+      "make": "Ford",
+      "dealer_class": "Premium",
+      "year": 1932,
+      "engine": "5.7L V8",
+      "disp": "5.7L",
+      "drive": "RWD",
+      "seats": 2,
+      "body": "Coupe",
+      "trans": "4-speed",
+      "weight": 2300,
+      "zero60": 6.5,
+      "wheel": 16,
+      "ride": 3,
+      "tire": 0,
+      "swatches": [
+        "9E9E9E",
+        "E0E0E0",
+        "111111",
+        "1565C0",
+        "C62828"
+      ],
+      "locs": [
+        500
+      ],
+      "cash": -1,
+      "points": 600,
+      "grade": "Class C",
+      "eo": "Front",
+      "mo": 0,
+      "cat": 2,
+      "class_basis": "'CHAMPION' black/red Deuce Coupe variant from the revival cache; Premium placement inferred",
+      "gears": {
+        "ratios": [
+          3.1,
+          1.95,
+          1.35,
+          1.0,
+          0.8,
+          0.65
+        ],
+        "final": 3.6,
+        "source": "placeholder: mock gear ratios for an added car (not sourced)"
+      }
+    },
+    {
+      "id": 148,
+      "name": "RWB 993 (Red)",
+      "make": "Porsche",
+      "dealer_class": "Premium",
+      "year": 1995,
+      "engine": "3.6L Flat-6 Twin-Turbo",
+      "disp": "3.6L",
+      "drive": "RWD",
+      "seats": 2,
+      "body": "Coupe",
+      "trans": "6-speed",
+      "weight": 2900,
+      "zero60": 3.8,
+      "wheel": 18,
+      "ride": 3,
+      "tire": 0,
+      "swatches": [
+        "9E9E9E",
+        "E0E0E0",
+        "111111",
+        "1565C0",
+        "C62828"
+      ],
+      "locs": [
+        500
+      ],
+      "cash": -1,
+      "points": 800,
+      "grade": "Class A",
+      "eo": "Front",
+      "mo": 0,
+      "cat": 2,
+      "class_basis": "RWB wide-body Porsche 993 from the revival cache (no logo_148.swf); Premium placement inferred",
+      "logo_missing": true,
+      "gears": {
+        "ratios": [
+          3.3,
+          2.05,
+          1.4,
+          1.05,
+          0.83,
+          0.67
+        ],
+        "final": 3.75,
+        "source": "placeholder: mock gear ratios for an added car (not sourced)"
+      }
+    },
+    {
+      "id": 149,
+      "name": "Ford Taurus SHO",
+      "make": "Ford",
+      "dealer_class": "OE",
+      "year": 2013,
+      "engine": "3.5L V6 Twin-Turbo",
+      "disp": "3.5L",
+      "drive": "AWD",
+      "seats": 5,
+      "body": "Sedan",
+      "trans": "6-speed",
+      "weight": 4300,
+      "zero60": 5.2,
+      "wheel": 20,
+      "ride": 3,
+      "tire": 0,
+      "swatches": [
+        "9E9E9E",
+        "E0E0E0",
+        "111111",
+        "1565C0",
+        "C62828"
+      ],
+      "locs": [
+        200,
+        300,
+        400
+      ],
+      "cash": 35000,
+      "points": 62,
+      "grade": "Class B",
+      "eo": "Front",
+      "mo": 0,
+      "cat": 104,
+      "gears": {
+        "ratios": [
+          4.17,
+          2.34,
+          1.52,
+          1.14,
+          0.87,
+          0.69
+        ],
+        "final": 3.42,
+        "source": "real-world reference: generic 6-speed automatic (placeholder ratios for the added car, not recovered original data)"
+      }
+    },
+    {
+      "id": 150,
+      "name": "RWB Ramintra 993R",
+      "make": "Porsche",
+      "dealer_class": "Premium",
+      "year": 1993,
+      "engine": "3.6L Flat-6 Twin-Turbo",
+      "disp": "3.6L",
+      "drive": "RWD",
+      "seats": 2,
+      "body": "Coupe",
+      "trans": "6-speed",
+      "weight": 2800,
+      "zero60": 3.8,
+      "wheel": 18,
+      "ride": 3,
+      "tire": 0,
+      "swatches": [
+        "9E9E9E",
+        "E0E0E0",
+        "111111",
+        "1565C0",
+        "C62828"
+      ],
+      "locs": [
+        500
+      ],
+      "cash": -1,
+      "points": 900,
+      "grade": "Class A",
+      "eo": "Front",
+      "mo": 0,
+      "cat": 2,
+      "class_basis": "RAUH-Welt Ramintra 993R released 2013 (news post 807, logo); Premium placement inferred",
+      "gears": {
+        "ratios": [
+          3.1,
+          1.95,
+          1.35,
+          1.0,
+          0.8,
+          0.65
+        ],
+        "final": 3.6,
+        "source": "placeholder: mock gear ratios for an added car (not sourced)"
+      }
+    },
+    {
+      "id": 153,
+      "name": "Signal Toyota 86",
+      "make": "Toyota",
+      "dealer_class": "Premium",
+      "year": 2013,
+      "engine": "2.0L Flat-4",
+      "disp": "2.0L",
+      "drive": "RWD",
+      "seats": 4,
+      "body": "Coupe",
+      "trans": "6-speed",
+      "weight": 2700,
+      "zero60": 6.0,
+      "wheel": 18,
+      "ride": 3,
+      "tire": 0,
+      "swatches": [
+        "9E9E9E",
+        "E0E0E0",
+        "111111",
+        "1565C0",
+        "C62828"
+      ],
+      "locs": [
+        500
+      ],
+      "cash": -1,
+      "points": 500,
+      "grade": "Class B",
+      "eo": "Front",
+      "mo": 0,
+      "cat": 2,
+      "class_basis": "tuner 'SIGNAL' 86/BRZ coupe (logo SIGNAL) from the revival cache; Premium placement inferred",
+      "gears": {
+        "ratios": [
+          3.1,
+          1.95,
+          1.35,
+          1.0,
+          0.8,
+          0.65
+        ],
+        "final": 3.6,
+        "source": "placeholder: mock gear ratios for an added car (not sourced)"
+      }
+    },
+    {
+      "id": 155,
+      "name": "Ford Mustang SVT Cobra (Livery)",
+      "make": "Ford",
+      "dealer_class": "Premium",
+      "year": 2013,
+      "engine": "5.8L V8 Supercharged",
+      "disp": "5.8L",
+      "drive": "RWD",
+      "seats": 4,
+      "body": "Coupe",
+      "trans": "6-speed",
+      "weight": 3800,
+      "zero60": 3.9,
+      "wheel": 20,
+      "ride": 3,
+      "tire": 0,
+      "swatches": [
+        "9E9E9E",
+        "E0E0E0",
+        "111111",
+        "1565C0",
+        "C62828"
+      ],
+      "locs": [
+        400
+      ],
+      "cash": -1,
+      "points": 500,
+      "grade": "Class A",
+      "eo": "Front",
+      "mo": 0,
+      "cat": 2,
+      "class_basis": "black/red livery 2010-14 Mustang SVT (logo SVT COBRA) from the revival cache; Premium placement inferred",
+      "gears": {
+        "ratios": [
+          2.95,
+          1.8,
+          1.25,
+          0.95,
+          0.75,
+          0.6
+        ],
+        "final": 3.4,
+        "source": "placeholder: mock gear ratios for an added car (not sourced)"
+      }
+    },
+    {
+      "id": 156,
+      "name": "Ford Mustang SVT Cobra (Red Livery)",
+      "make": "Ford",
+      "dealer_class": "Premium",
+      "year": 2013,
+      "engine": "5.8L V8 Supercharged",
+      "disp": "5.8L",
+      "drive": "RWD",
+      "seats": 4,
+      "body": "Coupe",
+      "trans": "6-speed",
+      "weight": 3800,
+      "zero60": 3.9,
+      "wheel": 20,
+      "ride": 3,
+      "tire": 0,
+      "swatches": [
+        "9E9E9E",
+        "E0E0E0",
+        "111111",
+        "1565C0",
+        "C62828"
+      ],
+      "locs": [
+        400
+      ],
+      "cash": -1,
+      "points": 500,
+      "grade": "Class A",
+      "eo": "Front",
+      "mo": 0,
+      "cat": 2,
+      "class_basis": "red/silver livery 2010-14 Mustang SVT (logo SVT COBRA) from the revival cache; Premium placement inferred",
+      "gears": {
+        "ratios": [
+          3.1,
+          1.95,
+          1.35,
+          1.0,
+          0.8,
+          0.65
+        ],
+        "final": 3.6,
+        "source": "placeholder: mock gear ratios for an added car (not sourced)"
+      }
+    },
+    {
+      "id": 158,
+      "name": "RWB Stella Black",
+      "make": "Porsche",
+      "dealer_class": "Premium",
+      "year": 1993,
+      "engine": "3.6L Flat-6 Twin-Turbo",
+      "disp": "3.6L",
+      "drive": "RWD",
+      "seats": 2,
+      "body": "Coupe",
+      "trans": "6-speed",
+      "weight": 2800,
+      "zero60": 3.8,
+      "wheel": 18,
+      "ride": 3,
+      "tire": 0,
+      "swatches": [
+        "9E9E9E",
+        "E0E0E0",
+        "111111",
+        "1565C0",
+        "C62828"
+      ],
+      "locs": [
+        500
+      ],
+      "cash": -1,
+      "points": 800,
+      "grade": "Class A",
+      "eo": "Front",
+      "mo": 0,
+      "cat": 2,
+      "class_basis": "RAUH-Welt Stella Black Porsche 993 (logo); Premium placement inferred",
+      "gears": {
+        "ratios": [
+          2.95,
+          1.8,
+          1.25,
+          0.95,
+          0.75,
+          0.6
+        ],
+        "final": 3.4,
+        "source": "placeholder: mock gear ratios for an added car (not sourced)"
+      }
+    },
+    {
+      "id": 159,
+      "name": "1320 Outlaw Dragster",
+      "make": "Custom",
+      "dealer_class": "Premium",
+      "year": 2010,
+      "engine": "4.0L V8",
+      "disp": "4.0L",
+      "drive": "RWD",
+      "seats": 1,
+      "body": "Dragster",
+      "trans": "2-speed",
+      "weight": 1500,
+      "zero60": 3.0,
+      "wheel": 16,
+      "ride": 3,
+      "tire": 0,
+      "swatches": [
+        "9E9E9E",
+        "E0E0E0",
+        "111111",
+        "1565C0",
+        "C62828"
+      ],
+      "locs": [
+        500
+      ],
+      "cash": -1,
+      "points": 800,
+      "grade": "Class S",
+      "eo": "Front",
+      "mo": 0,
+      "cat": 2,
+      "class_basis": "community custom slingshot dragster with Christmas tree (logo '1320 OUTLAW') from the revival cache; Premium placement",
+      "gears": {
+        "ratios": [
+          3.1,
+          1.95,
+          1.35,
+          1.0,
+          0.8,
+          0.65
+        ],
+        "final": 3.6,
+        "source": "placeholder: mock gear ratios for an added car (not sourced)"
+      }
+    },
+    {
+      "id": 160,
+      "name": "RWB Rotana 993",
+      "make": "Porsche",
+      "dealer_class": "Premium",
+      "year": 1993,
+      "engine": "3.6L Flat-6 Twin-Turbo",
+      "disp": "3.6L",
+      "drive": "RWD",
+      "seats": 2,
+      "body": "Coupe",
+      "trans": "6-speed",
+      "weight": 2800,
+      "zero60": 3.8,
+      "wheel": 18,
+      "ride": 3,
+      "tire": 0,
+      "swatches": [
+        "9E9E9E",
+        "E0E0E0",
+        "111111",
+        "1565C0",
+        "C62828"
+      ],
+      "locs": [
+        500
+      ],
+      "cash": -1,
+      "points": 800,
+      "grade": "Class A",
+      "eo": "Front",
+      "mo": 0,
+      "cat": 2,
+      "class_basis": "RWB Rotana 993 purple (logo) from the revival cache; Premium placement inferred",
+      "gears": {
+        "ratios": [
+          3.3,
+          2.05,
+          1.4,
+          1.05,
+          0.83,
+          0.67
+        ],
+        "final": 3.75,
+        "source": "placeholder: mock gear ratios for an added car (not sourced)"
+      }
+    },
+    {
+      "id": 161,
+      "name": "Ford Mustang SVT Cobra Black Edition",
+      "make": "Ford",
+      "dealer_class": "Premium",
+      "year": 2004,
+      "engine": "4.6L V8 Supercharged",
+      "disp": "4.6L",
+      "drive": "RWD",
+      "seats": 4,
+      "body": "Coupe",
+      "trans": "6-speed",
+      "weight": 3650,
+      "zero60": 4.5,
+      "wheel": 18,
+      "ride": 3,
+      "tire": 0,
+      "swatches": [
+        "9E9E9E",
+        "E0E0E0",
+        "111111",
+        "1565C0",
+        "C62828"
+      ],
+      "locs": [
+        400
+      ],
+      "cash": -1,
+      "points": 500,
+      "grade": "Class A",
+      "eo": "Front",
+      "mo": 0,
+      "cat": 2,
+      "class_basis": "black 'Black Edition' SVT Cobra (logo) from the revival cache; Premium placement inferred",
+      "gears": {
+        "ratios": [
+          2.95,
+          1.8,
+          1.25,
+          0.95,
+          0.75,
+          0.6
+        ],
+        "final": 3.4,
+        "source": "placeholder: mock gear ratios for an added car (not sourced)"
+      }
+    },
+    {
+      "id": 162,
+      "name": "Travs Customs Gallardo",
+      "make": "Lamborghini",
+      "dealer_class": "Premium",
+      "year": 2008,
+      "engine": "5.0L V10",
+      "disp": "5.0L",
+      "drive": "AWD",
+      "seats": 2,
+      "body": "Coupe",
+      "trans": "6-speed",
+      "weight": 3500,
+      "zero60": 4.0,
+      "wheel": 19,
+      "ride": 3,
+      "tire": 0,
+      "swatches": [
+        "9E9E9E",
+        "E0E0E0",
+        "111111",
+        "1565C0",
+        "C62828"
+      ],
+      "locs": [
+        500
+      ],
+      "cash": -1,
+      "points": 900,
+      "grade": "Class A",
+      "eo": "Front",
+      "mo": 0,
+      "cat": 2,
+      "class_basis": "community custom 'TRAVS Customs' Lamborghini-style body from the revival cache; Premium placement",
+      "gears": {
+        "ratios": [
+          3.1,
+          1.95,
+          1.35,
+          1.0,
+          0.8,
+          0.65
+        ],
+        "final": 3.6,
+        "source": "placeholder: mock gear ratios for an added car (not sourced)"
+      }
+    },
+    {
+      "id": 163,
+      "name": "Ferrari Enzo",
+      "make": "Ferrari",
+      "dealer_class": "Premium",
+      "year": 2004,
+      "engine": "6.0L V12",
+      "disp": "6.0L",
+      "drive": "RWD",
+      "seats": 2,
+      "body": "Coupe",
+      "trans": "6-speed",
+      "weight": 3000,
+      "zero60": 3.4,
+      "wheel": 19,
+      "ride": 3,
+      "tire": 0,
+      "swatches": [
+        "9E9E9E",
+        "E0E0E0",
+        "111111",
+        "1565C0",
+        "C62828"
+      ],
+      "locs": [
+        500
+      ],
+      "cash": -1,
+      "points": 1200,
+      "grade": "Class S",
+      "eo": "Mid",
+      "mo": 0,
+      "cat": 2,
+      "basis": "Ferrari Enzo body (badge visible on fender) from the revival cache; no logo_163.swf in the repo",
+      "logo_missing": true,
+      "gears": {
+        "ratios": [
+          3.54,
+          2.1,
+          1.48,
+          1.14,
+          0.92,
+          0.75
+        ],
+        "final": 3.9,
+        "source": "real-world reference: generic 6-speed manual (placeholder ratios for the added car, not recovered original data)"
+      },
+      "class_basis": "stock Ferrari Enzo; filed under Premium Cars as a points-only exotic because the OE manufacturer list is kept at 18 makes to fit the old client menu panel (mock layout choice)"
+    }
+  ]
+}

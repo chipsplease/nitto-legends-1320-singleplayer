@@ -1,0 +1,7 @@
+# Rivals Strip: map -> Race Track -> Rivals Strip button
+wait 1200
+clickc 399 270
+wait 2500
+clickc 420 218
+wait 3500
+shotc work/captures/rivals_01_lobby.png

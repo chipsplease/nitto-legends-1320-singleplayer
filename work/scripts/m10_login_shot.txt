@@ -1,0 +1,3 @@
+# Login screen screenshot (new-account flow testing)
+wait 5000
+shotc work/captures/m10_login.png

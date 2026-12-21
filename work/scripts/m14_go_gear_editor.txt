@@ -1,0 +1,11 @@
+# M14: map -> shop map -> Parts Showroom -> Drivetrain -> Custom Gear Box -> editor
+wait 1000
+clickc 707 82
+wait 2600
+clickc 427 300
+wait 2800
+clickc 62 156
+wait 1400
+clickc 200 133
+wait 2000
+shotc work/captures/m14_gear_editor.png

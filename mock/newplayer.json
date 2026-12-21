@@ -1,0 +1,13 @@
+{
+  "_notes": "New-account setup for the in-game Create an Account flow (dialogCreateAccountContent Step 1 + the mock's newuserform.swf Step 2). starter_models = the three cars the new player can pick in Step 1, in picker order: Scion tC, Acura Integra GS-R, Nissan Sentra SE-R; their names, body colours (swatches), wheel size, ride height and tire size come from dealer.json. starter_wheels maps a model id to the wheel part id (parts.json category 14) fitted free as that starter car's wheels. start_money/points/lid/sc and the name/password limits are editable mock values (the original server's real starting balance is not in the archive); current design starts a new player at Toreno with $0, 0 points and 0 SC plus one free starter car, so cars and moving to another location must be earned in tournaments and Rivals races. Email, zip/postal code, birth year, gender and CAPTCHA are intentionally not collected.",
+  "starter_models": [13, 1, 47],
+  "starter_wheels": {"13": 1402, "1": 1401, "47": 1401},
+  "start_money": 0,
+  "start_points": 0,
+  "start_lid": 100,
+  "start_sc": 0,
+  "name_min": 3,
+  "name_max": 20,
+  "password_min": 6,
+  "password_max": 20
+}

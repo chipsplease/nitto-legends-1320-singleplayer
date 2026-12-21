@@ -1,0 +1,9 @@
+{
+  "money": 1000000,
+  "points": 5000,
+  "lid": 500,
+  "clear_cars": true,
+  "add_cars": [
+    {"model": 90, "select": true}
+  ]
+}
