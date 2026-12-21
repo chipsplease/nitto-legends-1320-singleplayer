@@ -1,5 +1,7 @@
 # Milestones and build notes
 
+> **Removed feature:** the Milestone 25 simulated world and standalone World page (`sim/worldsim.py`, `sim/world.py`, `sim/world.html`, `mock/townlife.json`) were later removed from the project. The Milestone 25 and related entries below are kept as historical build notes.
+
 Detailed build log for the Nitto 1320 Legends 1.003 singleplayer project, kept from the original README. For the project overview and to-do list see [README.md](README.md); for the recovered client protocol see [PROTOCOL.md](PROTOCOL.md).
 
 This folder holds the reverse-engineering work and a mock backend for Nitto 1320 Legends build 1.003, rebuilt from the client archive `../1320LegendsALLVERSIONS.zip`.

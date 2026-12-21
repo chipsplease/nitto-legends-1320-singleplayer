@@ -53,7 +53,7 @@ check(abs(carshop.estimate_stock_hp(3060, 7.8) - 161.0) < 2.0
 tmp = Path(tempfile.mkdtemp(prefix="nitto_carshop_"))
 try:
     clock0 = [4_000_000.0]
-    sim0 = playersim.PlayerSim(save_path=tmp / "base.json", now_fn=lambda: clock0[0], buy_parts=False, world_life=False)
+    sim0 = playersim.PlayerSim(save_path=tmp / "base.json", now_fn=lambda: clock0[0], buy_parts=False)
     base = copy.deepcopy(sim0.by_id[5003])  # ClutchCody, saver style, starter car
     # 1. A slow Cube (17.2 s) with $4,700 can afford the $4,500 CRX and keep the $200 reserve.
     slow = copy.deepcopy(base)
@@ -146,7 +146,7 @@ try:
     # ---------------------------------------------------------------- PlayerSim boundary integration
     clock = [5_000_000.0]
     sim_file = tmp / "playersim_cars.json"
-    sim = playersim.PlayerSim(save_path=sim_file, now_fn=lambda: clock[0], buy_parts=False, world_life=False)
+    sim = playersim.PlayerSim(save_path=sim_file, now_fn=lambda: clock[0], buy_parts=False)
     with sim.lock:
         sim.bot_race_at = clock[0] + 10_000_000.0
     # Only two bots have money and a Rivals activity (no tournament payout) so they shop first;
@@ -205,7 +205,7 @@ try:
 
     # Auto-save reload keeps the new cars, spares, stats, colours and ledger.
     clock[0] += 10.0
-    sim_reload = playersim.PlayerSim(save_path=sim_file, now_fn=lambda: clock[0], buy_parts=False, world_life=False)
+    sim_reload = playersim.PlayerSim(save_path=sim_file, now_fn=lambda: clock[0], buy_parts=False)
     check(sim_reload.loaded_from_save
           and all((int(sim_reload.by_id[rid]["model"]), sim_reload.by_id[rid]["model_name"], int(sim_reload.by_id[rid]["wallet"]),
                    int(sim_reload.by_id[rid]["cars_owned"]), sim_reload.by_id[rid]["color"]) ==
@@ -213,37 +213,10 @@ try:
           and all(abs(float(sim_reload.by_id[rid]["et"]) - float(sim.by_id[rid]["et"])) < 1e-6 for rid in (a_id, b_id))
           and sim_reload.dashboard()["totals"]["cars_bought"] == 2,
           "auto-save and reload keep the chosen car model, colour, spare car count, stats and car-purchase ledger rows")
-
-    # ---------------------------------------------------------------- World story for the chosen car
-    clock2 = [6_000_000.0]
-    simw = playersim.PlayerSim(save_path=tmp / "playersim_carworld.json", now_fn=lambda: clock2[0], buy_parts=False, world_life=True)
-    with simw.lock:
-        simw.bot_race_at = clock2[0] + 10_000_000.0
-        for rid, r in simw.by_id.items():
-            r["wallet"] = 0
-            simw.ledger["baseline"][str(rid)] = "0"
-        simw.by_id[5002]["wallet"] = 9000
-        simw.ledger["baseline"]["5002"] = "9000"
-        simw.activities[5002] = "rivals"
-    w_choice = carshop.choose_car(copy.deepcopy(simw.by_id[5002]), models, catalog)
-    w_old_name = str(simw.by_id[5002]["model_name"])
-    clock2[0] += 360.0
-    simw.tick()
-    wsnap = simw.world_snapshot()
-    car_feed = [f["text"] for f in wsnap.get("feed", []) if f.get("kind") == "car"]
-    resident_5002 = next((r for r in wsnap.get("residents", []) if int(r.get("id", 0) or 0) == 5002), {})
-    check(w_choice is not None and any("bought a different car" in t and w_choice["model"]["name"] in t and w_old_name in t
-                                       and "new race car" in t and "spare" in t for t in car_feed)
-          and not any("second car" in t.lower() for t in car_feed)
-          and resident_5002.get("model_name") == w_choice["model"]["name"]
-          and int(resident_5002.get("cars_owned", 0) or 0) == 2
-          and any("Bought a new car" in ev.get("text", "") and w_choice["model"]["name"] in ev.get("text", "")
-                  for ev in (resident_5002.get("mood", {}).get("events") or [])),
-          f"World feed, resident card and mood report the chosen new car instead of the retired second-car wording: {car_feed[-3:]} resident={resident_5002.get('model_name')} mood={resident_5002.get('mood')}")
 finally:
     shutil.rmtree(tmp, ignore_errors=True)
 
 if FAILS:
     print(f"CAR SHOP FAILED: {len(FAILS)} check(s) failed")
     sys.exit(1)
-print("CAR SHOP OK: cash dealer catalog, personal taste, reserve, full cash price, old car kept as spare, fitted parts follow, stats/ledger/dashboard/save/World integration")
+print("CAR SHOP OK: cash dealer catalog, personal taste, reserve, full cash price, old car kept as spare, fitted parts follow, stats/ledger/dashboard/save integration")

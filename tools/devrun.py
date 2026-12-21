@@ -6,13 +6,11 @@
   python nitto1320/tools/devrun.py fresh-bots [--seed X]     # wipe all bots, add 39 new rookie bots, keep accounts
   python nitto1320/tools/devrun.py run work/scripts/diamond_showroom.txt
   python nitto1320/tools/devrun.py dashboard                 # start the live web dashboard (port 8770) and open it
-  python nitto1320/tools/devrun.py world                     # start the simulated World page (port 8771) and open it
   python nitto1320/tools/devrun.py stop
   python nitto1320/tools/devrun.py state
 
-`start` also launches the standalone simulated-players dashboard on http://127.0.0.1:8770/
-and the separate simulated World page on http://127.0.0.1:8771/ ; `stop` stops both too.
-`dashboard` and `world` can start their own server: each shows live data while the
+`start` also launches the standalone simulated-players dashboard on http://127.0.0.1:8770/ ;
+`stop` stops it too. `dashboard` can start its own server: it shows live data while the
 player-sim server is running and the last saved snapshot when the stack is off.
 
 Saving: the stack keeps one save slot in work/saves/default/ (accounts.json for the game
@@ -56,13 +54,11 @@ SERVER_PID = ROOT / "mock" / "server.pid"
 SIM_PID = ROOT / "mock" / "sim.pid"
 GAME_PID = ROOT / "mock" / "game.pid"
 DASHBOARD_PID = ROOT / "mock" / "dashboard.pid"
-WORLD_PID = ROOT / "mock" / "world.pid"
 SAVE_DIR = ROOT / "work" / "saves" / "default"
 SAVE_ACCOUNTS = SAVE_DIR / "accounts.json"
 SAVE_SIM = SAVE_DIR / "playersim.json"
 SIM_PORT = 8766
 DASHBOARD_PORT = 8770
-WORLD_PORT = 8771
 DETACHED = 0x00000008 | 0x00000200 | 0x01000000  # DETACHED_PROCESS | NEW_GROUP | BREAKAWAY_FROM_JOB
 
 
@@ -94,16 +90,6 @@ def _dashboard_health(port: int = DASHBOARD_PORT, timeout: float = 0.5) -> bool:
         return False
 
 
-def _world_health(port: int = WORLD_PORT, timeout: float = 0.5) -> bool:
-    try:
-        with urllib.request.urlopen(f"http://127.0.0.1:{int(port)}/health", timeout=timeout) as r:
-            if r.status != 200:
-                return False
-            return bool(json.loads(r.read().decode("utf-8")).get("ok"))
-    except Exception:
-        return False
-
-
 def _kill_pid_file(path: Path) -> None:
     if not path.exists():
         return
@@ -118,7 +104,6 @@ def stop_all() -> None:
     _kill_pid_file(SERVER_PID)
     _kill_pid_file(SIM_PID)
     _kill_pid_file(DASHBOARD_PID)
-    _kill_pid_file(WORLD_PID)
     # Wait for the admin/sim ports to close (old processes really gone).
     deadline = time.time() + 4
     while time.time() < deadline and _health(0.2):
@@ -128,9 +113,6 @@ def stop_all() -> None:
         time.sleep(0.15)
     deadline = time.time() + 3
     while time.time() < deadline and _dashboard_health(DASHBOARD_PORT, 0.2):
-        time.sleep(0.15)
-    deadline = time.time() + 3
-    while time.time() < deadline and _world_health(WORLD_PORT, 0.2):
         time.sleep(0.15)
 
 
@@ -185,28 +167,6 @@ def _start_dashboard_quietly(port: int = DASHBOARD_PORT, sim_port: int = SIM_POR
         print(f"simulated-players dashboard: http://127.0.0.1:{int(port)}/")
     except SystemExit as exc:
         print(f"dashboard not started: {exc}")
-
-
-def start_world_server(port: int = WORLD_PORT, sim_port: int = SIM_PORT) -> None:
-    """Start the standalone simulated World page (map, residents, crews, feed, Race Night)."""
-    args = [sys.executable, "-u", str(ROOT / "sim" / "world.py"), "--port", str(int(port)),
-            "--sim-url", f"http://127.0.0.1:{int(sim_port)}", "--save", str(SAVE_SIM)]
-    pid = _spawn_detached(args, ROOT / "mock" / "world_stdout.log", ROOT / "mock" / "world_stderr.log")
-    WORLD_PID.write_text(str(pid), encoding="ascii")
-    deadline = time.time() + 5
-    while time.time() < deadline and not _world_health(port):
-        time.sleep(0.15)
-    if not _world_health(port):
-        raise SystemExit("world page did not come up; see mock/world_stdout.log and mock/world_stderr.log")
-
-
-def _start_world_quietly(port: int = WORLD_PORT, sim_port: int = SIM_PORT) -> None:
-    try:
-        if not _world_health(port):
-            start_world_server(port, sim_port)
-        print(f"simulated world: http://127.0.0.1:{int(port)}/")
-    except SystemExit as exc:
-        print(f"world page not started: {exc}")
 
 
 def start_server(scenario: str | None, sim_url: str | None = None, reset: bool = False) -> None:
@@ -312,7 +272,6 @@ def cmd_start(args: argparse.Namespace) -> None:
     print(f"starting player simulation server on 127.0.0.1:{sim_port} ...")
     start_sim_server(sim_port, reset=reset)
     _start_dashboard_quietly(DASHBOARD_PORT, sim_port)
-    _start_world_quietly(WORLD_PORT, sim_port)
     print("starting mock game server" + (f" with scenario {scenario}" if scenario else "") + f" (sim {sim_url}) ...")
     start_server(scenario, sim_url, reset=reset)
     print("launching dev client + patching hostnames + logging in ...")
@@ -330,7 +289,6 @@ def cmd_reset(args: argparse.Namespace) -> None:
     print(f"save slot cleared ({SAVE_DIR}); starting a fresh game (Tester at Toreno, $0, random starter car) ...")
     start_sim_server(sim_port, reset=True)
     _start_dashboard_quietly(DASHBOARD_PORT, sim_port)
-    _start_world_quietly(WORLD_PORT, sim_port)
     start_server(None, sim_url, reset=True)
     print("launching dev client + patching hostnames + logging in ...")
     pid = launch_and_login(not args.no_login)
@@ -401,20 +359,6 @@ def cmd_dashboard(args: argparse.Namespace) -> None:
             print(f"could not open the browser automatically: {exc}")
 
 
-def cmd_world(args: argparse.Namespace) -> None:
-    port = int(getattr(args, "port", WORLD_PORT) or WORLD_PORT)
-    if not _world_health(port):
-        start_world_server(port, SIM_PORT)
-    url = f"http://127.0.0.1:{port}/"
-    live = _sim_health(SIM_PORT, 0.4)
-    print(f"simulated world: {url} ({'live simulator data' if live else 'simulator off: showing the last saved world'})")
-    if not getattr(args, "no_open", False):
-        try:
-            webbrowser.open(url)
-        except Exception as exc:
-            print(f"could not open the browser automatically: {exc}")
-
-
 def main(argv: list[str] | None = None) -> None:
     ap = argparse.ArgumentParser(description="Dev cycle helper for Nitto 1320 Legends")
     sub = ap.add_subparsers(dest="cmd", required=True)
@@ -440,9 +384,6 @@ def main(argv: list[str] | None = None) -> None:
     p_dash = sub.add_parser("dashboard", help="start the standalone simulated-players web dashboard and open it")
     p_dash.add_argument("--port", type=int, default=DASHBOARD_PORT, help=f"dashboard port (default {DASHBOARD_PORT})")
     p_dash.add_argument("--no-open", action="store_true", help="do not open the browser")
-    p_world = sub.add_parser("world", help="start the simulated World page (map, residents, crews, feed) and open it")
-    p_world.add_argument("--port", type=int, default=WORLD_PORT, help=f"world page port (default {WORLD_PORT})")
-    p_world.add_argument("--no-open", action="store_true", help="do not open the browser")
     sub.add_parser("stop")
     sub.add_parser("state")
     args = ap.parse_args(argv)
@@ -456,8 +397,6 @@ def main(argv: list[str] | None = None) -> None:
         cmd_run(args)
     elif args.cmd == "dashboard":
         cmd_dashboard(args)
-    elif args.cmd == "world":
-        cmd_world(args)
     elif args.cmd == "stop":
         stop_all()
         print("stopped")

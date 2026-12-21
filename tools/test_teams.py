@@ -9,8 +9,7 @@ team funds deposit/withdraw/disburse with wallet + ledger balance; XML shapes fo
 Team HQ, Home -> Team Status and Viewer; Viewer team search + profile team fields;
 Leaderboard team boards; dashboard Teams in game card and racer Team tags driven only
 by the in-game team registry (live and offline); team avatars; persistence and old-save
-migration (including the World page switching from town crews to real teams).  Uses embedded simulators
-only and never touches the live save or stack.
+migration.  Uses embedded simulators only and never touches the live save or stack.
 """
 from __future__ import annotations
 
@@ -146,9 +145,8 @@ new_member = next((m for m in view["members"] if m["i"] == bot_a), None)
 old_after = next(t for t in g._teams_raw() if t["id"] == old_team_a["id"])
 check(prop(reply, "s") == "1" and new_member is not None and new_member["tr"] == 4
       and not any(m["i"] == bot_a for m in old_after["members"]) and old_after["funds"] == 0
-      and all(a["aid"] != bot_a for a in view["applications"])
-      and g.sim._sim.world["bots"][bot_a]["crew_id"] == str(tid),
-      "accepting a simulated applicant moves that bot into the human team as a member, completes its application and updates the World team")
+      and all(a["aid"] != bot_a for a in view["applications"]),
+      "accepting a simulated applicant moves that bot into the human team as a member and completes its application")
 reply = g.handle_http("updateteamapp", {"aaid": [bot_b], "r": ["0"]})
 view = next(t for t in g._team_views() if t["id"] == tid)
 old_b_after = next(t for t in g._teams_raw() if t["id"] == old_team_b["id"])
@@ -222,8 +220,7 @@ check(g.team_command("TCR", ["TCR", bot_a, "1", "0"]) == ("TCR", [("s", -4)]), "
 check(g.team_command("TK", ["TK", "1"]) == ("TKCK", [("s", 0)]), "leader cannot kick themselves (0)")
 check(g.team_command("TK", ["TK", bot_a]) == ("TKCK", [("s", 1)]), "leader kicks the dealer (TKCK s=1)")
 view = next(t for t in g._team_views() if t["id"] == tid)
-check(len(view["members"]) == 1 and g.sim._sim.world["bots"][bot_a]["crew_id"] == "",
-      "kicked bot is removed from the team and becomes a free agent in the World")
+check(len(view["members"]) == 1, "kicked bot is removed from the team")
 
 # Quit forfeits ownership (stock dialog: "You will forfeit any ownership you have
 # in the team, and the value will be divided among the remaining team members").
@@ -414,64 +411,20 @@ check(p2.loaded_from_save and pv["name"] == "Persist Crew" and pv["funds"] == 70
 check(all(t["id"] in (2, 4, 9, 10, 11, 12, ptid) for t in p2.team_views()),
       "reload does not duplicate or reseed teams")
 
-# Old save without a teams block: seeded once, then stable; world crews switch to real teams.
+# Old save without a teams block: seeded once, then stable.
 legacy = copy.deepcopy(data)
 legacy["ledger"].pop("teams", None)
-for key, wb in (legacy.get("world") or {}).get("bots", {}).items():
-    wb["crew_id"] = "night_shift"
 legacy_path = tmp / "legacy.json"
 legacy_path.write_text(json.dumps(legacy), encoding="utf-8")
 clock3 = [1_800_200_000.0]
 p3 = playersim.PlayerSim(save_path=legacy_path, now_fn=lambda: clock3[0])
 tv3 = p3.team_views()
-w3 = p3.world_snapshot()
 check([t["id"] for t in tv3] == [2, 4, 9, 10, 11, 12], "an old save without teams gains the six seeded bot teams on load")
-check(bool(w3["crews"]) and all(c["id"] in {"2", "4", "9", "10", "11", "12"} for c in w3["crews"]) and len(w3["crews"]) == 6,
-      "migrated World crews are the six Team HQ teams")
-membership = {str(m["i"]): str(t["id"]) for t in tv3 for m in t["members"]}
-check(all(membership.get(str(r["id"])) == p3.world["bots"][str(r["id"])]["crew_id"] for r in p3.racers),
-      "old world records' crew_id values are rewritten to their real team ids on migration")
 saved_after = json.loads(legacy_path.read_text(encoding="utf-8"))
 again = playersim.PlayerSim(save_path=legacy_path, now_fn=lambda: clock3[0] + 1)
 saved_again = json.loads(legacy_path.read_text(encoding="utf-8"))
 check(again.loaded_from_save and saved_again["ledger"]["teams"] == saved_after["ledger"]["teams"],
       "a second load of the migrated save leaves the teams block unchanged")
-
-# Legacy location-crew honours in pre-M31 archives/feed are stripped on migration.
-worldsim = __import__("worldsim")
-legacy_world = {
-    "race_nights": [{"week": 8, "crew_cup": {"id": "vista_vultures", "name": "Vista Vultures", "points": 49},
-                     "quickest_rt": {"bot_name": "WrenchWalt", "value": 0.447},
-                     "driver": {"name": "RevvinRhett", "crew_id": "vista_vultures", "crew_name": "Vista Vultures"},
-                     "top5": [{"name": "A", "crew_id": "night_shift", "crew_name": "The Night Shift", "crew_color": "#8b5cf6"},
-                              {"name": "B", "crew_id": "2", "crew_name": "Pure Insanity", "crew_color": "#F97316"}]}],
-    "seasons": [{"season": 2, "crew_champion": {"id": "backfire_club", "name": "Backfire Club"},
-                 "top5": [{"name": "A", "crew_id": "backfire_club", "crew_name": "Backfire Club"},
-                          {"name": "B", "crew_id": "9", "crew_name": "Bloody Duckies"}]}],
-    "feed": [{"text": "Vista Vultures win the Crew Cup in week 8 with 49 pts.", "kind": "race_night"},
-             {"text": "A real race story", "kind": "race"},
-             {"text": "The city lights come on: 39 residents, 6 crews and 5 neighborhoods are now living.", "kind": "world"}],
-}
-cleaned = worldsim.strip_legacy_crew_honours(legacy_world, {"2", "4", "9", "10", "11", "12"})
-rn0 = legacy_world["race_nights"][0]
-check(cleaned and rn0["crew_cup"] is None and rn0["quickest_rt"]["value"] == 0.5
-      and rn0["driver"]["crew_name"] == "" and rn0["driver"]["crew_id"] == ""
-      and rn0["top5"][0]["crew_name"] == "" and rn0["top5"][0]["crew_id"] == ""
-      and rn0["top5"][1]["crew_name"] == "Pure Insanity"
-      and legacy_world["seasons"][0]["crew_champion"] is None
-      and legacy_world["seasons"][0]["top5"][0]["crew_name"] == ""
-      and legacy_world["seasons"][0]["top5"][1]["crew_name"] == "Bloody Duckies"
-      and [ev["text"] for ev in legacy_world["feed"]] == ["A real race story",
-          "The city lights come on: 39 residents, 6 teams and 5 neighborhoods are now living."],
-      f"legacy location-crew honours and stories are stripped while real races, points and new teams stay: {legacy_world}")
-
-# worldsim.normalize still works with membership overrides directly.
-tl = teams.world_townlife(p3.townlife, p3.ledger["teams"], p3.racers)
-mem = teams.bot_membership(p3.ledger["teams"], p3.racers)
-wcopy = copy.deepcopy(p3.world)
-wcopy["bots"]["5001"]["crew_id"] = "bogus"
-wn, wch = __import__("worldsim").normalize(wcopy, p3.racers, p3.ledger, 2, clock3[0], tl, p3.locations, membership=mem)
-check(wch and wn["bots"]["5001"]["crew_id"] == mem[5001], "worldsim.normalize applies team membership overrides")
 
 # --------------------------------------------------------------------------- dashboard teams (in-game only)
 dash_live = p2.dashboard()
@@ -492,7 +445,7 @@ check(len(dash_live["racers"]) == 39
       "each simulated racer's dashboard team id/name matches the in-game registry")
 check(not ({t["name"] for t in rows_live.values()} & {"The Night Shift", "Backfire Club", "Rustbelt Rebels",
                                                       "Creekside Current", "Vista Vultures", "Diamond Edge"}),
-      "old World town crews never appear as dashboard teams")
+      "old town crew names never appear as dashboard teams")
 off = ledger.snapshot_from_save(json.loads(save_path.read_text(encoding="utf-8")), p2.locations)
 off_rows = {t["id"]: t for t in (off.get("teams") or [])}
 check(off["source"] == "save" and set(off_rows) == set(rows_live)
@@ -513,15 +466,6 @@ check(acc_dash.get("ok") and row_after["members"] == 2 and row_after["regulars"]
       and all(t["members"] == len(tv_after[t["id"]]["members"]) and t["sc"] == tv_after[t["id"]]["sc"]
               for t in dash_after["teams"]),
       "accepting a simulated applicant updates the dashboard Team card and racer Team column immediately")
-world_after = p2.world_snapshot()
-w_persist = next((c for c in world_after.get("crews") or [] if c["id"] == str(ptid)), None)
-check(w_persist is not None and w_persist["name"] == "Persist Crew" and w_persist["leader_name"] == "Tester"
-      and w_persist["is_human_led"] is True and w_persist["member_count"] == row_after["members"] == 2
-      and w_persist["sc"] == row_after["sc"] and w_persist["funds"] == 700 and w_persist["regulars"] == 1
-      and w_persist["funds"] == row_after["funds"] and w_persist["leaders"] == 1
-      and all("role" in m and "sc" in m for m in w_persist["members"])
-      and {c["id"] for c in world_after["crews"]} == {str(t["id"]) for t in tv_after.values()},
-      "World page crew cards are the in-game registry teams, including a human-led player team and its live funds/SC/roles")
 dash_html = (ROOT / "sim" / "dashboard.html").read_text(encoding="utf-8")
 check("Teams in game" in dash_html and "function renderTeams" in dash_html and "function teamCell" in dash_html
       and "Array.isArray(data.teams) ? data.teams.slice() : null" in dash_html,

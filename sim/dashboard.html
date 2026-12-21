@@ -83,8 +83,6 @@ h1 { margin: 0; font-size: 21px; letter-spacing: .2px; font-weight: 700; }
 .pill.live { color: #6ee787; border-color: rgba(63,185,80,.45); background: rgba(63,185,80,.10); }
 .pill.offline { color: var(--gold); border-color: rgba(245,185,66,.42); background: rgba(245,185,66,.09); }
 .pill.err { color: #ff8b84; border-color: rgba(248,81,73,.5); background: rgba(248,81,73,.10); }
-a.world-link { text-decoration: none; color: var(--teal); border-color: rgba(45,212,191,.42); background: rgba(45,212,191,.08); }
-a.world-link:hover { color: #99f6e4; border-color: rgba(45,212,191,.7); }
 .clock { font: 600 12px/1.2 var(--mono); color: var(--muted); white-space: nowrap; }
 @keyframes pulse {
   0% { box-shadow: 0 0 0 0 rgba(110, 231, 135, .55); }
@@ -374,7 +372,6 @@ tr.detail-row td { padding: 0 10px 12px; background: rgba(245, 185, 66, .045); b
     </div>
   </div>
   <div class="status-wrap">
-    <a id="worldLink" class="pill world-link" href="#" target="_blank" rel="noopener" title="Open the simulated world map (port 8771)">World &rarr;</a>
     <span id="statusPill" class="pill">CONNECTING</span>
     <span id="clock" class="clock">-</span>
   </div>
@@ -540,7 +537,7 @@ tr.detail-row td { padding: 0 10px 12px; background: rgba(245, 185, 66, .045); b
       <li><b>Wins and losses:</b> count bot-vs-bot Rivals Strip races only, saved from now on. Streak is the current run of consecutive wins (W) or losses (L). Races against a human racer book cash in the ledger but never change W-L records. A skipped bot race (either wallet cannot cover the stake) moves nothing and is not a win or loss.</li>
       <li><b>Tournament payouts (Milestone 27):</b> every tournament-activity bot plays a simulated seeded five-round bracket against the field at that event's difficulty (Pro hardest, then Sport, then Amateur). Every round win pays the event's round prize; the first-place purse stacks on top only when the fifth/final round is won. Amateur keeps $100 per win (5 wins = $500 total); Sport pays $80 per win and $800 on the winning final ($1,200 champion total); Pro pays $150 per win and $2,000 on the winning final ($2,750 champion total). Losing early pays nothing; losing after some wins keeps those per-round prizes. The ledger baseline for this rookie roster is $0 for every bot.</li>
       <li><b>Tournament breakdown (dashboard):</b> permanent per-event counters record every simulated bracket, including zero-prize first-round exits: brackets played, championships, round wins and losses, round win rate, total payouts, average payout and share of event payouts. The payout share bar compares each event's payouts with the largest event. Older saves are backfilled once from the retained recent ledger feed, so event detail may start at a later cycle while the all-time tournament total comes from the per-bot ledger. These are mock simulator statistics, not original server data.</li>
-      <li><b>Teams in game:</b> the Teams in game card, the Team column and the team search show only teams that currently exist in the in-game Team HQ registry: the six seeded mock bot teams plus any team created by the local player. The old World town crews are not shown. Rosters, roles, street credit, team funds and race W-L come from the same in-game team state, with no separate dashboard-only teams. Team data is mock simulator state, not recovered original server records.</li>
+      <li><b>Teams in game:</b> the Teams in game card, the Team column and the team search show only teams that currently exist in the in-game Team HQ registry: the six seeded mock bot teams plus any team created by the local player. Rosters, roles, street credit, team funds and race W-L come from the same in-game team state, with no separate dashboard-only teams. Team data is mock simulator state, not recovered original server records.</li>
     </ul>
   </footer>
 </main>
@@ -549,8 +546,6 @@ tr.detail-row td { padding: 0 10px 12px; background: rgba(245, 185, 66, .045); b
 (function () {
   "use strict";
   const $ = (sel, root) => (root || document).querySelector(sel);
-  const worldLink = document.getElementById("worldLink");
-  if (worldLink) worldLink.href = location.protocol + "//" + location.hostname + ":8771/";
   const state = {
     data: null, metric: "profit", sortKey: "profit", sortDir: -1,
     filter: "all", search: "", expanded: null,
@@ -903,7 +898,7 @@ tr.detail-row td { padding: 0 10px 12px; background: rgba(245, 185, 66, .045); b
         "<td>" + esc(fmtDate(t.created_at)) + "</td></tr>";
     }).join("") : '<tr><td colspan="7" class="empty">No teams exist in the game yet.</td></tr>';
     $("#teamNote").innerHTML = "Showing the <b>" + esc(fmtInt(list.length)) + "</b> team" + (list.length === 1 ? "" : "s") +
-      " that currently exist in the in-game Team HQ list (seeded bot teams plus any player-created team, never old World town crews). " +
+      " that currently exist in the in-game Team HQ list (seeded bot teams plus any player-created team). " +
       "Team roster, street credit, funds and W-L are mock in-game state, not recovered original server records.";
   }
 

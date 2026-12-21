@@ -1,6 +1,6 @@
 # Nitto Legends 1320 Singleplayer
 
-A local, singleplayer revival of **Nitto 1320 Legends** (build 1.003, Public Beta 0.10.03). A Python mock replaces the long-gone game services, so the original Flash client can log in, race, tune cars, join teams and play against a living world of simulated racers.
+A local, singleplayer revival of **Nitto 1320 Legends** (build 1.003, Public Beta 0.10.03). A Python mock replaces the long-gone game services, so the original Flash client can log in, race, tune cars, join teams and compete against 39 simulated racers.
 
 The original server software and databases were never available. The mock speaks the client's recovered protocol and fills the gaps with clearly labelled placeholder data. It is a fan reverse-engineering project, not an official server.
 
@@ -12,7 +12,7 @@ The original server software and databases were never available. The mock speaks
 - **39 simulated racers** with their own wallets, cars, parts, homes, styles and race results.
 - **6 seeded bot teams** plus any team you create in game.
 - **151 dealership models**, **96 parts**, **6 crate engines** and **3 tournament classes**.
-- **34 documented milestones** and **22 offline test suites**.
+- **34 documented milestones** and **21 offline test suites**.
 
 ## What is in the game
 
@@ -23,10 +23,10 @@ The original server software and databases were never available. The mock speaks
 | Parts and tuning | 96 parts across 7 groups: bolt-ons, engine internals, forced induction systems, six crate engines, engine swaps, the Drivetrain Custom Gear Box, 42 paint colors and the Dyno Garage. Engine math runs in the stock client. |
 | Racing | Practice Track and 24/7 Computer Tournaments in Amateur Challenge, Sport Challenge and Pro Challenge classes. |
 | Rivals Strip | Lobby and chat, friendly / wager / pink-slip / bracket dial-in challenges, spectator view and tree lights. Every bot-vs-bot PvP race is hosted in game by an always-on race director, even with nobody watching; joining mid-race plays the current race from the start. |
-| Simulated players | Bots race tournaments and Rivals, earn and lose money, pay rent, buy homes, parts and better cars, get teams and appear in a live ledger, feed and world map. Their reaction times cannot go below 0.500 s. |
-| Teams | Create a team for 100 SC (no Membership or 14-day rule). Teammates can be leaders, co-leaders, dealers or regular members. Team Status, Team HQ tabs (Members, Applications, Funds, Trophy Room), team bank deposits and withdrawals, quit forfeiture, Viewer team search and profiles, team Leaderboards, Rivals team columns and the World page all read the real in-game team registry. Applying or joining has no SC minimum. |
+| Simulated players | Bots race tournaments and Rivals, earn and lose money, pay rent, buy homes, parts and better cars, get teams and appear in a live ledger and dashboard. Their reaction times cannot go below 0.500 s. |
+| Teams | Create a team for 100 SC (no Membership or 14-day rule). Teammates can be leaders, co-leaders, dealers or regular members. Team Status, Team HQ tabs (Members, Applications, Funds, Trophy Room), team bank deposits and withdrawals, quit forfeiture, Viewer team search and profiles, team Leaderboards and Rivals team columns all read the real in-game team registry. Applying or joining has no SC minimum. |
 | Leaderboards and profiles | In-game racer and team boards (Street Credit, wealth, team size, reaction times and more), Viewer -> Racers search and profiles, real win/loss records and location badges. |
-| Dashboards | Simulated Players dashboard with money, ledger, car times, tournament breakdown and in-game teams only; standalone World page with map, residents, teams, feed, Race Night and season archive. |
+| Dashboard | Simulated Players dashboard with money, ledger, car times, tournament breakdown and in-game teams only. |
 
 ## How it fits together
 
@@ -39,7 +39,7 @@ mock/server.py  ───── HTTP ─────▶  sim/playersim.py  (127.
   viewer, team XML                    teams, Rivals timing, saves
         │ admin :8765                    │
         ▼                                ▼
-  dev/state tools                sim/dashboard.py (:8770)  sim/world.py (:8771)
+  dev/state tools                sim/dashboard.py (:8770)
                                  live data, or the last saved snapshot when offline
 ```
 
@@ -48,16 +48,15 @@ mock/server.py  ───── HTTP ─────▶  sim/playersim.py  (127.
 | Game mock | `mock/server.py` | HTTP `:80`, socket `:3724`, admin `127.0.0.1:8765` | Speaks the client's game protocol and owns real account state. |
 | Player simulator | `sim/playersim.py` | `127.0.0.1:8766` | Owns the 39 simulated racers, economy, tournaments, teams, Rivals timing and the ledger. |
 | Simulated Players dashboard | `sim/dashboard.py` | `http://127.0.0.1:8770/` | Live stats, ledger, tournament breakdown and live team list. Falls back to the saved snapshot. |
-| World page | `sim/world.py` | `http://127.0.0.1:8771/` | City map, residents, in-game teams, feed, Race Night and season archive. |
 | Dev launcher and tools | `tools/` | - | Starting the stack, logging in, scripted clicks, state patches, tests. |
 
 ## Quick start
 
 Run commands from the repository root. The servers and tests are pure Python (tested on Python 3.12) and need no third-party packages.
 
-### Backend and dashboards without the game files
+### Backend and dashboard without the game files
 
-The simulator and both dashboards work on a fresh clone. Open two or more terminals:
+The simulator and dashboard work on a fresh clone. Open two terminals:
 
 ```powershell
 # Terminal 1: simulated players
@@ -65,9 +64,6 @@ python sim/playersim.py --port 8766 --save work/saves/default/playersim.json
 
 # Terminal 2: simulated players dashboard (http://127.0.0.1:8770/)
 python sim/dashboard.py --port 8770 --sim-url http://127.0.0.1:8766 --save work/saves/default/playersim.json
-
-# Terminal 3: World page (http://127.0.0.1:8771/)
-python sim/world.py --port 8771 --sim-url http://127.0.0.1:8766 --save work/saves/default/playersim.json
 ```
 
 To also run the game-facing mock server, add:
@@ -87,7 +83,7 @@ It uses local ports 80, 3724 and 8765, so those must be free. Without the origin
 python tools/devrun.py start
 ```
 
-This starts the simulator, dashboard, World page and game mock, launches the client, patches its old hostnames in memory and logs in as **Tester**. The first plain `start` creates a fresh save; later runs resume it.
+This starts the simulator, dashboard and game mock, launches the client, patches its old hostnames in memory and logs in as **Tester**. The first plain `start` creates a fresh save; later runs resume it.
 
 ```powershell
 python tools/devrun.py start --scenario work/scenarios/tester_compare.json   # reset from a starter scenario
@@ -102,7 +98,7 @@ python tools/devrun.py stop                                                 # st
 State lives in one JSON save slot under `work/saves/default/`:
 
 - `accounts.json` - real local accounts (Tester and anything created in game).
-- `playersim.json` - simulated racers, wallets, teams, economy, world state and ledger.
+- `playersim.json` - simulated racers, wallets, teams, economy and ledger.
 
 Both servers auto-load on start and auto-save after changes. Direct server runs without `--save` stay in memory only. Rivals race history, chat backlog and timers are memory-only and reset when the game server restarts.
 
@@ -110,9 +106,9 @@ Both servers auto-load on start and auto-save after changes. Direct server runs 
 
 | Path | Contents |
 |---|---|
-| `mock/` | Game-facing HTTP and socket server, Rivals director, leaderboard, viewer and team XML builders, crypto, editable catalogs (`dealer.json`, `parts.json`, `paints.json`, `world.json`, `newplayer.json`, `townlife.json`). |
-| `sim/` | Simulated-player server, tournament rules, economy, ledger, teams, world simulation, dashboard and World page. |
-| `tools/` | `devrun.py`, `devctl.py`, `gamebot.py`, `launch_game.py`, `patch_mem.py`, catalog builders and 22 `test_*.py` suites. |
+| `mock/` | Game-facing HTTP and socket server, Rivals director, leaderboard, viewer and team XML builders, crypto, editable catalogs (`dealer.json`, `parts.json`, `paints.json`, `world.json`, `newplayer.json`). |
+| `sim/` | Simulated-player server, tournament rules, economy, ledger, teams and dashboard. |
+| `tools/` | `devrun.py`, `devctl.py`, `gamebot.py`, `launch_game.py`, `patch_mem.py`, catalog builders and 21 `test_*.py` suites. |
 | `work/scenarios/` | Ready-made starting states (for example `diamond.json`, `tuned_gtr.json`, `tester_compare.json`). |
 | `work/scripts/` | Gamebot click scripts used to drive the client. |
 | `protocol/` | CSV tables of recovered HTTP actions, socket handlers and direct Lingo calls. |
@@ -129,7 +125,7 @@ Run every offline suite from the repository root:
 Get-ChildItem tools/test_*.py | ForEach-Object { python $_.FullName }
 ```
 
-With the game files and fixtures present (as in the original development folder), all 22 suites pass. On a clean clone without them, 16 pass; the other six need excluded files:
+With the game files and fixtures present (as in the original development folder), all 21 suites pass. On a clean clone without them, 15 pass; the other six need excluded files:
 
 | Suite | Missing it needs |
 |---|---|
@@ -154,9 +150,9 @@ With the game files and fixtures present (as in the original development folder)
 - [ ] Add generated placeholder player portraits and a default team crest, so avatar and crest requests always return a valid image.
 - [ ] Provide a prebuilt or fallback Create an Account form (`mock/newuserform.swf`) so in-game signup works without game files.
 - [ ] Make the six asset-dependent suites skip with a clear reason, or use generated fixtures, when game files are missing.
-- [ ] Add a single backend-only start script for the simulator, dashboard and World page.
+- [ ] Add a single backend-only start script for the simulator and dashboard.
 - [ ] Add one test runner that prints a pass/fail/skip summary for every suite.
-- [ ] Add a small screenshot gallery to the repository so this README can show the client, dashboard and World page.
+- [ ] Add a small screenshot gallery to the repository so this README can show the client and dashboard.
 
 ### Finish in-game systems
 

@@ -564,62 +564,6 @@ def team_roles(block: dict[str, Any], racers: list[dict[str, Any]] | None = None
 ROLE_LABELS = {ROLE_LEADER: "Leader", ROLE_CO_LEADER: "Co-Leader", ROLE_DEALER: "Dealer", ROLE_MEMBER: "Member"}
 
 
-def world_townlife(townlife: dict[str, Any] | None, block: dict[str, Any],
-                   racers: list[dict[str, Any]] | None = None) -> dict[str, Any]:
-    """Copy of townlife.json whose ``crews`` are the real simulated teams.
-
-    worldsim keeps its historical ``crew_*`` field names, but the six
-    location-based mock crews are gone: each entry is a real in-game team with
-    its leader from the team registry.  ``team_roles`` maps bot id strings to
-    role names for resident cards.
-    """
-    base = dict(townlife or {})
-    rmap = _racer_map(racers)
-    racer_ids = {_int(r.get("id"), 0) for r in (racers or []) if isinstance(r, dict)}
-    crews: list[dict[str, Any]] = []
-    role_names: dict[str, str] = {}
-    # World cards carry the same live registry values as Team HQ / Viewer: name,
-    # leader, roles, SC, funds, W-L and founding date.  Old town crews never enter.
-    for tv in views(block, racers):
-        members = tv.get("members") or []
-        leader = next((m for m in members if _int(m.get("tr"), 0) == ROLE_LEADER), None)
-        leader_id = 0
-        if leader is not None and leader.get("kind") == "bot" and _int(leader.get("i"), 0) in racer_ids:
-            leader_id = _int(leader.get("i"), 0)
-        counts = {"leaders": 0, "co_leaders": 0, "dealers": 0, "regulars": 0}
-        for m in members:
-            tr = _int(m.get("tr"), ROLE_MEMBER)
-            if tr == ROLE_LEADER:
-                counts["leaders"] += 1
-            elif tr == ROLE_CO_LEADER:
-                counts["co_leaders"] += 1
-            elif tr == ROLE_DEALER:
-                counts["dealers"] += 1
-            else:
-                counts["regulars"] += 1
-        crews.append({
-            "id": str(tv["id"]), "name": str(tv["name"]), "motto": str(tv.get("comment") or ""),
-            "color": "#" + (clean_color(tv.get("color")) or DEFAULT_TEAM_COLOR),
-            "rival_id": "", "home_town_id": 0,
-            "leader_id": leader_id,
-            "leader_name": str(leader["n"]) if leader is not None else "",
-            "sc": _int(tv.get("sc"), 0), "funds": _int(tv.get("funds"), 0),
-            "wins": _int(tv.get("wins"), 0), "losses": _int(tv.get("losses"), 0),
-            "created_at": _float(tv.get("created_at"), 0.0),
-            "created_date": str(tv.get("created_date") or ""),
-            "avatar": _int(tv.get("avatar"), 0), "member_count": len(members),
-            **counts,
-        })
-        for m in members:
-            if m.get("kind") == "bot":
-                rid = _int(m.get("i"), 0)
-                if rid in racer_ids or not rmap:
-                    role_names[str(rid)] = ROLE_LABELS.get(_int(m.get("tr"), ROLE_MEMBER), "Member")
-    base["crews"] = crews
-    base["team_roles"] = role_names
-    return base
-
-
 # --- teams / applications ------------------------------------------------------
 
 def _pick_applicant_bots(block: dict[str, Any], racers: list[dict[str, Any]], seed_tid: int, count: int) -> list[tuple[str, str]]:

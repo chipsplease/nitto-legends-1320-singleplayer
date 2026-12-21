@@ -48,18 +48,12 @@ HTTP JSON API (localhost by default):
     GET  /teams/<id>             one in-game team
     POST /teams/action           apply one team action (create/apply/respond/accept/role/kick/
                                  quit/stepdown/comment/color/deposit/withdraw/disburse)
-    GET  /world                  Milestone 25 simulated in-game world snapshot (map, routines,
-                                 in-game teams, friends, moods, story feed, Race Night, seasons)
     POST /match                  score a human run vs a simulated player
     POST /reload                 reload tournaments.json from disk and save if enabled
 
 All racer names, stats, traces, wallets and style numbers are mock placeholders, not
 recovered original server data. The ledger (sim/ledger.py) records every wallet
 movement, bot-vs-bot wins/losses and neighborhood purchases in the same save file.
-Milestone 25 adds a mock in-game world layer (sim/worldsim.py, save key "world",
-GET /world): in-game routines, crews, friendships, moods, a story feed, Race Night
-honours and seasons built from real ledger rows. It has no outside jobs or wages
-and never moves money; --no-world-life switches it off for isolated test rigs.
 """
 from __future__ import annotations
 
@@ -86,7 +80,6 @@ import ledger
 import streetcred
 import teams
 import tournamentsim
-import worldsim
 
 HERE = Path(__file__).resolve().parent
 ROOT = HERE.parent
@@ -94,7 +87,6 @@ TOURNAMENTS_PATH = HERE / "tournaments.json"
 DEALER_PATH = ROOT / "mock" / "dealer.json"
 WORLD_PATH = ROOT / "mock" / "world.json"
 PARTS_PATH = ROOT / "mock" / "parts.json"
-TOWNLIFE_PATH = ROOT / "mock" / "townlife.json"
 SAVE_VERSION = 1
 ECONOMY_POLL_SECONDS = 2.0
 
@@ -149,25 +141,16 @@ class PlayerSim:
     def __init__(self, config_path: Path | str | None = None, dealer_path: Path | str | None = None,
                  save_path: Path | str | None = None, reset: bool = False, now_fn: Any | None = None,
                  world_path: Path | str | None = None, parts_path: Path | str | None = None,
-                 buy_parts: bool = True, world_life: bool = True,
-                 townlife_path: Path | str | None = None) -> None:
+                 buy_parts: bool = True) -> None:
         self.config_path = Path(config_path) if config_path else TOURNAMENTS_PATH
         self.dealer_path = Path(dealer_path) if dealer_path else DEALER_PATH
         self.world_path = Path(world_path) if world_path else WORLD_PATH
         self.parts_path = Path(parts_path) if parts_path else PARTS_PATH
-        self.townlife_path = Path(townlife_path) if townlife_path else TOWNLIFE_PATH
         self.parts_catalog = carparts.load_catalog(self.parts_path)
         self.save_path = Path(save_path) if save_path else None
         # Bots buy town-shop parts at cycle boundaries by default; tests isolating other
         # boundary rules can switch it off without changing anything else.
         self.buy_parts = bool(buy_parts)
-        # Milestone 25: the simulated world (routines, crews, friends, moods, stories,
-        # Race Night) lives in the save under "world". No wallets or ledger rows are
-        # touched by it. Tests isolating the plain economy can switch it off.
-        self.world_life = bool(world_life)
-        self.townlife: dict[str, Any] | None = worldsim.load_townlife(self.townlife_path) if self.world_life else None
-        self.world: dict[str, Any] | None = None
-        self._preserved_world: dict[str, Any] | None = None
         self._now = now_fn or time.time
         self.lock = threading.RLock()
         self._save_lock = threading.Lock()
@@ -209,7 +192,6 @@ class PlayerSim:
                 self.bot_races.clear()
                 self.ledger = ledger.new(self.racers, self.economy_at)
                 self._plan_activity_locked()
-                self._new_world_locked(float(self._now()))
                 self._save("fresh after failed load")
         else:
             self.economy_at = float(self._now())
@@ -218,7 +200,6 @@ class PlayerSim:
             self.bot_races.clear()
             self.ledger = ledger.new(self.racers, self.economy_at)
             self._plan_activity_locked()
-            self._new_world_locked(self.economy_at)
             if self.save_path:
                 self._save("reset" if reset else "fresh start")
         # Offline time never accrues bot races; resume with a fresh 30-60 s gap.
@@ -394,29 +375,10 @@ class PlayerSim:
             self.bot_holds.clear()
             self.ledger = ledger.new(self.racers, now)
             self._plan_activity_locked()
-            self._new_world_locked(now)
             self.bot_race_at = now + economy.race_gap_seconds()
             self.loaded_from_save = False
         self._save("reload base config")
         return self.summary(advance=False)
-
-    def _world_townlife_locked(self) -> dict[str, Any] | None:
-        """World townlife with the six location-based mock crews replaced by real teams."""
-        if self.townlife is None:
-            return None
-        return teams.world_townlife(self.townlife, self.ledger.get("teams") or teams.blank_block(), self.racers)
-
-    def _world_membership_locked(self) -> dict[int, str]:
-        return teams.bot_membership(self.ledger.get("teams") or teams.blank_block(), self.racers)
-
-    def _new_world_locked(self, now: float) -> None:
-        """Create a fresh world state for the current roster (caller holds the lock)."""
-        if not self.world_life or self.townlife is None:
-            self.world = None
-            return
-        self.world = worldsim.create(self.racers, self.ledger, int(self.economy_cycle) + 1, now,
-                                     self._world_townlife_locked(), self.locations,
-                                     membership=self._world_membership_locked())
 
     # --- persistence: one JSON file owned by this process (auto-save / auto-load) ---
 
@@ -466,9 +428,6 @@ class PlayerSim:
                 "activity": {"cycle": int(self.activity_cycle),
                              "bots": {str(rid): act for rid, act in sorted(self.activities.items())}},
             }
-            world = self.world if self.world is not None else self._preserved_world
-            if world is not None:
-                out["world"] = copy.deepcopy(world)
             return out
 
     def _save(self, reason: str = "") -> bool:
@@ -538,8 +497,6 @@ class PlayerSim:
                 # opening balances, so profit counts from this upgrade onward.
                 self.ledger = ledger.new(self.racers, now)
                 ledger_migrated = True
-            raw_world = data.get("world")
-            world_changed = False
             with self.lock:
                 self.economy_cycle = cycle
                 self.bot_race_seq = race_seq
@@ -551,30 +508,7 @@ class PlayerSim:
                 self._restore_activity_locked(data.get("activity"))
                 # Offline time does not accrue: the living economy resumes from now.
                 self.economy_at = now
-                self._preserved_world = None
-                if self.world_life and self.townlife is not None:
-                    if isinstance(raw_world, dict):
-                        try:
-                            self.world, world_changed = worldsim.normalize(
-                                raw_world, self.racers, self.ledger, cycle + 1, now,
-                                self._world_townlife_locked(), self.locations,
-                                membership=self._world_membership_locked())
-                        except Exception as exc:
-                            log("player-sim save: world block unusable (%r); rebuilding the world from the current roster" % (exc,))
-                            self._new_world_locked(now)
-                            world_changed = True
-                    else:
-                        # Old save without a world block (Milestone 24 or earlier): build the
-                        # city for the current roster and backfill the kept history. Wallets,
-                        # ledger, cycle plan and races are untouched.
-                        self._new_world_locked(now)
-                        world_changed = True
-                else:
-                    self.world = None
-                    # World life disabled (test rigs): keep an existing saved world intact
-                    # if this process ever writes the save again.
-                    self._preserved_world = copy.deepcopy(raw_world) if isinstance(raw_world, dict) else None
-            if added_racers or ledger_migrated or world_changed:
+            if added_racers or ledger_migrated:
                 reasons: list[str] = []
                 if added_racers:
                     reasons.append("added %d racer(s)" % len(added_racers))
@@ -586,14 +520,6 @@ class PlayerSim:
                         len(self.racers), "bot(s)")
                 elif raw_ledger is None:
                     reasons.append("ledger baseline %d bots" % len(self.racers))
-                if world_changed:
-                    reasons.append("world block %d residents" % len(self.racers))
-                    if raw_world is None:
-                        log("player-sim save migration: world block created for", len(self.racers),
-                            "resident(s) (in-game routines, crews, moods, story feed)")
-                    else:
-                        log("player-sim save migration: world block repaired or extended for",
-                            len(self.racers), "resident(s)")
                 self._save("save migration: " + ", ".join(reasons or ["ledger"]))
             log("LOADED player-sim save", self.save_path, "racers", len(self.racers), "cycle", cycle,
                 "bot_race_seq", race_seq)
@@ -738,9 +664,6 @@ class PlayerSim:
         race_seq = 0
         race_event: dict[str, Any] | None = None
         done_cycles: list[int] = []
-        world_nights: list[dict[str, Any]] = []
-        world_seasons: list[dict[str, Any]] = []
-        world_ingested = {"races": 0, "times": 0}
         with self.lock:
             if self.economy_at <= 0:
                 self.economy_at = current
@@ -799,10 +722,6 @@ class PlayerSim:
                             ledger.record_time(self.ledger, racer, perf, now=current, cycle=cyc_done,
                                                source="tournament", note=note)
                             timed_runs += 1
-                        # Milestone 25: the day's mood step (drift home, big or rough
-                        # tournament day). No money moves here; the world never pays wages.
-                        if self.world is not None:
-                            worldsim.note_day_mood(self.world, self.racers, current, cyc_done, item["deltas"])
                     cycle_now = int(self.economy_cycle) + 1
                     # Milestone 34: each bot may choose and buy one liked, faster,
                     # cash-priced dealer car it can afford while keeping its racing
@@ -860,17 +779,6 @@ class PlayerSim:
                     self._plan_activity_locked()
                     self.economy_at += cycles * economy.ECONOMY_CYCLE_SECONDS
                     applied_cycles = cycles
-                    # Milestone 25 world boundary: ingest the day's time slips, post
-                    # stories for chosen car purchases / moves / parts, remember fresh-parts
-                    # errands and close any Sunday Race Night or four-week season.
-                    if self.world is not None:
-                        wres = worldsim.on_boundary(
-                            self.world, self.racers, self.ledger, self.locations, done_cycles, cycle_now,
-                            current, self._world_townlife_locked(), bought=bought, moved=moved,
-                            part_purchases=part_purchases,
-                            car_name=self.car_name, car_price=int(self.car_price))
-                        world_nights.extend(wres.get("race_nights") or [])
-                        world_seasons.extend(wres.get("seasons") or [])
             # Rent is real-time weekly (7 days); a wallet never goes below $0.
             rent_charged = ledger.charge_rent(self.ledger, self.racers, self.locations, current,
                                               cycle=int(self.economy_cycle) + 1)
@@ -881,14 +789,7 @@ class PlayerSim:
                 race_seq = self.bot_race_seq
                 race_event = self._run_bot_race_locked(current, race_seq)
                 self.bot_race_at = current + economy.race_gap_seconds()
-            # Milestone 25: turn any new Rivals race rows / time slips into world
-            # stories, rivalries, moods, friendships and weekly points.
-            if self.world is not None:
-                world_ingested = worldsim.ingest(self.world, self.ledger, self.racers, current,
-                                                 self._world_townlife_locked(), current_cycle=int(self.economy_cycle) + 1,
-                                                 locations=self.locations)
-        world_changed = bool(world_nights or world_seasons or world_ingested.get("races") or world_ingested.get("times"))
-        if applied_cycles or race_seq or rent_charged or world_changed:
+        if applied_cycles or race_seq or rent_charged:
             reasons: list[str] = []
             if applied_cycles:
                 reasons.append(f"economy +{applied_cycles} cycle(s)")
@@ -898,10 +799,6 @@ class PlayerSim:
                 reasons.append(f"bot race #{race_seq} skipped")
             if rent_charged:
                 reasons.append("rent x%d" % len(rent_charged))
-            if world_nights:
-                reasons.append("race night x%d" % len(world_nights))
-            if world_seasons:
-                reasons.append("season crowned x%d" % len(world_seasons))
             self._save("; ".join(reasons))
             if bought:
                 log("economy: bots bought %d car(s) for $%d:" % (
@@ -918,17 +815,7 @@ class PlayerSim:
             if rent_charged:
                 log("economy: rent charged to %d bot(s), total $%d" % (
                     len(rent_charged), sum(int(c["paid"]) for c in rent_charged)))
-            for rn in world_nights:
-                drv = rn.get("driver") or {}
-                crew = rn.get("crew_cup") or {}
-                log("world: Race Night week %d -> Driver of the Week %s (%d pts), Crew Cup %s (%d pts)"
-                    % (int(rn.get("week", 0)), drv.get("name", "?"), int(drv.get("points", 0)),
-                       crew.get("name", "?"), int(crew.get("points", 0))))
-            for sn in world_seasons:
-                ch = sn.get("champion") or {}
-                log("world: Season %d champion %s (%d pts)" % (int(sn.get("season", 0)), ch.get("name", "?"),
-                                                               int(ch.get("points", 0))))
-        return bool(applied_cycles or race_seq or rent_charged or world_changed)
+        return bool(applied_cycles or race_seq or rent_charged)
 
     def _rivals_lobby_racers_locked(self, cycle: int | None = None) -> list[dict[str, Any]]:
         """Strip regulars assigned to Rivals head-to-head for a cycle.
@@ -1153,7 +1040,6 @@ class PlayerSim:
                 "economy_cycle_seconds": economy.ECONOMY_CYCLE_SECONDS,
                 "bot_car_price": int(self.car_price),
                 "bot_parts_enabled": bool(self.buy_parts),
-                "world_life_enabled": bool(self.world_life and self.world is not None),
                 "bot_parts_catalog_parts": len((self.parts_catalog or {}).get("parts") or {}),
                 "bot_race_seq": int(self.bot_race_seq),
                 "bot_race_gap_seconds": [economy.BOT_RACE_MIN_GAP_SECONDS, economy.BOT_RACE_MAX_GAP_SECONDS],
@@ -1192,29 +1078,6 @@ class PlayerSim:
             snap["sim_online"] = True
             return snap
 
-    def world_snapshot(self) -> dict[str, Any]:
-        """Milestone 25 simulated-world payload for the World page (mock life layer).
-
-        Advances the sim first (like /dashboard does), then renders the world from
-        the saved world state: calendar, map places, residents' routines/moods/crews/
-        friends/rivals, live story feed, weekly standings and Race Night archives.
-        """
-        self.tick()
-        now = float(self._now())
-        with self.lock:
-            if self.world is None or self.townlife is None:
-                tl = self._world_townlife_locked() if self.townlife is not None else worldsim.load_townlife(self.townlife_path)
-                return worldsim.empty_snapshot(tl, now, "World life is switched off on this simulator.")
-            meta = self.summary(advance=False)
-            remaining = meta.get("next_economy_in")
-            snap = worldsim.snapshot(
-                self.world, self.racers, self.ledger, self.locations, self._world_townlife_locked(), now,
-                current_cycle=int(self.economy_cycle) + 1,
-                activity_lookup=lambda racer, _cycle: self._activity_of_locked(racer),
-                cycle_remaining=remaining, cycle_seconds=economy.ECONOMY_CYCLE_SECONDS, source="live")
-            snap["sim_online"] = True
-            return snap
-
     # --- in-game teams (Milestone 31, mock state) ---------------------------
 
     def _team_views_locked(self) -> list[dict[str, Any]]:
@@ -1229,14 +1092,6 @@ class PlayerSim:
         self.tick()
         with self.lock:
             return self._team_views_locked()
-
-    def _sync_world_teams_locked(self) -> None:
-        if self.world is None or not isinstance(self.world.get("bots"), dict):
-            return
-        membership = self._world_membership_locked()
-        for rid in list(self.by_id):
-            if str(rid) in self.world["bots"]:
-                self.world["bots"][str(rid)]["crew_id"] = membership.get(int(rid), "")
 
     def _credit_bot_team_funds_locked(self, rid: int, amount: int, now: float, team_name: str, note: str = "") -> None:
         if amount <= 0:
@@ -1322,11 +1177,6 @@ class PlayerSim:
                         extra["bot_credited"] = int(extra.get("credit_amount") or 0)
                     except (TypeError, ValueError):
                         pass
-                # Quitting or being kicked forfeits the member's ownership share to
-                # the remaining team (stock Quit dialog rule); no wallet credit here.
-                if act in ("create", "apply", "respond", "accept", "delete_application", "role", "max_bet",
-                           "kick", "quit", "stepdown", "comment", "color", "deposit", "withdraw", "disburse"):
-                    self._sync_world_teams_locked()
             out = {"ok": code == 1, "code": int(code), "action": act}
             out.update(extra)
         if changed:
@@ -1631,9 +1481,6 @@ class PlayerSimHandler(http.server.BaseHTTPRequestHandler):
                 else:
                     self._send_json(200, {"ok": True, "team": team})
                 return
-            if segs == ["world"]:
-                self._send_json(200, sim.world_snapshot())
-                return
             if segs == ["rivals", "bot-race"]:
                 qs = urllib.parse.parse_qs(split.query)
                 after = int(qs["after"][0]) if "after" in qs else None
@@ -1770,8 +1617,6 @@ def main() -> None:
     ap.add_argument("--dealer", default="", help="dealer.json path (default: mock/dealer.json)")
     ap.add_argument("--world", default="", help="world.json path with the neighborhood ladder (default: mock/world.json)")
     ap.add_argument("--parts", default="", help="parts.json path for town shops and bot builds (default: mock/parts.json)")
-    ap.add_argument("--townlife", default="", help="townlife.json path for the simulated world (default: mock/townlife.json)")
-    ap.add_argument("--no-world-life", action="store_true", help="run the plain economy without crews/moods/stories (tests)")
     ap.add_argument("--save", default="", help="JSON save file for auto-load/auto-save (default: memory only)")
     ap.add_argument("--reset", action="store_true", help="ignore an existing --save file and start fresh, replacing it")
     args = ap.parse_args()
@@ -1781,8 +1626,7 @@ def main() -> None:
         save_path = raw_save if raw_save.is_absolute() else (ROOT / raw_save)
     sim = PlayerSim(config_path=args.config or None, dealer_path=args.dealer or None,
                     save_path=save_path, reset=args.reset, world_path=args.world or None,
-                    parts_path=args.parts or None, world_life=not args.no_world_life,
-                    townlife_path=args.townlife or None)
+                    parts_path=args.parts or None)
     srv = create_server(args.host, args.port, sim)
     s = sim.summary(advance=False)
     log("player simulation server starting", f"{args.host}:{args.port}",

@@ -1,5 +1,7 @@
 # Nitto 1320 Legends client/server protocol (recovered from client build 1.003)
 
+> **Removed feature:** the Milestone 25 simulated world layer and its `/world` endpoints were later removed from the project. World-related sections below are kept as a historical record of that work.
+
 Status: first-pass protocol map, generated 2026-12-18 from the final client in `1320LegendsALLVERSIONS.zip`.
 Target build: `1320Legends01003` (`NittoLegendsBeta.exe`, UI title "PUBLIC BETA 0.10.03").
 Everything here comes from client-side code. No server, capture, or server-side document was available.
