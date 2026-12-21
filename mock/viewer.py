@@ -36,7 +36,7 @@ DROPDOWN_LIMIT = 20
 # Toreno red, Newburge gold, Creekside blue, Vista Heights green). The shipped
 # badges.swf has no fifth rosette for Diamond Point; the dev cache's unused badge 5
 # bitmap is patched with the official white/silver Diamond Point icon (see
-# viewer.LOCATION_BADGES and README Milestone 29).
+# viewer.LOCATION_BADGES and MILESTONES.md Milestone 29).
 LOCATION_BADGES: dict[int, dict[str, Any]] = {
     100: {"id": 6, "name": "Toreno", "desc": "Location badge: Toreno"},
     200: {"id": 7, "name": "Newburge", "desc": "Location badge: Newburge"},

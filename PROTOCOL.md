@@ -492,7 +492,7 @@ Catalog notes (mock/dealer.json, Milestone 12):
     32 original-posted / 89 real-world reference / 30 placeholder.
   - Still mock placeholders: dealership stock lists, all cash/points prices except the GT-R's
     2,000 points and Bergenholtz's 2,500 points, grades, years, swatches, wheel sizes, ride
-    heights and detail-line specs unless tied to a screenshot/thread note. See README Milestone 12
+    heights and detail-line specs unless tied to a screenshot/thread note. See MILESTONES.md Milestone 12
     for live captures m12_*.png; research in work/research/RESEARCH_DEALER.md and HILLCLIMB_MODELS.md.
 ```
 
