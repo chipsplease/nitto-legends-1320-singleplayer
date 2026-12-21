@@ -1027,8 +1027,8 @@ class TeamRivalsDirector:
 
     A client entering the empty room gets the latest race replayed. A client entering
     while a session is live joins at the next match boundary. The Teams column lists
-    only the racers fielded in the race currently playing (sent as stock UCU adds;
-    removed after the WINNING TEAM hold), never every simulated player. Races that
+    only the racers fielded in the race currently playing (sent as full stock LRCU
+    snapshots; cleared after the WINNING TEAM hold), never every simulated player. Races that
     end while no player is in the room are not replayed automatically; the next entry
     replays the latest one. All race data is mock simulator state.
     """
@@ -1494,7 +1494,7 @@ class RivalsClient:
         # carries the player's simulator team chat room and election notices/commands.
         self.team_room_ready = False
         # Simulated match racers currently listed in this client's room-2 user list;
-        # sync_team_roster adds/removes only the difference via stock UCU updates.
+        # sync_team_roster replaces the list with a full LRCU snapshot only when it changes.
         self.team_roster_ids: set[int] = set()
         self.team_chat_tid = 0
         self.team_chat_name = ""
@@ -2362,9 +2362,10 @@ class RivalsClient:
             return []
         return []
 
-    def _room_user_parts(self, room: dict[str, Any]) -> tuple[list[str], list[dict[str, Any]]]:
+    def _room_user_parts(self, room: dict[str, Any],
+                         sim_entries: list[dict[str, Any]] | None = None) -> tuple[list[str], list[dict[str, Any]]]:
         entries: list[str] = []
-        sim_entries: list[dict[str, Any]] = []
+        sim_seen: list[dict[str, Any]] = []
         seen: set[str] = set()
         for c in self.service.room_clients(room):
             if c.state is None:
@@ -2380,7 +2381,8 @@ class RivalsClient:
                 "i": uid, "un": str(getattr(c.state, "username", "Tester")),
                 "ti": h_ti, "ms": MEMBER_STATUS_BY_ROLE[state_chat_role(c.state)], "tid": h_ti,
             }))
-        for p in self._sim_roster_source(room):
+        source = self._sim_roster_source(room) if sim_entries is None else sim_entries
+        for p in source:
             try:
                 uid = str(int(p["id"]))
             except (KeyError, TypeError, ValueError):
@@ -2388,10 +2390,9 @@ class RivalsClient:
             if uid in seen:
                 continue
             seen.add(uid)
-            attrs = self._sim_user_attrs(p)
-            entries.append(self._user_xml(attrs))
-            sim_entries.append(p)
-        return entries, sim_entries
+            entries.append(self._user_xml(self._sim_user_attrs(p)))
+            sim_seen.append(p)
+        return entries, sim_seen
 
     def users_xml(self, room: dict[str, Any]) -> str:
         entries, _ = self._room_user_parts(room)
@@ -2404,34 +2405,39 @@ class RivalsClient:
             self.team_roster_ids = {int(p["id"]) for p in sim_entries}
 
     def sync_team_roster(self, entries: list[dict[str, Any]]) -> None:
-        """Add/remove Team Rivals match racers in this room's stock user list (UCU).
+        """Replace this room's stock user list with a full LRCU snapshot (room 2).
 
-        Only the difference from what this client already lists is sent, so a client
-        that entered mid-race with the active roster in its LRCU gets no duplicates;
-        when the match ends the racers are removed and only humans remain.
+        The stock client's UCU handler moves nodes out of a temporary XML tree while
+        iterating its live childNodes list, so a multi-user UCU message silently skips
+        every second user (and one-at-a-time UCU calls can leave its team lookup XML
+        empty). A fresh LRCU replaces userListXML in one piece and lets the room's own
+        CB_listUsers/teamInfo path rebuild the Teams column cleanly. Only sends when
+        the desired set differs from what this client already lists, so a client that
+        entered mid-race with the active roster in its LRCU gets no duplicate update.
         """
         if self.closed or self.room_id != TEAM_RIVALS_ROOM_ID:
             return
-        desired: dict[int, dict[str, Any]] = {}
+        sims: list[dict[str, Any]] = []
         for p in (entries or []):
             try:
                 rid = int(p["id"])
             except (KeyError, TypeError, ValueError):
                 continue
             if rid > 0:
-                desired[rid] = self._sim_user_attrs(p)
-        current = set(self.team_roster_ids)
-        remove_ids = sorted(rid for rid in current if rid not in desired)
-        add_attrs = [desired[rid] for rid in sorted(desired) if rid not in current]
-        if remove_ids:
-            d = "<users>" + "".join(f'<u i="{rid}" ul="1"/>' for rid in remove_ids) + "</users>"
-            self.send([("ac", "UCU"), ("d", d)])
-            self.log("RIVALS room 2 roster -> remove", remove_ids)
-        if add_attrs:
-            d = "<users>" + "".join(self._user_xml(a, ul=0) for a in add_attrs) + "</users>"
-            self.send([("ac", "UCU"), ("d", d)])
-            self.log("RIVALS room 2 roster -> add", [a["i"] for a in add_attrs])
-        self.team_roster_ids = set(desired)
+                sims.append(p)
+        desired = {int(p["id"]) for p in sims}
+        if desired == self.team_roster_ids:
+            return
+        room = self.service.room(TEAM_RIVALS_ROOM_ID)
+        if room is None:
+            return
+        parts, sim_used = self._room_user_parts(room, sim_entries=sims)
+        self.send([("ac", "LRCU"), ("d", "<users>" + "".join(parts) + "</users>")])
+        self.team_roster_ids = {int(p["id"]) for p in sim_used}
+        if self.team_roster_ids:
+            self.log("RIVALS room 2 roster -> LRCU active match racers", sorted(self.team_roster_ids))
+        else:
+            self.log("RIVALS room 2 roster -> LRCU only humans (match racers cleared)")
 
     def on_lrcu(self, fields: list[str]) -> None:
         room = self.service.room(self.room_id or 1) or self.service.default_room()

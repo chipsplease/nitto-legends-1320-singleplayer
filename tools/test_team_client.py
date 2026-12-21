@@ -581,7 +581,7 @@ check(sent1[-1].get("ac") == "GTR" and sent1[-1].get("d") == "<queue></queue>" a
       "GTR outside the Team Rivals Strip keeps the old queue reply and does not start team room chat")
 
 
-# --- room 2 roster: only humans plus racers in the active match; UCU adds/removes them ---
+# --- room 2 roster: only humans plus racers in the active match; full LRCU snapshots add/remove them ---
 svc_r = rivals_mod.RivalsService()
 dir_r = rivals_mod.TeamRivalsDirector(svc_r, None, lambda *a, **k: None, timings=FAST)
 svc_r.team_director = dir_r
@@ -613,22 +613,26 @@ check(list(by_id) == ["1", "5003", "5011"] and by_id["5003"]["ti"] == "4" and by
 rc_view.team_roster_ids = set()
 sink_v.clear()
 rc_view.sync_team_roster(act)
-ucu_add = [m for m in sink_v if m.get("ac") == "UCU"]
-add_nodes = ET.fromstring(str(ucu_add[0]["d"])) if ucu_add else ET.Element("empty")
-check(len(ucu_add) == 1 and [u.attrib["i"] for u in add_nodes] == ["5003", "5011"]
-      and all(u.attrib.get("ul") == "0" and u.attrib.get("ti") in ("4", "9") and u.attrib.get("un") for u in add_nodes)
+lrcu_sync = [m for m in sink_v if m.get("ac") == "LRCU"]
+sync_nodes = ET.fromstring(str(lrcu_sync[0]["d"])) if lrcu_sync else ET.Element("empty")
+check(len(sink_v) == 1 and len(lrcu_sync) == 1
+      and [u.attrib["i"] for u in sync_nodes] == ["1", "5003", "5011"]
+      and all(sync_nodes[i].attrib.get("ti") == ti and sync_nodes[i].attrib.get("un")
+              for i, ti in ((1, "4"), (2, "9")))
       and rc_view.team_roster_ids == {5003, 5011},
-      "sync_team_roster adds only new match racers with stock UCU ul=0 nodes carrying id, name, team and member status")
+      f"sync_team_roster sends a full LRCU snapshot with humans + match racers (no UCU batch, whose stock loop skips alternating nodes): {[u.attrib['i'] for u in sync_nodes]}")
 sink_v.clear()
 rc_view.sync_team_roster(act)
-check(not sink_v, "syncing the same match roster again sends nothing (no duplicate UCU adds for a mid-race newcomer)")
+check(not sink_v, "syncing the same match roster again sends nothing (no duplicate LRCU for a mid-race newcomer)")
 sink_v.clear()
 rc_view.sync_team_roster([])
-ucu_del = [m for m in sink_v if m.get("ac") == "UCU"]
-del_nodes = ET.fromstring(str(ucu_del[0]["d"])) if ucu_del else ET.Element("empty")
-check(len(ucu_del) == 1 and [(u.attrib["i"], u.attrib.get("ul")) for u in del_nodes] == [("5003", "1"), ("5011", "1")]
+lrcu_idle_sync = [m for m in sink_v if m.get("ac") == "LRCU"]
+idle_nodes = ET.fromstring(str(lrcu_idle_sync[0]["d"])) if lrcu_idle_sync else ET.Element("empty")
+check(len(lrcu_idle_sync) == 1 and [u.attrib["i"] for u in idle_nodes] == ["1"]
       and rc_view.team_roster_ids == set(),
-      "after the WINNING TEAM hold sync_team_roster removes both match racers with stock UCU ul=1 nodes")
+      "after the WINNING TEAM hold sync_team_roster sends an LRCU snapshot with only the human left")
+sink_v.clear()
+rc_view.sync_team_roster(act)
 sink_v.clear()
 rc_view.send_users(room2)
 lrcu = [m for m in sink_v if m.get("ac") == "LRCU"]
@@ -637,7 +641,7 @@ check(lrcu_ids == ["1", "5003", "5011"] and rc_view.team_roster_ids == {5003, 50
       f"full LRCU sent to a client entering mid-match already includes the active match racers: {lrcu_ids}")
 sink_v.clear()
 rc_view.sync_team_roster(act)
-check(not sink_v, "a client whose LRCU already listed the active match racers gets no duplicate UCU when attached at the next boundary")
+check(not sink_v, "a client whose LRCU already listed the active match racers gets no duplicate sync when attached at the next boundary")
 rc_view.on_lrcr2(["LRCR2", "5", "8"])
 lr = [m for m in sink_v if m.get("ac") == "LRCR2"]
 node = ET.fromstring(str(lr[0]["d"])) if lr else ET.Element("empty")
