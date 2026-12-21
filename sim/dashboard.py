@@ -24,6 +24,7 @@ import http.server
 import json
 import sys
 import time
+import urllib.error
 import urllib.parse
 import urllib.request
 import webbrowser
@@ -109,6 +110,25 @@ class DashboardHandler(http.server.BaseHTTPRequestHandler):
                 return
             self._send(200, html, "text/html; charset=utf-8")
             return
+        if path.startswith("/teamavatar/") and path.endswith(".jpg"):
+            raw_tid = path[len("/teamavatar/"):-len(".jpg")]
+            try:
+                tid = int(raw_tid)
+            except ValueError:
+                self._send_json(400, {"ok": False, "error": "bad team id"})
+                return
+            if tid <= 0:
+                self._send_json(400, {"ok": False, "error": "bad team id"})
+                return
+            url = str(srv.sim_url).rstrip("/") + f"/teams/{tid}/avatar.jpg"
+            try:
+                with urllib.request.urlopen(url, timeout=float(srv.timeout)) as r:
+                    data = r.read()
+                    ctype = r.headers.get("Content-Type") or "image/jpeg"
+                self._send(200, data, ctype, "no-store")
+            except Exception:
+                self._send_json(404, {"ok": False, "error": "no custom team avatar"})
+            return
         if path in ("/data", "/dashboard.json"):
             self._send_json(200, self._data())
             return
@@ -119,6 +139,39 @@ class DashboardHandler(http.server.BaseHTTPRequestHandler):
             self.send_response(204)
             self.send_header("Content-Length", "0")
             self.end_headers()
+            return
+        self._send_json(404, {"ok": False, "error": "not found"})
+
+    def do_POST(self) -> None:  # noqa: N802
+        path = urllib.parse.urlsplit(self.path).path
+        srv = self.server
+        if path == "/api/team_action":
+            try:
+                length = int(self.headers.get("Content-Length") or 0)
+            except (TypeError, ValueError):
+                length = 0
+            if length <= 0 or length > 2_500_000:
+                self._send_json(400, {"ok": False, "code": 0, "error": "missing or oversized JSON body"})
+                return
+            body = self.rfile.read(length)
+            url = str(srv.sim_url).rstrip("/") + "/teams/action"
+            req = urllib.request.Request(url, data=body, method="POST",
+                                         headers={"Content-Type": "application/json"})
+            try:
+                with urllib.request.urlopen(req, timeout=6.0) as r:
+                    status = int(getattr(r, "status", 200))
+                    data = r.read()
+                self._send(status, data, "application/json; charset=utf-8")
+            except urllib.error.HTTPError as exc:
+                try:
+                    data = exc.read()
+                except Exception:
+                    data = b""
+                if not data:
+                    data = json.dumps({"ok": False, "code": 0, "error": f"simulator HTTP {exc.code}"}).encode("utf-8")
+                self._send(int(exc.code), data, "application/json; charset=utf-8")
+            except Exception:
+                self._send_json(503, {"ok": False, "code": 0, "error": "Simulator offline; team actions need the live simulator."})
             return
         self._send_json(404, {"ok": False, "error": "not found"})
 

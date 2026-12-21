@@ -21,6 +21,7 @@ hostnames of the same length (xxxx.127.0.0.1.nip.io).
 from __future__ import annotations
 
 import argparse
+import base64
 import hashlib
 import http.server
 import io
@@ -375,6 +376,12 @@ class EmbeddedPlayerSim:
     def team_action(self, action: str, payload: dict[str, Any] | None = None) -> dict[str, Any]:
         return self._sim.team_action(action, payload or {})
 
+    def team_play(self) -> dict[str, Any]:
+        return self._sim.team_play()
+
+    def team_avatar_bytes(self, tid: Any) -> bytes | None:
+        return self._sim.team_avatar_bytes(tid)
+
 
 class HttpPlayerSimClient:
     """Localhost HTTP client for the standalone simulated-player server."""
@@ -469,6 +476,53 @@ class HttpPlayerSimClient:
         body["action"] = str(action)
         return self._request("POST", "/teams/action", body)
 
+    def team_play(self) -> dict[str, Any]:
+        return self._ok_json("GET", "/teams/play")
+
+    def team_avatar_bytes(self, tid: Any) -> bytes | None:
+        """Custom team crest uploaded to the simulator, or None when absent/unreachable."""
+        try:
+            tid_i = int(tid)
+        except (TypeError, ValueError):
+            return None
+        if tid_i <= 0:
+            return None
+        req = urllib.request.Request(self.base_url + f"/teams/{tid_i}/avatar.jpg", method="GET")
+        try:
+            with urllib.request.urlopen(req, timeout=self.timeout) as resp:
+                data = resp.read()
+                return data if data[:3] == b"\xff\xd8\xff" else None
+        except Exception:
+            return None
+
+
+def extract_upload_file(body: bytes, content_type: str) -> bytes | None:
+    """Pull the first uploaded file out of a Flash FileReference multipart POST."""
+    if not isinstance(body, (bytes, bytearray)) or not body:
+        return None
+    raw = bytes(body)
+    m = re.search(r'boundary="?([^";]+)"?', content_type or "", re.IGNORECASE)
+    if not m:
+        return raw if raw[:3] == b"\xff\xd8\xff" else None
+    boundary = ("--" + m.group(1)).encode("latin-1")
+    parts = raw.split(boundary)
+    fallback = None
+    for part in parts:
+        if not part or part in (b"--\r\n", b"--", b"\r\n"):
+            continue
+        idx = part.find(b"\r\n\r\n")
+        if idx < 0:
+            continue
+        head = part[:idx].decode("latin-1", "replace")
+        content = part[idx + 4:]
+        if content.endswith(b"\r\n"):
+            content = content[:-2]
+        if "filename=" in head or "filedata" in head.lower():
+            return content
+        if fallback is None and content:
+            fallback = content
+    return fallback if fallback and fallback[:3] == b"\xff\xd8\xff" else None
+
 
 class GameState:
     def __init__(self, sim: Any | None = None) -> None:
@@ -491,6 +545,9 @@ class GameState:
         self.team_name = ""
         # Server->client pushes queued by team socket commands (e.g. TNR d=0 after quit).
         self._team_pushes: list[tuple[str, list[tuple[str, Any]]]] = []
+        # Pending FileReference team-avatar upload (armed by HTTP uploadrequest,
+        # consumed by the multipart POST to /AccountUpload.aspx).
+        self._pending_team_upload: dict[str, Any] | None = None
         self.world = load_world()
         self.locations: list[dict[str, Any]] = sorted(self.world["locations"], key=lambda l: int(l["lid"]))
         imp = self.world.get("impound", {})
@@ -2311,7 +2368,9 @@ class GameState:
             # dynoXML is read as firstChild.attributes.p, so the price lives on
             # the indexed <dyno id="dyno"> node itself.
             f"<dyno id='dyno' i='0' n='Dyno Pull' p='{self.dyno_price}' t='0' m='0'/>"
-            "<badges id='badges'>" + viewer_mod.location_badges_inner() + "</badges>"
+            "<badges id='badges'>" + viewer_mod.location_badges_inner() + "".join(
+                f"<b i='{int(b['i'])}' n='{teamxml.xml_escape(b['name'])}' d='{teamxml.xml_escape(b['desc'])}'/>"
+                for b in simteams_mod.BADGE_CATALOG.values()) + "</badges>"
             # showGearRatio() reads _global.gearsXML.firstChild.attributes.p / .pp, so the price
             # lives on the indexed <gears id="gears"> element itself (the inner <gear> child keeps
             # the same values for any code that walks into it).
@@ -2894,6 +2953,46 @@ class GameState:
             self._team_pushes.clear()
         return out
 
+    def accept_team_upload(self, body: bytes, content_type: str) -> tuple[int, dict[str, Any]]:
+        """Consume the pending /AccountUpload.aspx POST for this account.
+
+        Returns (HTTP status, info) mirroring the stock AvatarUploadBox error codes:
+        200 ok, 404 bad format, 406 too large, 408 wrong format, 409 write error,
+        410 script error / no pending request / not the leader.
+        """
+        pending = getattr(self, "_pending_team_upload", None)
+        if not isinstance(pending, dict) or time.time() > float(pending.get("expires", 0.0)):
+            self._pending_team_upload = None
+            return 410, {"ok": False, "error": "no pending team avatar upload"}
+        if str(pending.get("aid") or "") != str(self.aid):
+            return 410, {"ok": False, "error": "pending upload belongs to another account"}
+        data = extract_upload_file(body, content_type)
+        self._pending_team_upload = None
+        if data is None:
+            return 404, {"ok": False, "error": "no JPEG file in upload"}
+        if len(data) > simteams_mod.AVATAR_MAX_BYTES:
+            return 406, {"ok": False, "error": "image larger than 1 MB"}
+        if len(data) < 4 or data[:3] != b"\xff\xd8\xff" or b"\xff\xd9" not in data[-64:]:
+            return 408, {"ok": False, "error": "JPG format required"}
+        res = self._team_action("set_avatar", {
+            "tid": int(pending.get("tid") or 0), "actor": self.aid,
+            "data_b64": base64.b64encode(data).decode("ascii"),
+        })
+        code = int(res.get("code", 0) or 0)
+        if code == 1:
+            self.team_id = int(pending.get("tid") or self.team_id or 0)
+            log("TEAM AVATAR uploaded tid", pending.get("tid"), "aid", self.aid, "bytes", len(data),
+                "fn", pending.get("fn"))
+            return 200, {"ok": True, "tid": int(pending.get("tid") or 0), "bytes": len(data),
+                         "avatar_updated_at": res.get("avatar_updated_at")}
+        if code == -3:
+            return 406, {"ok": False, "error": "image larger than 1 MB"}
+        if code == -2:
+            return 408, {"ok": False, "error": "JPG format required"}
+        if code == -4:
+            return 409, {"ok": False, "error": "could not store team avatar"}
+        return 410, {"ok": False, "error": "not allowed to update this team avatar", "code": code}
+
     @staticmethod
     def _team_find(views: list[dict[str, Any]], tid: Any) -> dict[str, Any] | None:
         try:
@@ -3452,14 +3551,23 @@ class GameState:
                 raw_tids = "[" + ",".join(f"[{aid},1500000000]" for aid in valid) + "]"
                 log("HTTP getavatarage", ids, "-> valid original cache", valid)
                 return make_proplist([("s", 1), ("tids", Raw(raw_tids))])
-            # Team avatars: the mock can always serve a valid JPEG (team crest or
-            # default crest), so every positive team id is reported current.
+            # Team avatars: every positive team id is reported; custom uploaded
+            # crests carry their upload timestamp so cached copies refresh, while
+            # bundled/default crests keep the fixed base timestamp.
             tids: list[int] = []
             for raw_id in p("tids").split(","):
                 raw_id = raw_id.strip()
                 if raw_id.isdigit() and int(raw_id) > 0:
                     tids.append(int(raw_id))
-            raw_tids = "[" + ",".join(f"[{tid},1500000000]" for tid in tids) + "]"
+            stamp_by_id: dict[int, int] = {}
+            try:
+                for tv in self._team_views(accounts):
+                    tid_i = int(tv.get("id", 0) or 0)
+                    if tv.get("avatar_custom") and tid_i:
+                        stamp_by_id[tid_i] = int(max(1500000000, float(tv.get("avatar_updated_at") or 0)))
+            except Exception as exc:
+                log("HTTP getteamavatarage -> team view unavailable:", repr(exc))
+            raw_tids = "[" + ",".join(f"[{tid},{stamp_by_id.get(tid, 1500000000)}]" for tid in tids) + "]"
             log("HTTP getteamavatarage", tids, "->", len(tids), "team avatar(s)")
             return make_proplist([("s", 1), ("tids", Raw(raw_tids))])
 
@@ -3487,6 +3595,26 @@ class GameState:
             log("HTTP practice acid", acid, "car", prof["car"], "weight", f"{prof['weight']:.0f}",
                 "redline", prof["redline"], "torque_scale", round(prof["torque_scale"], 3), "grip", prof["grip"])
             return make_proplist([("s", 1), ("d", d), ("t", t)])
+
+        if action == "uploadrequest":
+            # Team avatar upload box -> FileReference selection. The client sends
+            # t=teamavatars, fn=<filename>, id=<team id>; we approve only a team
+            # leader and arm the follow-up POST to /AccountUpload.aspx.
+            upload_type = p("t").strip().lower()
+            tid = parse_int(p("id"), 0)
+            fn = p("fn")
+            if upload_type not in ("teamavatars", "team_avatar", "team"):
+                log("HTTP uploadrequest unsupported avatar type", repr(upload_type))
+                return make_proplist([("s", 0)])
+            res = self._team_action("avatar_check", {"tid": tid, "actor": self.aid})
+            code = int(res.get("code", 0) or 0)
+            if code == 1:
+                self._pending_team_upload = {"tid": int(tid), "aid": str(self.aid), "fn": fn,
+                                             "at": time.time(), "expires": time.time() + 180.0}
+                log("HTTP uploadrequest teamavatars allowed tid", tid, "aid", self.aid, "fn", repr(fn))
+            else:
+                log("HTTP uploadrequest teamavatars refused tid", tid, "aid", self.aid, "-> s", code)
+            return make_proplist([("s", code)])
 
         if action == "teaminfo":
             # Team name lookup for Rivals/chat/UserInfo cards: <teams><t i n/>...</teams>.
@@ -4665,6 +4793,37 @@ class GameHTTPHandler(http.server.BaseHTTPRequestHandler):
         try:
             split = urllib.parse.urlsplit(self.path)
             path_l = split.path.lower()
+            if path_l.endswith("accountupload.aspx"):
+                # Flash FileReference.upload() posts the selected JPEG here as
+                # multipart/form-data (field "Filedata"). It belongs to the account
+                # whose preceding executeCall "uploadrequest" armed a pending crest.
+                try:
+                    length = int(self.headers.get("Content-Length") or 0)
+                except (TypeError, ValueError):
+                    length = 0
+                if length <= 0 or length > 2_500_000:
+                    status, info = (406, {"ok": False, "error": "upload missing or too large"}) if length > 2_500_000 else (404, {"ok": False, "error": "empty upload"})
+                else:
+                    body = self.rfile.read(length)
+                    ctype = self.headers.get("Content-Type") or ""
+                    states: list[Any] = []
+                    for st in [GAME] + list(getattr(STORE, "accounts", []) or []):
+                        if st is not None and st not in states:
+                            states.append(st)
+                    hit = next((st for st in states if getattr(st, "_pending_team_upload", None)), None)
+                    if hit is None:
+                        status, info = 410, {"ok": False, "error": "no pending team avatar upload"}
+                    else:
+                        status, info = hit.accept_team_upload(body, ctype)
+                log("HTTP AccountUpload.aspx ->", status, {k: v for k, v in info.items() if k != "bytes"})
+                data = json.dumps(info).encode("utf-8")
+                self.send_response(status)
+                self.send_header("Content-Type", "application/json")
+                self.send_header("Content-Length", str(len(data)))
+                self.send_header("Cache-Control", "no-store")
+                self.end_headers()
+                self.wfile.write(data)
+                return
             if path_l.endswith("generatetournamentkey.aspx"):
                 # Enter Tournament dialog (code step): Flash loadMovie()s this URL into
                 # codeContainer to show the racer number the player copies onto the car. The
@@ -4724,6 +4883,22 @@ class GameHTTPHandler(http.server.BaseHTTPRequestHandler):
                 elif len(segs) == 1 and segs[0].isdigit():
                     aid = str(int(segs[0]))
                 if kind == "teamavatars":
+                    custom = None
+                    try:
+                        getter = getattr(getattr(GAME, "sim", None), "team_avatar_bytes", None)
+                        if aid and callable(getter):
+                            custom = getter(int(aid))
+                    except Exception as exc:
+                        log("HTTP AVATAR custom fetch failed:", repr(exc))
+                    if custom and custom[:3] == b"\xff\xd8\xff":
+                        log("HTTP AVATAR teamavatars", aid, "-> uploaded custom crest", len(custom), "bytes")
+                        self.send_response(200)
+                        self.send_header("Content-Type", "image/jpeg")
+                        self.send_header("Content-Length", str(len(custom)))
+                        self.send_header("Cache-Control", "no-store")
+                        self.end_headers()
+                        self.wfile.write(custom)
+                        return
                     valid_team = bool(aid and (HERE / "teamavatars" / f"{aid}.jpg").exists()
                                       and (HERE / "teamavatars" / f"{aid}.jpg").stat().st_size > 500)
                     name = f"teamavatars/{aid}.jpg" if valid_team else "teamavatars/default.jpg"

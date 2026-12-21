@@ -859,6 +859,9 @@ class RivalsClient:
     HANDLED = frozenset({
         "LRCR2", "CRC", "JRC", "LRC", "LRCU", "SRC", "GR", "RRQ", "RRS",
         "RO", "RR", "RIVRT", "RD", "RL", "S", "I",
+        # Dormant Team Rivals panel (the simulator runs team races; the stock
+        # panel lists eligible room teams, then gets a clear friendly message).
+        "TRGT", "GTR", "TRPRQ", "TRRQ",
     })
 
     STAGING_CLIMB = STAGING_CLIMB
@@ -2090,6 +2093,67 @@ class RivalsClient:
         self.send([("ac", "RL"), ("s", 1)])
         self.log("RIVALS RL -> left rivals queue/race")
 
+    # --- Team Rivals panel (simulator-hosted races, dormant client UI) -------
+    def on_trgt(self, fields: list[str]) -> None:
+        """TRGETTEAMS: list opposing teams with 2+ racers currently in this room."""
+        if self.state is None:
+            self.send([("ac", "TRGT"), ("d", '<teams mb="0"></teams>')])
+            return
+        room = self.service.room(self.room_id or 1) or self.service.default_room()
+        counts: dict[int, int] = {}
+        for c in self.service.room_clients(room):
+            if c.state is None:
+                continue
+            tid = int(getattr(c.state, "team_id", 0) or 0)
+            if tid > 0:
+                counts[tid] = counts.get(tid, 0) + 1
+        for p in self.sim_players():
+            tid = int(p.get("team_id", 0) or 0)
+            if tid > 0:
+                counts[tid] = counts.get(tid, 0) + 1
+        try:
+            views = self.state._team_views() if hasattr(self.state, "_team_views") else []
+        except Exception as exc:
+            self.log("RIVALS TRGT team views failed:", repr(exc))
+            views = []
+        nodes: list[str] = []
+        for tv in views or []:
+            if not isinstance(tv, dict):
+                continue
+            tid = int(tv.get("id", 0) or 0)
+            if tid <= 0 or counts.get(tid, 0) < 2:
+                continue
+            leader = next((m for m in tv.get("members") or [] if int(m.get("tr", 0) or 0) == 1), {})
+            nodes.append(
+                f'<t i="{tid}" n="{_attr(tv.get("name", ""))}" l="{_attr(leader.get("n", ""))}" '
+                f'li="{_attr(leader.get("i", "0"))}" sc="{int(tv.get("sc", 0) or 0)}" mb="0"/>'
+            )
+        # Which teams exist in the room is useful in the mock log.
+        self.send([("ac", "TRGT"), ("d", '<teams mb="0">' + "".join(nodes) + "</teams>")])
+        self.log("RIVALS TRGT ->", len(nodes), "team(s) with 2+ racers in room", self.room_id or 1)
+
+    def on_gtr(self, fields: list[str]) -> None:
+        self.send([("ac", "GTR"), ("d", "<queue></queue>")])
+        self.log("RIVALS GTR -> empty team-rivals queue")
+
+    def on_trprq(self, fields: list[str]) -> None:
+        try:
+            tid = int(fields[1])
+        except (IndexError, TypeError, ValueError):
+            tid = 0
+        own = int(getattr(self.state, "team_id", 0) or 0) if self.state is not None else 0
+        ok = bool(tid and tid != own)
+        self.send([("ac", "TRPRQ"), ("s", 1 if ok else 0), ("d", "<ok/>" if ok else "<e>Team not available.</e>")])
+        self.log("RIVALS TRPRQ team", tid, "-> s", 1 if ok else 0)
+
+    def on_trrq(self, fields: list[str]) -> None:
+        # The stock Team Challenge wizard is dormant in the original game
+        # ("Team Racing: Coming Soon"). This build runs Team Rivals races in the
+        # simulator and dashboard, so tell a client user instead of hanging.
+        msg = "Team Rivals races run from the local Team play dashboard in this singleplayer build."
+        self.send([("ac", "TRRQ"), ("s", 0), ("d", "<e>" + _attr(msg) + "</e>")])
+        self.log("RIVALS TRRQ -> guided to the Team play dashboard")
+
     # --- dispatch -----------------------------------------------------------
     def on_command(self, cmd: str, fields: list[str]) -> None:
         handler = {
@@ -2098,6 +2162,8 @@ class RivalsClient:
             "GR": self.on_gr, "RRQ": self.on_rrq, "RRS": self.on_rrs,
             "RO": self.on_ro, "RR": self.on_rr, "RIVRT": self.on_rivrt,
             "RD": self.on_rd, "RL": self.on_rl,
+            "TRGT": self.on_trgt, "GTR": self.on_gtr, "TRPRQ": self.on_trprq,
+            "TRRQ": self.on_trrq,
             "S": self.on_engine_sample, "I": self.on_engine_sample,
         }.get(cmd)
         if handler is not None:

@@ -1,6 +1,6 @@
 # Nitto Legends 1320 Singleplayer
 
-A local, singleplayer revival of **Nitto 1320 Legends** (build 1.003, Public Beta 0.10.03). A Python mock replaces the long-gone game services, so the original Flash client can log in, race, tune cars, join teams and compete against 39 simulated racers.
+A local, singleplayer revival of **Nitto 1320 Legends** (build 1.003, Public Beta 0.10.03). A Python mock replaces the long-gone game services, so the original Flash client can log in, race, tune cars, join teams and take part in team play against 39 simulated racers.
 
 The original server software and databases were never available. The mock speaks the client's recovered protocol and fills the gaps with clearly labelled placeholder data. It is a fan reverse-engineering project, not an official server.
 
@@ -10,9 +10,10 @@ The original server software and databases were never available. The mock speaks
 ## At a glance
 
 - **39 simulated racers** with their own wallets, cars, parts, homes, styles and race results.
-- **6 seeded bot teams** plus any team you create in game.
+- **6 seeded bot teams** plus any team you create in game, with up to **6 new bot-founded teams** appearing over time.
+- **Team play:** Team Rivals races, team chat rooms, leadership elections, badges and trophies, custom team avatar uploads.
 - **151 dealership models**, **96 parts**, **6 crate engines** and **3 tournament classes**.
-- **34 documented milestones** and **21 offline test suites**.
+- **35 documented milestones** and **22 offline test suites**.
 
 ## What is in the game
 
@@ -25,8 +26,13 @@ The original server software and databases were never available. The mock speaks
 | Rivals Strip | Lobby and chat, friendly / wager / pink-slip / bracket dial-in challenges, spectator view and tree lights. Every bot-vs-bot PvP race is hosted in game by an always-on race director, even with nobody watching; joining mid-race plays the current race from the start. |
 | Simulated players | Bots race tournaments and Rivals, earn and lose money, pay rent, buy homes, parts and better cars, get teams and appear in a live ledger and dashboard. Their reaction times cannot go below 0.500 s. |
 | Teams | Create a team for 100 SC (no Membership or 14-day rule). Teammates can be leaders, co-leaders, dealers or regular members. Team Status, Team HQ tabs (Members, Applications, Funds, Trophy Room), team bank deposits and withdrawals, quit forfeiture, Viewer team search and profiles, team Leaderboards and Rivals team columns all read the real in-game team registry. Applying or joining has no SC minimum. |
+| Team play | Team Rivals races (2-4 head-to-head or bracket matches between two teams' bot racers; most match wins takes it), team chat rooms with bot teammates, team leadership elections with bot and player votes, team badges and trophies, leader-only custom JPEG team avatar upload and new bot-founded teams after the initial six (up to six, at most one every 3 cycles). Operated from the interactive **Team play** card on the dashboard; badges/trophies and W-L also show in Team HQ, team leaderboards and team XML. |
 | Leaderboards and profiles | In-game racer and team boards (Street Credit, wealth, team size, reaction times and more), Viewer -> Racers search and profiles, real win/loss records and location badges. |
-| Dashboard | Simulated Players dashboard with money, ledger, car times, tournament breakdown and in-game teams only. |
+| Dashboard | Simulated Players dashboard with money, ledger, car times, tournament breakdown, in-game teams and the interactive Team play card. |
+
+### What the original game had
+
+The archived official guide (`nittoverse.com/teams_*.aspx`, mirrored at `open1320legends.com/game-guide.html`) documents team roles (leader, co-leader, dealers, members), the communal team bank with ownership shares, 2-4 match team races with combined team scores and dealer/member betting limits, and custom team avatars. Its **Team Racing** page was still "Coming Soon" / "more info coming soon", trophy badges were tournament awards (gold first, silver second), and the client's election UI (`SectionModElection`) was a **moderator election**, not a team-leader vote. This project keeps the documented team structure and funds rules and labels Team Rivals, team chat rooms, team-leader elections and the team badge catalogue as local mock rules built from the dormant client features.
 
 ## How it fits together
 
@@ -47,7 +53,7 @@ mock/server.py  ───── HTTP ─────▶  sim/playersim.py  (127.
 |---|---|---|---|
 | Game mock | `mock/server.py` | HTTP `:80`, socket `:3724`, admin `127.0.0.1:8765` | Speaks the client's game protocol and owns real account state. |
 | Player simulator | `sim/playersim.py` | `127.0.0.1:8766` | Owns the 39 simulated racers, economy, tournaments, teams, Rivals timing and the ledger. |
-| Simulated Players dashboard | `sim/dashboard.py` | `http://127.0.0.1:8770/` | Live stats, ledger, tournament breakdown and live team list. Falls back to the saved snapshot. |
+| Simulated Players dashboard | `sim/dashboard.py` | `http://127.0.0.1:8770/` | Live stats, ledger, tournament breakdown, live team list and the Team play card. Team play buttons proxy actions to the simulator; falls back to the saved snapshot when offline. |
 | Dev launcher and tools | `tools/` | - | Starting the stack, logging in, scripted clicks, state patches, tests. |
 
 ## Quick start
@@ -98,17 +104,18 @@ python tools/devrun.py stop                                                 # st
 State lives in one JSON save slot under `work/saves/default/`:
 
 - `accounts.json` - real local accounts (Tester and anything created in game).
-- `playersim.json` - simulated racers, wallets, teams, economy and ledger.
+- `playersim.json` - simulated racers, wallets, teams, team play (Team Rivals, chat, elections, badges), economy and ledger.
+- `teamavatars/` - custom JPEG crests uploaded by team leaders (up to 1 MB each, stored next to the save slot, not committed).
 
-Both servers auto-load on start and auto-save after changes. Direct server runs without `--save` stay in memory only. Rivals race history, chat backlog and timers are memory-only and reset when the game server restarts.
+Both servers auto-load on start and auto-save after changes. Direct server runs without `--save` stay in memory only. Rivals race history, chat backlog and timers are memory-only and reset when the game server restarts. Simulated team play state (chat, elections, Team Rivals archive, badges, bot-founded teams) lives in `playersim.json`.
 
 ## Repository layout
 
 | Path | Contents |
 |---|---|
-| `mock/` | Game-facing HTTP and socket server, Rivals director, leaderboard, viewer and team XML builders, crypto, editable catalogs (`dealer.json`, `parts.json`, `paints.json`, `world.json`, `newplayer.json`). |
-| `sim/` | Simulated-player server, tournament rules, economy, ledger, teams and dashboard. |
-| `tools/` | `devrun.py`, `devctl.py`, `gamebot.py`, `launch_game.py`, `patch_mem.py`, catalog builders and 21 `test_*.py` suites. |
+| `mock/` | Game-facing HTTP and socket server, Rivals director, leaderboard, viewer and team XML builders, team avatar upload serving, crypto, editable catalogs (`dealer.json`, `parts.json`, `paints.json`, `world.json`, `newplayer.json`). |
+| `sim/` | Simulated-player server, tournament rules, economy, ledger, teams and team play (Rivals, chat, elections, badges, bot-founded teams) and dashboard. |
+| `tools/` | `devrun.py`, `devctl.py`, `gamebot.py`, `launch_game.py`, `patch_mem.py`, catalog builders and 22 `test_*.py` suites. |
 | `work/scenarios/` | Ready-made starting states (for example `diamond.json`, `tuned_gtr.json`, `tester_compare.json`). |
 | `work/scripts/` | Gamebot click scripts used to drive the client. |
 | `protocol/` | CSV tables of recovered HTTP actions, socket handlers and direct Lingo calls. |
@@ -125,7 +132,7 @@ Run every offline suite from the repository root:
 Get-ChildItem tools/test_*.py | ForEach-Object { python $_.FullName }
 ```
 
-With the game files and fixtures present (as in the original development folder), all 21 suites pass. On a clean clone without them, 15 pass; the other six need excluded files:
+With the game files and fixtures present (as in the original development folder), all 22 suites pass. On a clean clone without them, 16 pass (including the asset-free `test_team_play.py`); the other six need excluded files:
 
 | Suite | Missing it needs |
 |---|---|
@@ -141,7 +148,8 @@ With the game files and fixtures present (as in the original development folder)
 - **No game assets are shipped.** On a clean clone, `/avatars/...`, `/teamavatars/...` and `/newuserform.swf` return "not found". The stock client then shows the built-in grey default portrait for bots, has no crest image fallback, and cannot load the in-game Create an Account form. Linking your own extracted client and assets restores them.
 - **Everything is local mock state.** Numbers are placeholders unless a milestone labels them as recovered or sourced. There is no database, only the single JSON save slot.
 - **No authentication or anti-cheat.** Treat it as a local singleplayer sandbox.
-- **Some flows lack a live-client pass.** Friendly Rivals races, wagers, pink slips, bracket dial-in, tournaments and teams have offline coverage; specific gaps are listed below.
+- **Some flows lack a live-client pass.** Friendly Rivals races, wagers, pink slips, bracket dial-in, tournaments, teams and team play have offline coverage; specific gaps are listed below.
+- **Team play is simulator-first.** Team Rivals races, team chat rooms, leadership elections, badges/trophies and bot-founded teams run in the simulator and the **Team play** dashboard card, and badges/W-L surface in Team HQ, team leaderboards and team XML. The stock client's dormant Team Challenge wizard lists eligible room teams and then points to the dashboard instead of playing a client-side team race; team chat/elections have no stock-client screens. Team badge IDs 21-29 and their art are mock placeholders, and custom crest uploads are leader-only JPGs up to 1 MB.
 
 ## To-do list
 
@@ -156,7 +164,8 @@ With the game files and fixtures present (as in the original development folder)
 
 ### Finish in-game systems
 
-- [ ] Team play: Team Rivals races, team chat rooms, team elections, team badges and trophies, team avatar upload, and new bot-founded teams after the initial six.
+- [x] Team play: Team Rivals races, team chat rooms, team elections, team badges and trophies, team avatar upload, and new bot-founded teams after the initial six. (Simulator + dashboard card; see Current limits for the stock-client gaps.)
+- [ ] Play Team Rivals matches inside the stock client race view, and add stock-client screens for team chat and team elections.
 - [ ] Align the Team Status page wording with the 100 SC creation rule (the stock client still prints the old Member, 5,000 SC and 14-day sentence).
 - [ ] Remaining town services: Repair Shop and parts repair (`getrepairparts` / `repairparts`), garage diagnostics, Graphics Shop, License & Registration, and the separate Tires/CPR shop.
 - [ ] Remaining tuning and wear: nitrous, race gas, oil/coolant/radiator wear, saved engine damage, launch control, detune, flywheel and LSD Drivetrain entries, and rim-dependent gear ratios.

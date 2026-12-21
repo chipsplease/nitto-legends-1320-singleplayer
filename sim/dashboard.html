@@ -322,6 +322,40 @@ tr.detail-row td { padding: 0 10px 12px; background: rgba(245, 185, 66, .045); b
 .team-sub { color: var(--muted); font-size: 10.5px; margin-top: 1px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 250px; }
 .team-tag { display: inline-flex; align-items: center; gap: 6px; font-size: 12px; font-weight: 600; white-space: nowrap; max-width: 160px; overflow: hidden; text-overflow: ellipsis; vertical-align: middle; }
 
+/* team play */
+.tp-status { margin: 8px 0 0; padding: 7px 10px; border-radius: 8px; font-size: 12px; border: 1px solid var(--line-soft); background: rgba(10, 15, 22, .55); }
+.tp-status:empty { display: none; }
+.tp-status.ok { border-color: rgba(110, 231, 135, .45); color: #6ee787; }
+.tp-status.err { border-color: rgba(248, 113, 113, .5); color: #fca5a5; }
+.tp-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; margin-top: 12px; }
+.tp-panel { border: 1px solid var(--line-soft); border-radius: 10px; padding: 10px 12px; background: rgba(10, 15, 22, .42); min-width: 0; }
+.tp-panel h3 { margin: 0 0 8px; font-size: 12px; letter-spacing: .4px; text-transform: uppercase; color: #cfd9e6; }
+.tp-list { max-height: 210px; overflow-y: auto; border-top: 1px solid var(--line-soft); }
+.tp-list:empty { display: none; }
+.tp-race { border-bottom: 1px solid var(--line-soft); padding: 6px 0; font-size: 12px; line-height: 1.4; overflow-wrap: anywhere; }
+.tp-race:last-child { border-bottom: 0; }
+.tp-race small, .tp-race .tp-meta { color: var(--muted); font-size: 10.5px; }
+.tp-form { display: flex; gap: 6px; flex-wrap: wrap; align-items: center; margin-top: 8px; }
+.tp-form select, .tp-form input[type=text] { background: #0b121c; color: #e8eef6; border: 1px solid var(--line); border-radius: 7px; padding: 5px 7px; font-size: 12px; min-width: 0; max-width: 100%; }
+.tp-form input[type=text] { flex: 1 1 150px; }
+.tp-btn { background: linear-gradient(180deg, #f5c65a, #c98a16); color: #121820; font-weight: 700; border: 0; border-radius: 7px; padding: 6px 10px; cursor: pointer; font-size: 12px; }
+.tp-btn:hover { filter: brightness(1.07); }
+.tp-btn:disabled { opacity: .45; cursor: not-allowed; }
+.tp-btn.ghost { background: rgba(255, 255, 255, .08); color: #e8eef6; border: 1px solid var(--line); font-weight: 600; padding: 3px 8px; font-size: 11px; }
+.tp-hint { color: var(--muted); font-size: 11px; margin-top: 6px; line-height: 1.35; }
+.tp-chat { height: 190px; overflow-y: auto; border: 1px solid var(--line-soft); border-radius: 8px; padding: 8px; background: rgba(7, 11, 17, .55); font-size: 12px; line-height: 1.45; margin-top: 6px; }
+.tp-msg { margin-bottom: 5px; overflow-wrap: anywhere; }
+.tp-msg .meta { color: var(--muted); font-size: 10px; margin-right: 5px; }
+.tp-msg .who { font-weight: 700; }
+.tp-msg.me .who { color: #6ee787; }
+.tp-msg .role { color: var(--muted); font-size: 10px; }
+.tp-candidate { display: flex; align-items: center; gap: 6px; margin: 4px 0; font-size: 12px; }
+.tp-votes { display: inline-block; min-width: 58px; color: var(--muted); font-size: 11px; white-space: nowrap; }
+.tp-badges { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 8px; }
+.tp-badge { border: 1px solid var(--line); border-radius: 999px; padding: 3px 8px; font-size: 11px; background: rgba(10, 15, 22, .55); cursor: default; }
+.tp-badge.trophy { border-color: rgba(245, 185, 66, .5); color: var(--gold); }
+@media (max-width: 900px) { .tp-grid { grid-template-columns: 1fr; } }
+
 /* neighborhoods */
 .mini-table { width: 100%; border-collapse: collapse; font-size: 12px; }
 .mini-table th { text-align: left; color: var(--muted); font-size: 10px; text-transform: uppercase; letter-spacing: .6px; padding: 4px 4px 6px; border-bottom: 1px solid var(--line); white-space: nowrap; }
@@ -440,6 +474,59 @@ tr.detail-row td { padding: 0 10px 12px; background: rgba(245, 185, 66, .045); b
         <div class="loc-note" id="teamNote">Only teams that exist in the game right now (Team HQ registry). Mock team data.</div>
       </section>
 
+      <section class="card" id="teamPlayCard">
+        <div class="card-head">
+          <h2>Team play <span class="sub">Team Rivals &middot; chat rooms &middot; leader elections &middot; badges &amp; trophies &middot; bot-founded teams</span></h2>
+          <span id="teamPlayCoverage" class="table-count"></span>
+        </div>
+        <div id="teamPlaySummary" class="tour-grid"></div>
+        <div id="teamPlayStatus" class="tp-status" role="status" aria-live="polite"></div>
+        <div class="tp-grid">
+          <div class="tp-panel" id="rivalsPanel">
+            <h3>Team Rivals races</h3>
+            <div id="rivalsList" class="tp-list"><div class="empty">Waiting for data...</div></div>
+            <div class="tp-form">
+              <select id="rivalsTeam1" aria-label="First team"></select>
+              <span>vs</span>
+              <select id="rivalsTeam2" aria-label="Second team"></select>
+              <select id="rivalsMode" aria-label="Race format">
+                <option value="heads_up">Heads-up</option>
+                <option value="bracket">Bracket</option>
+              </select>
+              <button id="rivalsRun" class="tp-btn" type="button">Run race</button>
+            </div>
+            <div class="tp-hint">Mock rule: each team fields 2 to 4 of its bot racers; most match wins takes the race (tie-break: combined time). Friendly only, no wallets or SC change. Winning teams earn Team Rivals trophies.</div>
+          </div>
+          <div class="tp-panel" id="chatPanel">
+            <h3>Team chat rooms</h3>
+            <div class="tp-form">
+              <select id="chatRoom" aria-label="Chat room"></select>
+            </div>
+            <div id="chatMessages" class="tp-chat"><div class="empty">No messages yet.</div></div>
+            <form id="chatForm" class="tp-form">
+              <input id="chatText" type="text" maxlength="240" placeholder="Message your team as Tester..." autocomplete="off">
+              <button id="chatSend" class="tp-btn" type="submit">Send</button>
+            </form>
+            <div class="tp-hint" id="chatHint">Messages post under the local account Tester (account 1); Tester must be a member of the selected team.</div>
+          </div>
+          <div class="tp-panel" id="electionPanel">
+            <h3>Team elections</h3>
+            <div id="electionList" class="tp-list"><div class="empty">No active elections.</div></div>
+            <div class="tp-form">
+              <select id="electionTeam" aria-label="Team for a new election"></select>
+              <button id="electionStart" class="tp-btn" type="button">Call election</button>
+            </div>
+            <div class="tp-hint">Any team member can call a 4-minute leadership election. All members are candidates; highest vote count wins (tie-break: SC, ownership, earlier join). Bots vote automatically; you vote as Tester when Tester is a member.</div>
+          </div>
+          <div class="tp-panel" id="badgePanel">
+            <h3>Badges, trophies &amp; team news</h3>
+            <div id="badgeList" class="tp-badges"></div>
+            <div id="teamNews" class="tp-list tp-news"></div>
+          </div>
+        </div>
+        <div class="loc-note" id="teamPlayNote">Mock team play state from the simulator registry: the same teams as in-game Team HQ. Team Rivals races, chat rooms, leader elections and bot-founded teams are local sandbox rules, not recovered original server data.</div>
+      </section>
+
       <section class="card">
         <div class="card-head">
           <h2>Car times <span class="sub">best simulated pass per car &middot; lower ET/RT is faster, higher trap speed is faster</span></h2>
@@ -538,6 +625,7 @@ tr.detail-row td { padding: 0 10px 12px; background: rgba(245, 185, 66, .045); b
       <li><b>Tournament payouts (Milestone 27):</b> every tournament-activity bot plays a simulated seeded five-round bracket against the field at that event's difficulty (Pro hardest, then Sport, then Amateur). Every round win pays the event's round prize; the first-place purse stacks on top only when the fifth/final round is won. Amateur keeps $100 per win (5 wins = $500 total); Sport pays $80 per win and $800 on the winning final ($1,200 champion total); Pro pays $150 per win and $2,000 on the winning final ($2,750 champion total). Losing early pays nothing; losing after some wins keeps those per-round prizes. The ledger baseline for this rookie roster is $0 for every bot.</li>
       <li><b>Tournament breakdown (dashboard):</b> permanent per-event counters record every simulated bracket, including zero-prize first-round exits: brackets played, championships, round wins and losses, round win rate, total payouts, average payout and share of event payouts. The payout share bar compares each event's payouts with the largest event. Older saves are backfilled once from the retained recent ledger feed, so event detail may start at a later cycle while the all-time tournament total comes from the per-bot ledger. These are mock simulator statistics, not original server data.</li>
       <li><b>Teams in game:</b> the Teams in game card, the Team column and the team search show only teams that currently exist in the in-game Team HQ registry: the six seeded mock bot teams plus any team created by the local player. Rosters, roles, street credit, team funds and race W-L come from the same in-game team state, with no separate dashboard-only teams. Team data is mock simulator state, not recovered original server records.</li>
+      <li><b>Team play (mock):</b> at each 6-minute cycle one Team Rivals race runs between two all-bot teams (2-4 head-to-head or bracket matches, most match wins takes it, friendly so no wallets or SC move), bots chat in their team rooms, a new bot-founded team appears every 3 cycles (up to 6) and eligible teams open leadership elections. Winning teams earn mock trophies and badges; the same badges/trophies appear in Team HQ's Trophy Room and on the team leaderboards. Team avatar uploads happen in the client (Team HQ crest -> JPG) or through the simulator API; uploaded crests are stored next to the save slot (at most 1 MB, JPG) and served from /teamavatars. All team play values are mock simulator state, not recovered original server data.</li>
     </ul>
   </footer>
 </main>
@@ -552,7 +640,7 @@ tr.detail-row td { padding: 0 10px 12px; background: rgba(245, 185, 66, .045); b
     seenRaces: new Set(), seenEvents: new Set(), feedsInit: false,
     flashRaces: new Set(), flashEvents: new Set(),
     raceTarget: null, cycleTarget: null, held: false, fetchErr: false, fails: 0,
-    teamMap: {},
+    teamMap: {}, testerTeamId: null, tpTeamSig: "", tpChatSig: "", tpChatRoom: null,
   };
 
   function esc(s) {
@@ -612,6 +700,12 @@ tr.detail-row td { padding: 0 10px 12px; background: rgba(245, 185, 66, .045); b
     // In-game teams only: the server sends the live Team HQ registry as data.teams.
     state.teamMap = {};
     (Array.isArray(data.teams) ? data.teams : []).forEach(t => { if (t && t.id != null) state.teamMap[t.id] = t; });
+    // The local player account is "1" in the singleplayer mock; find its team
+    // from the Team HQ roster (human member) so chat/elections default to it.
+    state.testerTeamId = null;
+    (Array.isArray(data.teams) ? data.teams : []).forEach(t => {
+      if (t && Array.isArray(t.roster) && t.roster.some(m => m && String(m.i) === "1" && String(m.kind) === "human")) state.testerTeamId = t.id;
+    });
     const races = data.recent_races || [];
     const events = data.recent_events || [];
     if (!state.feedsInit) {
@@ -887,19 +981,142 @@ tr.detail-row td { padding: 0 10px 12px; background: rgba(245, 185, 66, .045); b
     $("#teamCoverage").textContent = list.length + " team" + (list.length === 1 ? "" : "s") + " \u00b7 " + totalMembers + " members";
     $("#teamBody").innerHTML = list.length ? list.map(t => {
       const roles = rolesLine(t);
+      const extras = [];
+      if (t.origin === "bot") extras.push("bot-founded cycle " + fmtInt(t.founded_cycle));
+      if (t.avatar_custom) extras.push("custom crest");
+      if (Number(t.badge_total) > 0) extras.push(fmtInt(t.badge_total) + " badge" + (Number(t.badge_total) === 1 ? "" : "s") + "/troph" + (Number(t.badge_total) === 1 ? "y" : "ies"));
+      const subText = (t.comment || "No leader message") + (extras.length ? " \u00b7 " + extras.join(" \u00b7 ") : "");
       return '<tr><td><div class="team-cell"><span class="color-dot" style="background:' + teamColor(t) +
-        '"></span><div><div class="team-name">' + esc(t.name) + '</div><div class="team-sub" title="' + esc(t.comment || "") +
-        '">' + esc(t.comment || "No leader message") + "</div></div></div></td>" +
+        '"></span><div><div class="team-name">' + esc(t.name) + '</div><div class="team-sub" title="' + esc(subText) +
+        '">' + esc(subText) + "</div></div></div></td>" +
         "<td>" + esc(t.leader_name || "-") + "</td>" +
         "<td>" + esc(fmtInt(t.members)) + (roles ? "<small>" + esc(roles) + "</small>" : "") + "</td>" +
         '<td class="num">' + esc(fmtInt(t.sc)) + "</td>" +
         '<td class="num">' + esc(fmtMoney(t.funds)) + "</td>" +
-        '<td class="num">' + esc(fmtInt(t.wins)) + "-" + esc(fmtInt(t.losses)) + "</td>" +
+        '<td class="num">' + esc(fmtInt(t.wins)) + "-" + esc(fmtInt(t.losses)) +
+        (Number(t.trophies) > 0 ? "<small>\u2605 " + esc(fmtInt(t.trophies)) + " troph" + (Number(t.trophies) === 1 ? "y" : "ies") + "</small>" : "") + "</td>" +
         "<td>" + esc(fmtDate(t.created_at)) + "</td></tr>";
     }).join("") : '<tr><td colspan="7" class="empty">No teams exist in the game yet.</td></tr>';
     $("#teamNote").innerHTML = "Showing the <b>" + esc(fmtInt(list.length)) + "</b> team" + (list.length === 1 ? "" : "s") +
       " that currently exist in the in-game Team HQ list (seeded bot teams plus any player-created team). " +
       "Team roster, street credit, funds and W-L are mock in-game state, not recovered original server records.";
+  }
+
+  // ---------------------------------------------------------------- team play
+  function tpSetStatus(text, kind) {
+    const el = $("#teamPlayStatus"); if (!el) return;
+    el.textContent = text || "";
+    el.className = "tp-status" + (kind === "ok" ? " ok" : kind === "err" ? " err" : "");
+  }
+  async function teamAction(payload) {
+    try {
+      const res = await fetch("/api/team_action", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(payload) });
+      const data = await res.json().catch(() => null);
+      if (data && typeof data === "object") return data;
+      return { ok: false, code: 0, error: "Bad reply from simulator (HTTP " + res.status + ")" };
+    } catch (e) {
+      return { ok: false, code: 0, error: "Simulator is not reachable" };
+    }
+  }
+  function tpTeamOptions(select, teams, preferredId) {
+    if (!select) return;
+    const cur = select.value;
+    const want = cur || (preferredId != null ? String(preferredId) : "");
+    select.innerHTML = teams.map(t => '<option value="' + esc(t.id) + '">' + esc(t.name) + "</option>").join("");
+    if (want && teams.some(t => String(t.id) === want)) select.value = want;
+    else if (preferredId != null && teams.some(t => String(t.id) === String(preferredId))) select.value = String(preferredId);
+  }
+  function renderTeamPlay() {
+    const data = state.data; const tp = data && data.team_play;
+    if (!tp || !tp.stats) {
+      $("#teamPlaySummary").innerHTML = "";
+      $("#teamPlayCoverage").textContent = "";
+      $("#rivalsList").innerHTML = '<div class="tp-race"><span class="muted">Team play data appears when the simulator is online.</span></div>';
+      $("#electionList").innerHTML = '<div class="tp-race"><span class="muted">No election data in this snapshot.</span></div>';
+      $("#badgeList").innerHTML = "";
+      $("#teamNews").innerHTML = "";
+      return;
+    }
+    const stats = tp.stats, teams = Array.isArray(data.teams) ? data.teams.slice() : [];
+    const cards = [
+      { label: "Team Rivals races", value: esc(fmtInt(stats.rivals_races)), sub: fmtInt(stats.rivals_matches) + " matches raced", good: stats.rivals_races > 0 },
+      { label: "Team chat messages", value: esc(fmtInt(stats.chat_messages)), sub: fmtInt(stats.chat_rooms) + " team room" + (Number(stats.chat_rooms) === 1 ? "" : "s") },
+      { label: "Active elections", value: esc(fmtInt(stats.active_elections)), sub: fmtInt(stats.elections_held) + " decided so far", gold: stats.active_elections > 0 },
+      { label: "Badges & trophies", value: esc(fmtInt(stats.badges_awarded + stats.trophies_awarded)), sub: fmtInt(stats.badges_awarded) + " badges · " + fmtInt(stats.trophies_awarded) + " trophies", gold: stats.trophies_awarded > 0 },
+    ];
+    $("#teamPlaySummary").innerHTML = cards.map(c => '<div class="tour-stat ' + (c.good ? "good" : c.gold ? "gold" : "") +
+      '"><div class="lbl">' + esc(c.label) + '</div><div class="val">' + c.value + '</div><div class="sml">' + esc(c.sub) + "</div></div>").join("");
+    $("#teamPlayCoverage").textContent = fmtInt(stats.teams_total) + " teams · " + fmtInt(stats.bot_founded_teams) + " bot-founded · " +
+      fmtInt(stats.custom_avatars) + " custom crest" + (Number(stats.custom_avatars) === 1 ? "" : "s");
+    const sig = teams.map(t => t.id + ":" + t.name).join("|");
+    if (sig !== state.tpTeamSig) {
+      state.tpTeamSig = sig;
+      tpTeamOptions($("#rivalsTeam1"), teams, teams[0] && teams[0].id);
+      tpTeamOptions($("#rivalsTeam2"), teams, (teams[1] || teams[0]) && (teams[1] || teams[0]).id);
+      tpTeamOptions($("#chatRoom"), teams, state.testerTeamId != null ? state.testerTeamId : (teams[0] && teams[0].id));
+      tpTeamOptions($("#electionTeam"), teams, state.testerTeamId != null ? state.testerTeamId : (teams[0] && teams[0].id));
+    }
+    const races = Array.isArray(tp.rivals) ? tp.rivals : [];
+    $("#rivalsList").innerHTML = races.length ? races.map(r => {
+      const matches = (r.matches || []).map(m => {
+        const a = m.a || {}, b = m.b || {};
+        const winner = m.winner_side === "a" ? a : b;
+        return "<small>" + esc(a.name) + " " + esc(fmtSec(a.total)) + "s vs " + esc(b.name) + " " + esc(fmtSec(b.total)) +
+          "s · " + esc(winner.name) + " won" + (m.margin != null ? " by " + esc(fmtSec(m.margin)) + "s" : "") + "</small>";
+      }).join("<br>");
+      return '<div class="tp-race"><b>#' + esc(r.id) + "</b> " + esc(r.summary || "") + '<br><span class="tp-meta">' +
+        esc(fmtDateTime(r.at)) + " · " + esc(r.mode === "bracket" ? "Bracket" : "Heads-up") + "</span>" + (matches ? "<br>" + matches : "") + "</div>";
+    }).join("") : '<div class="tp-race"><span class="muted">No Team Rivals races yet. They run at each 6-minute cycle boundary, or use Run race above.</span></div>';
+    const rooms = Array.isArray(tp.chat_rooms) ? tp.chat_rooms : [];
+    const roomId = Number(($("#chatRoom") || {}).value || 0);
+    const room = rooms.find(x => Number(x.team_id) === roomId) || null;
+    const chatEl = $("#chatMessages");
+    if (!room) {
+      chatEl.innerHTML = '<div class="empty">No team chat room selected.</div>';
+    } else {
+      const msgs = Array.isArray(room.messages) ? room.messages : [];
+      const csig = room.team_id + ":" + msgs.length + ":" + (msgs.length ? msgs[msgs.length - 1].id : 0);
+      chatEl.innerHTML = msgs.length ? msgs.map(m => {
+        const me = String(m.aid) === "1" && m.kind === "human";
+        return '<div class="tp-msg' + (me ? " me" : "") + '"><span class="meta">' + esc(fmtTime(m.at)) + " · " + esc(m.role_label || "") +
+          '</span><span class="who">' + esc(m.name || ("Racer " + m.aid)) + ':</span> ' + esc(m.text || "") + "</div>";
+      }).join("") : '<div class="empty">No messages in this room yet.</div>';
+      if (csig !== state.tpChatSig) { state.tpChatSig = csig; chatEl.scrollTop = chatEl.scrollHeight; }
+      const member = state.testerTeamId != null && Number(state.testerTeamId) === Number(room.team_id);
+      $("#chatHint").innerHTML = member
+        ? "Posting as <b>Tester</b> in <b>" + esc(room.team_name) + "</b> (" + esc(fmtInt(room.message_count)) + " message" + (Number(room.message_count) === 1 ? "" : "s") + " total). Bot teammates reply after a moment."
+        : "Viewing <b>" + esc(room.team_name) + "</b>. Tester is not on this team, so sending will be refused; pick Tester's team to chat.";
+    }
+    const els = tp.elections || {};
+    const active = Array.isArray(els.active) ? els.active : [];
+    const hist = Array.isArray(els.history) ? els.history : [];
+    let eh = "";
+    if (active.length) {
+      eh += active.map(e => {
+        const cands = (e.candidates || []).map(c => '<div class="tp-candidate"><span class="tp-votes">' + esc(fmtInt(c.votes)) + " vote" + (Number(c.votes) === 1 ? "" : "s") +
+          '</span><span><b>' + esc(c.name) + '</b> <span class="role">' + esc(c.role_label || "") + '</span></span><button type="button" class="tp-btn ghost" data-vote-team="' +
+          esc(e.team_id) + '" data-vote-cand="' + esc(c.aid) + '">Vote</button></div>').join("");
+        return '<div class="tp-race"><b>' + esc(e.team_name) + "</b> · election #" + esc(e.id) + '<br><span class="tp-meta">' + esc(fmtInt(e.votes_cast)) +
+          " of " + esc(fmtInt(e.eligible)) + " votes cast · " + esc(fmtDur(e.closes_in)) + " left · opened by " + esc(e.started_by_name || "-") + "</span>" + cands + "</div>";
+      }).join("");
+    } else {
+      eh += '<div class="tp-race"><span class="muted">No active elections right now. New ones open automatically every few cycles, or call one for your team.</span></div>';
+    }
+    if (hist.length) {
+      eh += hist.slice(0, 5).map(h => '<div class="tp-race"><span class="tp-meta">' + esc(fmtDateTime(h.closed_at)) + "</span> <b>" + esc(h.team_name) + "</b>: " +
+        (h.winner_name ? esc(h.winner_name) + (h.leader_changed ? " elected leader (replaced " + esc(h.previous_leader_name || "-") + ")" : " stayed leader") +
+          " · " + esc(fmtInt(h.votes_cast)) + "/" + esc(fmtInt(h.eligible)) + " votes" : "election ended without a winner") + "</div>").join("");
+    }
+    $("#electionList").innerHTML = eh;
+    const badges = Array.isArray(tp.badges) ? tp.badges : [];
+    $("#badgeList").innerHTML = badges.length ? badges.map(b => {
+      const names = (b.teams || []).map(t => t.name + " ×" + t.count).join(", ");
+      return '<span class="tp-badge' + (b.kind === "trophy" ? " trophy" : "") + '" title="' + esc((b.desc || "") + (names ? " - " + names : "")) + '">' +
+        (b.kind === "trophy" ? "★ " : "● ") + esc(b.name) + " ×" + esc(b.count) + "</span>";
+    }).join("") : '<span class="muted">No team badges or trophies yet. Win a Team Rivals race, chat or hold an election.</span>';
+    const news = Array.isArray(tp.news) ? tp.news : [];
+    $("#teamNews").innerHTML = news.length ? news.slice(0, 12).map(n => '<div class="tp-race"><span class="tp-meta">' + esc(fmtTime(n.at)) + "</span> " + esc(n.text || "") + "</div>").join("")
+      : '<div class="tp-race"><span class="muted">No team news yet.</span></div>';
   }
 
   // ---------------------------------------------------------------- bots table
@@ -1228,6 +1445,7 @@ tr.detail-row td { padding: 0 10px 12px; background: rgba(245, 185, 66, .045); b
     renderChart();
     renderTournaments();
     renderTeams();
+    renderTeamPlay();
     renderTimes();
     renderTable();
     renderFeeds();
@@ -1262,6 +1480,55 @@ tr.detail-row td { padding: 0 10px 12px; background: rgba(245, 185, 66, .045); b
       state.expanded = state.expanded === id ? null : id;
       renderTable();
     });
+    // Team play actions (dashboard -> simulator /teams/action).
+    $("#rivalsRun").addEventListener("click", async () => {
+      const btn = $("#rivalsRun");
+      const team1 = Number($("#rivalsTeam1").value), team2 = Number($("#rivalsTeam2").value);
+      if (!team1 || !team2) { tpSetStatus("Pick two teams first.", "err"); return; }
+      btn.disabled = true; tpSetStatus("Running a Team Rivals race...", "");
+      const res = await teamAction({ action: "rivals_race", team1, team2, mode: $("#rivalsMode").value });
+      btn.disabled = false;
+      if (res.ok && res.race) tpSetStatus(res.race.summary, "ok");
+      else tpSetStatus("Team Rivals failed" + (res.code != null && !res.error ? " (code " + res.code + ")" : "") + ": " +
+        (res.error || "pick two different teams that each have at least two bot racers"), "err");
+      await refresh();
+    });
+    $("#chatForm").addEventListener("submit", async e => {
+      e.preventDefault();
+      const input = $("#chatText"), text = input.value.trim(), tid = Number($("#chatRoom").value);
+      if (!text) { tpSetStatus("Type a message first.", "err"); return; }
+      const res = await teamAction({ action: "chat", tid, aid: "1", name: "Tester", text });
+      if (res.ok) { input.value = ""; tpSetStatus("Message posted to the team chat room.", "ok"); }
+      else {
+        const why = res.error ? res.error : res.code === -1 ? "Tester is not a member of that team." :
+          res.code === -2 ? "Message is empty or too long." : res.code === 0 ? "Team not found." : "Chat failed";
+        tpSetStatus("Chat refused: " + why, "err");
+      }
+      await refresh();
+    });
+    $("#electionStart").addEventListener("click", async () => {
+      const tid = Number($("#electionTeam").value);
+      const res = await teamAction({ action: "election_start", tid, actor: "1" });
+      if (res.ok) tpSetStatus("Leadership election opened. Vote below; bots vote over the next few minutes, or it closes when everyone has voted.", "ok");
+      else {
+        const why = res.error ? res.error : res.code === -1 ? "An election is already open for that team." :
+          res.code === -2 ? "A team needs at least two members." : res.code === 0 ? "Tester is not a member of that team." : "Could not start election";
+        tpSetStatus("Election refused: " + why, "err");
+      }
+      await refresh();
+    });
+    $("#electionList").addEventListener("click", async e => {
+      const btn = e.target.closest("button[data-vote-cand]"); if (!btn) return;
+      const res = await teamAction({ action: "election_vote", tid: Number(btn.dataset.voteTeam), actor: "1", candidate: btn.dataset.voteCand });
+      if (res.ok) tpSetStatus("Vote recorded.", "ok");
+      else {
+        const why = res.error ? res.error : res.code === 0 ? "Tester is not a member of that team." : res.code === -1 ? "That election is no longer open." :
+          res.code === -2 ? "That election has closed." : res.code === -3 ? "That candidate is no longer running." : "Vote failed";
+        tpSetStatus("Vote refused: " + why, "err");
+      }
+      await refresh();
+    });
+    $("#chatRoom").addEventListener("change", () => { state.tpChatSig = ""; renderTeamPlay(); });
   }
 
   initControls();

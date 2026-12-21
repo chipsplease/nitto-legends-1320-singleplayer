@@ -58,6 +58,7 @@ movement, bot-vs-bot wins/losses and neighborhood purchases in the same save fil
 from __future__ import annotations
 
 import argparse
+import base64
 import copy
 import http.server
 import json
@@ -148,6 +149,9 @@ class PlayerSim:
         self.parts_path = Path(parts_path) if parts_path else PARTS_PATH
         self.parts_catalog = carparts.load_catalog(self.parts_path)
         self.save_path = Path(save_path) if save_path else None
+        # Uploaded custom team crests live next to the save slot (local sandbox only).
+        avatar_parent = self.save_path.parent if self.save_path else (Path(__file__).resolve().parent.parent / "work")
+        self.team_avatar_dir = Path(avatar_parent) / "teamavatars"
         # Bots buy town-shop parts at cycle boundaries by default; tests isolating other
         # boundary rules can switch it off without changing anything else.
         self.buy_parts = bool(buy_parts)
@@ -664,6 +668,8 @@ class PlayerSim:
         race_seq = 0
         race_event: dict[str, Any] | None = None
         done_cycles: list[int] = []
+        team_changed = False
+        team_log: list[str] = []
         with self.lock:
             if self.economy_at <= 0:
                 self.economy_at = current
@@ -789,7 +795,39 @@ class PlayerSim:
                 race_seq = self.bot_race_seq
                 race_event = self._run_bot_race_locked(current, race_seq)
                 self.bot_race_at = current + economy.race_gap_seconds()
-        if applied_cycles or race_seq or rent_charged:
+            # Team play (TEAMS_VERSION 2): one cycle's worth of bot chatter,
+            # elections, Team Rivals races and new bot-founded teams; plus
+            # time-based due chat replies and closing elections on every tick.
+            block = self.ledger.get("teams")
+            if not isinstance(block, dict) or not isinstance(block.get("teams"), dict):
+                block = teams.seed(self.racers, current)
+                self.ledger["teams"] = block
+                team_changed = True
+            if applied_cycles:
+                cyc = int(self.economy_cycle)
+                ev = teams.simulate_cycle(block, self.racers, current, cyc)
+                team_changed = True
+                if ev.get("founded"):
+                    f = ev["founded"]
+                    team_log.append("team founded: %s (#%d) by %s with %d other(s), cycle %d" % (
+                        f.get("name"), int(f.get("id") or 0), f.get("founder_name"), int(f.get("size", 1)) - 1, cyc))
+                if ev.get("rivals"):
+                    team_log.append("team rivals #%s: %s" % (ev["rivals"].get("id"), ev["rivals"].get("summary")))
+                if ev.get("election_started"):
+                    e = ev["election_started"]
+                    team_log.append("team election #%d opened for %s" % (int(e.get("id", 0)), e.get("team_name")))
+                if int(ev.get("chats", 0) or 0) > 0:
+                    team_log.append("team chat: %d bot message(s)" % int(ev["chats"]))
+            adv = teams.advance_time(block, self.racers, current)
+            if adv.get("changed"):
+                team_changed = True
+                if adv.get("chat_added"):
+                    team_log.append("team chat: %d scheduled reply(ies) posted" % int(adv["chat_added"]))
+                for entry in adv.get("elections_closed") or []:
+                    team_log.append("team election #%d decided for %s: %s (%s)" % (
+                        int(entry.get("id") or 0), entry.get("team_name"), entry.get("winner_name") or "no winner",
+                        "leader changed" if entry.get("leader_changed") else entry.get("status")))
+        if applied_cycles or race_seq or rent_charged or team_changed:
             reasons: list[str] = []
             if applied_cycles:
                 reasons.append(f"economy +{applied_cycles} cycle(s)")
@@ -799,7 +837,11 @@ class PlayerSim:
                 reasons.append(f"bot race #{race_seq} skipped")
             if rent_charged:
                 reasons.append("rent x%d" % len(rent_charged))
+            if team_changed:
+                reasons.append("team play")
             self._save("; ".join(reasons))
+            for line in team_log:
+                log("team play:", line)
             if bought:
                 log("economy: bots bought %d car(s) for $%d:" % (
                     len(bought), sum(int(p.get("price", 0) or 0) for p in bought)),
@@ -815,7 +857,7 @@ class PlayerSim:
             if rent_charged:
                 log("economy: rent charged to %d bot(s), total $%d" % (
                     len(rent_charged), sum(int(c["paid"]) for c in rent_charged)))
-        return bool(applied_cycles or race_seq or rent_charged)
+        return bool(applied_cycles or race_seq or rent_charged or team_changed)
 
     def _rivals_lobby_racers_locked(self, cycle: int | None = None) -> list[dict[str, Any]]:
         """Strip regulars assigned to Rivals head-to-head for a cycle.
@@ -1163,9 +1205,58 @@ class PlayerSim:
             elif act == "disburse":
                 code, extra = teams.disburse(block, p.get("tid"), p.get("actor"), p.get("target"),
                                              p.get("amount"), now=now)
+            elif act == "chat":
+                code, extra = teams.team_chat_post(block, self.racers, p.get("tid"), p.get("aid"),
+                                                   p.get("text"), now=now, name=str(p.get("name") or ""))
+            elif act == "election_start":
+                code, extra = teams.start_election(block, p.get("tid"), p.get("actor"), now=now,
+                                                   seconds=p.get("seconds"))
+            elif act == "election_vote":
+                code, extra = teams.election_vote(block, p.get("tid"), p.get("actor"), p.get("candidate"), now=now)
+            elif act == "rivals_race":
+                code, extra = teams.start_team_rivals(block, self.racers, p.get("team1"), p.get("team2"),
+                                                      now=now, mode=str(p.get("mode") or "heads_up"),
+                                                      seed=p.get("seed"), cycle=int(self.economy_cycle) + 1)
+            elif act == "avatar_check":
+                code = teams.avatar_upload_allowed(block, p.get("tid"), p.get("actor"))
+            elif act == "set_avatar":
+                allowed = teams.avatar_upload_allowed(block, p.get("tid"), p.get("actor"))
+                data: bytes | None = None
+                raw_b64 = p.get("data_b64")
+                if isinstance(raw_b64, str) and raw_b64:
+                    try:
+                        data = base64.b64decode(raw_b64, validate=True)
+                    except Exception:
+                        data = None
+                if allowed != 1:
+                    code = allowed
+                elif data is None:
+                    code = -2
+                else:
+                    vcode, _vmsg = teams.validate_avatar_image(data)
+                    if vcode == -1:
+                        code = -2
+                    elif vcode == -2:
+                        code = -3
+                    else:
+                        try:
+                            tid_i = int(p.get("tid") or 0)
+                            self.team_avatar_dir.mkdir(parents=True, exist_ok=True)
+                            path = self.team_avatar_dir / f"{tid_i}.jpg"
+                            tmp = path.with_name(path.name + f".tmp{os.getpid()}")
+                            tmp.write_bytes(data)
+                            os.replace(tmp, path)
+                            code, extra = teams.mark_avatar_uploaded(block, tid_i, p.get("actor"), now)
+                            extra["bytes"] = len(data)
+                        except Exception as exc:
+                            code, extra = -4, {"error": "avatar write failed: %s" % (type(exc).__name__,)}
             else:
                 return {"ok": False, "code": 0, "error": "unknown team action", "action": act}
-            if code == 1:
+            if act in ("election_vote", "election_start"):
+                closed_now = teams.advance_elections(block, self.racers, now)
+                if closed_now:
+                    extra["elections_closed"] = closed_now
+            if code == 1 and act != "avatar_check":
                 changed = True
                 if act == "disburse" and extra.get("credit_kind") == "bot":
                     try:
@@ -1182,6 +1273,25 @@ class PlayerSim:
         if changed:
             self._save("team " + act)
         return out
+
+    def team_play(self) -> dict[str, Any]:
+        """Team play snapshot: chat rooms, elections, Team Rivals races, badges and news."""
+        self.tick()
+        with self.lock:
+            return teams.play_summary(self.ledger.get("teams"), self.racers, float(self._now()))
+
+    def team_avatar_bytes(self, tid: Any) -> bytes | None:
+        """Stored custom JPEG crest for a team, or None when the team uses a bundled/default crest."""
+        try:
+            tid_i = int(tid)
+        except (TypeError, ValueError):
+            return None
+        if tid_i <= 0:
+            return None
+        try:
+            return (self.team_avatar_dir / f"{tid_i}.jpg").read_bytes()
+        except OSError:
+            return None
 
     def _team_fields_locked(self, rid: Any) -> dict[str, Any]:
         team, member = teams.member_of(self.ledger.get("teams") or teams.blank_block(), rid)
@@ -1419,6 +1529,14 @@ class PlayerSimHandler(http.server.BaseHTTPRequestHandler):
         self.end_headers()
         self.wfile.write(body)
 
+    def _send_bytes(self, status: int, body: bytes, content_type: str) -> None:
+        self.send_response(status)
+        self.send_header("Content-Type", content_type)
+        self.send_header("Content-Length", str(len(body)))
+        self.send_header("Cache-Control", "no-store")
+        self.end_headers()
+        self.wfile.write(body)
+
     def _read_json(self) -> dict[str, Any]:
         try:
             length = int(self.headers.get("Content-Length") or 0)
@@ -1468,6 +1586,21 @@ class PlayerSimHandler(http.server.BaseHTTPRequestHandler):
                 return
             if segs == ["teams"]:
                 self._send_json(200, {"ok": True, "teams": sim.team_views()})
+                return
+            if segs == ["teams", "play"]:
+                self._send_json(200, sim.team_play())
+                return
+            if len(segs) == 3 and segs[0] == "teams" and segs[2] in ("avatar", "avatar.jpg"):
+                try:
+                    tid = int(segs[1])
+                except ValueError:
+                    self._send_json(400, {"ok": False, "error": "bad team id"})
+                    return
+                avatar = sim.team_avatar_bytes(tid)
+                if avatar is None:
+                    self._send_json(404, {"ok": False, "error": "no custom team avatar"})
+                else:
+                    self._send_bytes(200, avatar, "image/jpeg")
                 return
             if len(segs) == 2 and segs[0] == "teams":
                 try:

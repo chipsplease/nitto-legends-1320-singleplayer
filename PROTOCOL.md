@@ -2468,6 +2468,117 @@ Teammate rule (2026-12-20): "Let them choose and buy different cars." This super
 
 ---
 
+## 5ag. Team play: Team Rivals, chat rooms, elections, badges/trophies, avatar upload, bot-founded teams (Milestone 35, mock, live-verified)
+
+Teammate request (2026-12-21): "Add Team play: Team Rivals races, team chat rooms, team elections, team badges and trophies, team avatar upload, and new bot-founded teams after the initial six." Follow-up: research what the original game was like.
+
+### Original-game research notes
+
+- The archived official guide (`nittoverse.com/teams_structure.aspx`, `teams_funds.aspx`, `teams_creatingTeams.aspx`, `teams_racing.aspx`; mirror `open1320legends.com/game-guide.html`) documents team roles (leader, co-leader, dealers, members), communal funds with ownership shares and dealer/member betting limits, 2-4 match team races with combined scores, and uploading a team avatar after creating a team (suggested 96x80 JPG, 1 MB limit).
+- Its **Team Racing** page was still "more info coming soon..." / "Coming Soon."; no live original team-race server or rules archive is available. Official trophy badges denote tournament wins (gold first, silver second).
+- The client's `SectionModElection` (`classes.ElectionSchedule`, socket `EIL/ENI/EO/ESI/JE`) is a **moderator election** with promo, nomination, interview and three voting rounds, not a team-leader ballot. Team chat rooms existed in the client's chat system only as generic room-type hooks; no dedicated team-chat screen is present in the UI ActionScript.
+- Therefore the project follows the documented team structure/funds rules, and labels Team Rivals, team chat rooms, team-leader elections and the team badge catalogue as explicit local mock rules built around the dormant client hooks.
+
+### Data model (`sim/teams.py`, `ledger["teams"]`, `TEAMS_VERSION = 2`)
+
+```
+ledger["teams"] = {
+  "version": 2, "next_id": ..., "next_seq": ..., "teams": { "<id>": { ...team...,
+      "origin": "seed" | "human" | "bot", "founded_cycle": 0,
+      "avatar_custom": false, "avatar_updated_at": 0.0, "election_id": 0,
+      "badges": [{"i": 23, "key": "rivals_win", "n": 1, "v": 1, "name": "Team Rivals Cup", "desc": "...", "kind": "trophy", "first_at": ..., "last_at": ...}] } },
+  "chat": {"next_id": ..., "rooms": {"<tid>": {"team_id": 4, "total": 12, "messages": [{"id", "at", "aid", "name", "kind", "role", "text"}]}}, "pending_replies": [{"due", "team_id", "aid", "text", "reply_to"}]},
+  "rivals": {"next_id": ..., "last_cycle": 8, "total_races": 2, "races": [race...]},
+  "elections": {"next_id": ..., "active": {"<tid>": {id, team_id, started_at, closes_at, started_by, candidates, votes}}, "history": [result...]},
+  "bot_founded": {"last_cycle": 2, "count": 1},
+  "news": [{"seq", "at", "kind", "text", "team_id"}], "news_seq": ...
+}
+```
+
+- `teams.ensure` migrates v1 saves in place (no reseeding): existing teams gain neutral v2 fields and blocks; second load is stable (`json_differs`).
+- `teams.views` adds `origin`, `founded_cycle`, `avatar_custom`, `avatar_updated_at`, `badge_total`, `trophies`, full `badges` list; `dashboard_rows` carries the same compact fields.
+- Team disband cleanup removes the chat room, pending replies and active election references.
+
+### Team Rivals
+
+- **Automatic:** every completed economy cycle runs `simulate_cycle` once (even after long downtime only the latest cycle runs) and `_auto_team_rivals` picks two all-bot teams with >=2 bot racers each; 2-4 matches (3 normally, 2/4 when roster size or hash allows), heads-up normally with bracket every 3rd cycle. Most match wins takes the race; tie-break is combined RT+ET (lower wins), then lower team id.
+- **Manual:** `POST /teams/action {"action":"rivals_race","team1":2,"team2":9,"mode":"heads_up"|"bracket"}` (dashboard **Run race** button uses it). Codes: `1` ok, `0` missing team, `-1` same team, `-2` fewer than 2 bot racers. `seed` is optional for deterministic tests/runs.
+- Match racers use `economy.race_performance` (RT floor 0.500 s); bracket mode draws a dial-in 0.04-0.18 s above ET; breakout loses, both breakout -> closer to dial-in, neither -> lower RT+ET wins.
+- Race record: `{id, at, cycle, mode, team1, team2, winner_id, winner_name, loser_id, loser_name, score, matches[], clean_sweep, summary}`. `matches[i]` has `a`/`b` with `{id, name, team_id, car_id, model, model_name, color, sc, rt, et, ts, total, dial_in, breakout}`, `winner_side`, `winner_id`, `margin`.
+- Updates both teams' `wins`/`losses`; winner earns `rivals_win` trophy (+1), `clean_sweep` when it wins every match; both teams earn `rivals_debut` (+1); `rivals.total_races` increments; newest 60 races retained; news line added. Friendly mock races never change wallets or street credit.
+
+### Team chat rooms
+
+- One room per team in `chat.rooms`; history capped at 120 messages; lifetime `total` keeps counting for badge milestones.
+- Every cycle each team with bots gets 1-2 deterministic bot messages from current bot members. A human post schedules one delayed bot reply (`due = now + 1.6..2.7 s`) from a current bot member; `tick()` posts due replies via `advance_chat`.
+- `POST /teams/action {"action":"chat","tid":13,"aid":"1","name":"Tester","text":"..."}` (or dashboard chat form). Codes: `1` ok, `0` team missing, `-1` not a team member, `-2` empty/blank. Text is whitespace-normalised and capped at 240 characters. Non-bot name updates the member record.
+- Badges: first message `chat_first`, 25th `chat_25`, 100th `chat_100` (each fires once at its threshold).
+
+### Team leadership elections
+
+- `POST /teams/action {"action":"election_start","tid":13,"actor":"1"}`: any team member can call; all current members become candidates (sorted leader first, then role/join/id); `closes_at = now + ELECTION_SECONDS` (240 s); codes `1` ok, `0` not a member/missing team, `-1` already active, `-2` fewer than 2 members. Optional `seconds` override for tests.
+- `{"action":"election_vote","tid":13,"actor":"1","candidate":"1"}`: codes `1` ok, `0` not a member, `-1` no active election, `-2` closed, `-3` invalid candidate. A voter may change their vote until closure.
+- `tick()` advances elections via `advance_elections`: each bot member casts one deterministic vote 3-123 s after the start (never for itself when another candidate exists); bots skip if the voter/candidate left. Election closes at `closes_at` or early when every current member has voted.
+- Winner = highest vote count; tie-break = higher live SC, then higher ownership `fu`, then earlier `joined_seq`, then candidate id. If different from the incumbent, old leader becomes dealer (role 3) and winner becomes leader (role 1); history type 6 "New Leader" booked with amount 0. `crew_vote` trophy increments for every decided election; result history stores candidates/votes/voter rows, `leader_changed`, winner and previous leader; latest 60 kept.
+
+### Team badges and trophies
+
+| key | XML id | kind | Name | Earned by |
+|---|---:|---|---|---|
+| `founder` | 21 | badge | Founding Crew | Creating/founding a team (human or bot, not seeded teams) |
+| `rivals_debut` | 22 | badge | Strip Challengers | Each Team Rivals race (count = races) |
+| `rivals_win` | 23 | trophy | Team Rivals Cup | Each Team Rivals race win |
+| `rivals_sweep` | 24 | trophy | Clean Sweep | Winning every match of a Team Rivals race |
+| `chat_first` | 25 | badge | Pit Talk | First chat message in the team room |
+| `chat_25` | 26 | badge | Motor Mouth | 25th chat message |
+| `crew_vote` | 27 | trophy | Crew Vote | Each decided team leadership election |
+| `custom_crest` | 28 | badge | Own Identity | Leader uploads a custom team avatar |
+| `chat_100` | 29 | badge | Pit Radio | 100th chat message |
+
+- Stored in each team's `badges` list with count `n`; rendered by `mock/teamxml.team_info_xml` as `<b i n v/>` inside `<t>` (stock Team HQ Trophy Room + Viewer/TeamInfo), counted by leaderboard boards `tmb` (Most Badges) and `ttw` (Total Wins now reflects team Rivals wins), and rolled up into `team_play.badges` on the dashboard. Login `badges` fixture now includes names/descriptions for IDs 21-29. IDs/art are mock placeholders (only location badge IDs 5-9 were recovered).
+
+### Team avatar upload
+
+- **Simulator:** `POST /teams/action {"action":"avatar_check","tid":13,"actor":"1"}` returns code `1` leader allowed, `-1` not leader/member, `0` missing team. `{"action":"set_avatar","tid":13,"actor":"1","data_b64":"..."}` accepts only the leader's JPEG (`FF D8 FF` ... `FF D9`), <= 1,000,000 bytes; codes `1` ok, `0` not allowed, `-1` not leader, `-2` not JPEG, `-3` > 1 MB, `-4` write error. The bytes are written to `<save folder>/teamavatars/<tid>.jpg` and team fields `avatar_custom=true`, `avatar_updated_at=now`; `custom_crest` badge and news are added.
+- `GET /teams/<id>/avatar.jpg` on the simulator returns the stored custom JPEG (`image/jpeg`) or 404. `team_play` stats count `custom_avatars`.
+- **Stock client flow:** clicking the team crest as leader opens `AvatarUploadBox` (`t=teamavatars`, `fn`, `id`), sends HTTP `uploadrequest`; the mock's `GameState.handle_http("uploadrequest")` checks `avatar_check` and on `s=1` arms `_pending_team_upload` (3 min expiry); `FileReference.upload` then POSTs multipart/form-data (`Filedata` JPEG) to `/AccountUpload.aspx`, where `MockHandler` finds the pending account, calls `GameState.accept_team_upload` and returns HTTP 200 (errors 404/406/408/409/410 matching the stock AvatarUploadBox error text). `getteamavatarage` returns the uploaded timestamp for custom crests (base `1500000000` for bundled/default crests) so cached client copies refresh; `/teamavatars/.../<id>.jpg` serves the uploaded custom crest first, then bundled `mock/teamavatars/<id>.jpg` or `default.jpg` as before.
+- No image dimension enforcement beyond the 1 MB/JPEG check; stock client suggests 96x80 JPG.
+
+### New bot-founded teams after the initial six
+
+- `maybe_found_bot_team` runs at cycle boundaries from cycle 2, at most one new team every 3 cycles and at most 6 new teams in total (`BOT_TEAM_FOUND_FIRST_CYCLE=2`, `BOT_TEAM_FOUND_COOLDOWN=3`, `BOT_TEAM_MAX_FOUNDED=6`).
+- Sources are all-bot teams with >=3 members and no active election; leaders and human-led teams are never taken. At most `members - 2` racers may leave a source team, keeping at least a leader + one member.
+- Deterministic hash picks a non-leader founder, then 2-3 recruits; new team id is sequential (`next_id`), name is the next unused name from `BOT_TEAM_NAMES` (10 mock names), colour from `TEAM_COLORS`, motto from `BOT_TEAM_MOTTOS`, avatar id = team id (falls back to default crest), founder = leader (role 1), first recruit = co-leader (role 2), rest members (role 4), `origin="bot"`, `founded_cycle=cycle`; starts with $0 funds, 0-0 record and the `founder` badge. Departures use normal quit forfeiture/redistribution (bots own no funds by default) and news is added. New teams immediately appear in Team HQ, Viewer team search/profiles, Rivals team tags, leaderboards and the dashboard team list.
+
+### Cycle / tick integration and dashboard
+
+- `PlayerSim.tick()` calls `teams.simulate_cycle(block, racers, current, cycle)` once when any economy cycle completed (one cycle's worth even after downtime) and `teams.advance_time(block, racers, current)` on every tick (due chat replies, election votes/closure). Changed state is saved as `"team play"` in `playersim.json`.
+- `PlayerSim.team_action` adds actions `chat`, `election_start`, `election_vote`, `rivals_race`, `avatar_check`, `set_avatar`. `GET /teams/play` returns the team play summary; `GET /teams/<id>/avatar.jpg` serves uploaded crests.
+- `ledger.snapshot` (live and offline save snapshots) attaches top-level `team_play` with `stats`, `rivals` (latest 12), `chat_rooms` (latest 30 messages each), `elections.active` (candidate vote tallies, closes_in), `elections.history` (latest 15), `badges`, `news` (latest 30), `bot_founded`.
+- `sim/dashboard.py`: `POST /api/team_action` proxies JSON to the simulator `/teams/action` (503 when offline); `GET /teamavatar/<id>.jpg` proxies uploaded crests; the new **Team play** card renders summary tiles, Team Rivals results + manual race runner, team chat room viewer/composer (posts as Tester account 1), active elections with Vote buttons + Call election, badges/trophies and news. Teams in game card shows bot-founded/custom-crest markers and trophy counts.
+- **Mock socket (dormant stock Team Challenge wizard):** `RivalsClient` adds `TRGT` (opposing teams with >=2 racers in the room: `<teams mb="0"><t i n l li sc mb/></teams>`), `GTR` (`<queue></queue>`), `TRPRQ` (`s=1` for a valid opposing team), and `TRRQ` (`s=0`, `<e>` pointing to the local Team play dashboard) so the client panel gives feedback instead of hanging. Full in-client Team Rivals race playback is not implemented.
+
+### Tests
+
+- New asset-free `tools/test_team_play.py` (22nd suite): v1->v2 migration; manual/automatic Team Rivals rules, bracket breakouts, tie-breaks, wallet/SC neutrality, determinism; cycle idempotence; bot chatter, delayed human reply scheduling, 240-char cap, chat badge thresholds; manual/automatic elections, bot/human votes, deadlines, tie-break by SC, history type 6, Crew Vote trophy; badge/trophy XML + login fixture + leaderboard boards; avatar validation/serving, stock `uploadrequest` + multipart `/AccountUpload.aspx` flow, HTTP error codes, `getteamavatarage`; bot-founded team scheduling/cooldown/cap/roster invariants/human-team safety; save persistence + reload stability; mock socket TRGT/GTR/TRPRQ/TRRQ; live-sim HTTP endpoints and dashboard proxy.
+- Existing `tools/test_teams.py` and all other suites still pass: **22/22 suites** in this working clone with local ignored game assets present. On a clean clone `test_team_play.py` is asset-free; the six asset-dependent suites remain as documented in README.
+
+### Live verification (2026-12-21 08:36-08:42)
+
+- Saves archived before restart as `work/saves/archive/playersim_before_team_play_20261221_083611.json` and `accounts_before_team_play_20261221_083611.json` (and earlier `..._083556` copies).
+- Restarted the GitHub-clone stack: sim migrated the v1 teams block in place to version 2 (6 seeded teams preserved, 0 data loss); mock/game client logged in as Tester on the Toreno map.
+- Through the live dashboard proxy: created **Tester Playground** (team 13, human leader Tester) at SC 0; accepted bot applicant HemiHazel; posted chat "Hello from the dashboard!" and got a bot reply after ~2 s; uploaded a 5,219-byte JPEG crest and got it back from `http://127.0.0.1:80/teamavatars/13.jpg` and dashboard `/teamavatar/13.jpg` byte-for-byte (seeded `/teamavatars/2.jpg` still serves the 5,054-byte original cached crest); started election #1 and voted as Tester; ran a manual heads-up Team Rivals race where **Bloody Duckies beat Pure Insanity 3-0** (clean sweep) — teams 9/2 W-L and trophies updated, badges/trophies appeared in team XML, leaderboards and dashboard.
+- Election #1 closed at 08:39 with **Tester winning 2 of 2 votes** (HemiHazel voted for Tester); Tester stayed leader and the team earned the Crew Vote trophy. Total after the manual actions: 7 teams, 1 race, 2 chat messages, 6 badge kinds, 1 custom crest.
+- Automatic cycle 8 ran at 08:42:14 (first 6-minute boundary after restart): **Chrome Saints (#14)** became the first new bot-founded team (3 members, cycle 8), Team Rivals #2 saw **Bloody Duckies beat Chrome Saints 2-1** (3 heads-up matches), bot chatter raised team chat to 14 messages across 8 rooms, and automatic election #2 opened for **Neon Ronin** (7 candidates, closes in 239 s). Final snapshot: 8 teams (6 seeded, 1 human, 1 bot-founded), 2 Team Rivals races (6 matches), 15 badges awarded, 4 trophies, 1 custom crest, 1 active election and 1 decided election; no errors in mock or sim stderr logs.
+
+### Limits
+
+### Limits
+
+- Team play is mock simulator state, not recovered original server behaviour; the original guide listed Team Racing as Coming Soon and no team-leader election system is documented. In-client Team Rivals race playback, team chat/election screens and original team badge art IDs are not implemented; badge IDs 21-29 are placeholders. Friendly Team Rivals only (no wagers/pinks/SC/wallet moves).
+
+---
+
 ## 6. Secondary observations
 
 - Anti-cheat probes in `simINet.x32` are called with strings from `_global.cp`, `_global.cw`, `_global.cwc` (supplied by the login reply, then encrypted in memory) and their results are submitted with race results.

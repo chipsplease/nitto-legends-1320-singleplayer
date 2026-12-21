@@ -1193,6 +1193,7 @@ def snapshot(ledger: dict[str, Any], racers: list[dict[str, Any]], locations: li
         } for loc in ladder],
         "racers": racer_views,
         "teams": team_rows,
+        "team_play": teams.play_summary(ledger.get("teams"), racers, now),
         "totals": totals,
         "recent_races": recent_races,
         "recent_events": recent_events,
