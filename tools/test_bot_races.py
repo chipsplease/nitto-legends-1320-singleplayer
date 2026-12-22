@@ -152,14 +152,16 @@ try:
     pids = [int(r["r1"]["id"]) for r in preview["races"]] + [int(r["r2"]["id"]) for r in preview["races"]]
     check(preview.get("ok") is True and preview.get("seq") == 0
           and preview.get("lobby_ids") == cycle4_lobby
+          and preview.get("queued_ids") == cycle4_lobby[:6]
+          and preview.get("spectator_ids") == cycle4_lobby[6:]
           and len(preview["races"]) == 3 and len(set(ppairs)) == 3
-          and len(set(pids)) == 6
+          and set(pids) == set(preview["queued_ids"]) and len(set(pids)) == 6
           and all(int(r["seq"]) > 0 and int(r["stake"]) == max(
               economy.style_stake(sim.by_id[int(r["r1"]["id"])]["style"]),
               economy.style_stake(sim.by_id[int(r["r2"]["id"])]["style"]))
               for r in preview["races"])
           and snap_before == snap_after,
-          f"upcoming preview lists 3 disjoint stake-checked races from the 9 lobby bots (one queued race per racer, 6 distinct racers) without mutating wallets/SC: {preview}")
+          f"upcoming preview lists 3 disjoint races from the 6 queued lobby bots (3 others spectate), one queued race per racer, without mutating wallets/SC: {preview}")
 
     due = clock[0] + 30.0
     with sim.lock:
@@ -523,9 +525,12 @@ try:
         up_pairs = [(r["r1"]["id"], r["r2"]["id"]) for r in data.get("races", [])]
         up_ids = [rid for pair_ids in up_pairs for rid in pair_ids]
         check(code == 200 and data.get("ok") is True and data.get("lobby_ids") == cycle4_lobby
-              and len(up_pairs) == 4 and len(set(up_ids)) == 8
+              and data.get("queued_ids") == cycle4_lobby[:6]
+              and data.get("spectator_ids") == cycle4_lobby[6:]
+              and len(up_pairs) == 3 and len(set(up_ids)) == 6
+              and set(up_ids) == set(data.get("queued_ids") or [])
               and all(r["seq"] > data["seq"] for r in data["races"]),
-              f"GET /rivals/upcoming?limit=4 shows 4 disjoint future races from the 9-bot lobby (each racer queued once): {up_pairs}")
+              f"GET /rivals/upcoming?limit=4 shows 3 disjoint future races from the 6 queued bots (3 spectators left out): {up_pairs}")
         code, data = get_json("/rivals/upcoming?limit=0")
         check(code == 400, f"bad upcoming limit -> 400: {code}")
         code, data = get_json("/rivals/upcoming?limit=abc")
@@ -836,6 +841,20 @@ try:
                    for f in sinkq if dict(f).get("ac") == "RN"]
         check(acs4 == ["RLFT"] * 3 + ["RN"] and rn_ids4 == [27] and [n["seq"] for n in cq.queue_sent] == [27],
               f"a candidate reusing a racer from an earlier queued row is not shown: {acs4} RN ids={rn_ids4}")
+        # Same pair queued again with a new sequence after its RRA removed the row:
+        # re-announce as RLFT(old seq) + RN(new seq) instead of treating the key as shown.
+        sinkq.clear()
+        fakeq.upcoming = [mk_race(30, pair(5001), pair(5004))]
+        cq._refresh_upcoming_queue()
+        sinkq.clear()
+        fakeq.upcoming = [mk_race(31, pair(5001), pair(5004))]
+        cq._refresh_upcoming_queue()
+        acs_same = [dict(f).get("ac") for f in sinkq]
+        re_added = [int(ET.fromstring(str(dict(f)["d"]))[0].attrib["id"])
+                    for f in sinkq if dict(f).get("ac") == "RN"]
+        check(acs_same == ["RLFT", "RN"] and re_added == [31]
+              and [n["seq"] for n in cq.queue_sent] == [31],
+              f"a repeated pair with a new race seq is re-announced after its removed row: {acs_same} ids={re_added}")
         # Role colours: players black (.e5), members green (.e6), admins red (.e7).
         sinkq.clear()
         cq.send_gc("TurboTrent", "player line")
@@ -1049,7 +1068,25 @@ try:
             return self.s.rivals_players()
 
         def bot_race(self, after=None):
-            return self.s.bot_race_event(after)
+            resp = self.s.bot_race_event(after)
+            # Keep the first two unspectated test races short even if the director
+            # polls before the test has a chance to mutate the event dict.
+            if isinstance(resp, dict):
+                out = dict(resp)
+                ev = out.get("event")
+                if isinstance(ev, dict) and int(ev.get("seq", 0) or 0) <= 2:
+                    ev = dict(ev)
+                    ev["duration_ms"] = 30
+                    out["event"] = ev
+                evs = out.get("events")
+                if isinstance(evs, list):
+                    out["events"] = [
+                        dict({**item, "duration_ms": 30})
+                        if isinstance(item, dict) and int(item.get("seq", 0) or 0) <= 2
+                        else item for item in evs
+                    ]
+                return out
+            return resp
 
         def hold_bot_races(self, token, seconds=0.0):
             self.hold_calls.append((str(token), float(seconds)))

@@ -151,10 +151,14 @@ try:
                         5032: 1000, 5033: 1000, 5035: 1000, 5037: 1000, 5039: 1000}
     check(code == 200 and [p["id"] for p in rivals] == cycle4_lobby
           and rivals[0]["name"] == "TurboTrent" and rivals[0].get("sc") == 0
+          and sum(1 for p in rivals if p.get("in_queue") is True) == 6
+          and sum(1 for p in rivals if p.get("spectating") is True) == 3
+          and [p["id"] for p in rivals if p.get("in_queue")] == cycle4_lobby[:6]
+          and [p["id"] for p in rivals if p.get("spectating")] == cycle4_lobby[6:]
           and all(p.get("wallet") == expected_wallets[p["id"]] and p.get("lobby") == "Rivals Strip"
                   and p.get("activity") == "rivals" and p.get("in_lobby") is True
                   and p.get("sc") == 0 for p in rivals),
-          f"/rivals/players lists only the 9 cycle-4 lobby bots (first 4 + 5 extra Strip regulars) with $0 SC and the rigged wallets: {[(p['name'], p.get('sc'), p.get('wallet')) for p in rivals]}")
+          f"/rivals/players lists the 9 cycle-4 lobby bots split into 6 queued racers and 3 idle spectators with $0 SC and the rigged wallets: {[(p['name'], p.get('in_queue'), p.get('sc'), p.get('wallet')) for p in rivals]}")
     code, data = http_json("GET", "/players/5034")
     check(code == 200 and (data.get("player") or {}).get("name") == "SixSpeedSyd"
           and (data.get("player") or {}).get("activity") == "tournament"
@@ -174,12 +178,16 @@ try:
     up_pairs = [(r["r1"]["id"], r["r2"]["id"]) for r in up_races]
     up_ids = [rid for pair_ids in up_pairs for rid in pair_ids]
     check(code == 200 and up.get("ok") is True and up.get("seq") == 0 and up.get("cycle") == 4
-          and up.get("lobby_ids") == cycle4_lobby and len(up_races) == 4
-          and len(set(up_pairs)) == 4 and len(set(up_ids)) == 8 and all(r["seq"] > 0 for r in up_races)
-          and all(r["r1"]["id"] in cycle4_lobby and r["r2"]["id"] in cycle4_lobby
+          and up.get("lobby_ids") == cycle4_lobby and len(up_races) == 3
+          and up.get("queued_ids") == cycle4_lobby[:6]
+          and up.get("spectator_ids") == cycle4_lobby[6:]
+          and len(set(up_pairs)) == 3 and len(set(up_ids)) == 6
+          and set(up_ids) == set(up.get("queued_ids") or [])
+          and all(r["seq"] > 0 for r in up_races)
+          and all(r["r1"]["id"] in up["queued_ids"] and r["r2"]["id"] in up["queued_ids"]
                   and r["r1"]["id"] != r["r2"]["id"] and r["stake"] >= 15
                   and r["r1"].get("car_id", 0) >= 90001 for r in up_races),
-          f"/rivals/upcoming previews 4 disjoint lobby bot races from the 9-bot cycle-4 lobby (each racer queued for one race): {up_pairs}")
+          f"/rivals/upcoming previews 3 disjoint bot races from the 6 queued lobby bots, with 3 spectators excluded: {up_pairs}")
     code, bad = http_json("GET", "/rivals/upcoming?limit=0")
     check(code == 400 and bad.get("ok") is False, "/rivals/upcoming?limit=0 -> 400")
     code, bad = http_json("GET", "/rivals/upcoming?limit=oops")

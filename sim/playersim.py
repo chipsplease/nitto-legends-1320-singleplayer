@@ -179,6 +179,13 @@ class PlayerSim:
         self.activity_cycle = 0
         self.activities: dict[int, str] = {}
         self.team_race: dict[str, Any] | None = None
+        # Milestone 39: the Rivals Strip lobby is split into a race queue (the
+        # racers in the Next Match panel, even-sized so every queued bot is in a
+        # paired row) and idle spectators who stay in the room and can be
+        # challenged by a human. A challenged spectator races the human and is
+        # then added to the queue (the oldest queued bot steps back to spectate).
+        self.rivals_queue_cycle = -1
+        self.rivals_queue_ids: list[int] = []
         self.bot_race_at = 0.0
         self.bot_race_seq = 0
         self.bot_races: deque[dict[str, Any]] = deque(maxlen=32)
@@ -389,6 +396,8 @@ class PlayerSim:
             self.bot_holds.clear()
             self.ledger = ledger.new(self.racers, now)
             self._plan_activity_locked()
+            self.rivals_queue_cycle = -1
+            self.rivals_queue_ids = []
             self.bot_race_at = now + economy.race_gap_seconds()
             self.loaded_from_save = False
         self._save("reload base config")
@@ -442,6 +451,8 @@ class PlayerSim:
                 "activity": {"cycle": int(self.activity_cycle),
                              "bots": {str(rid): act for rid, act in sorted(self.activities.items())},
                              "team_race": copy.deepcopy(self.team_race)},
+                "rivals_queue": {"cycle": int(self.rivals_queue_cycle),
+                                 "queued": [int(x) for x in self.rivals_queue_ids]},
             }
             return out
 
@@ -521,6 +532,7 @@ class PlayerSim:
                 # one (or a stale cycle) get a fresh plan from the loaded wallets, where
                 # rookies at $0 all go to tournaments.
                 self._restore_activity_locked(data.get("activity"))
+                self._restore_rivals_queue_locked(data.get("rivals_queue"))
                 # Offline time does not accrue: the living economy resumes from now.
                 self.economy_at = now
             if added_racers or ledger_migrated:
@@ -640,6 +652,88 @@ class PlayerSim:
             if act in ("rivals", "tournament", "team_race"):
                 return str(act)
         return economy.planned_activity(racer, cycle)
+
+    @staticmethod
+    def _rivals_queue_target(n_lobby: int) -> int:
+        """Even number of lobby bots in the race queue, keeping idle spectators when possible."""
+        n = max(0, int(n_lobby))
+        if n <= 1:
+            return 0
+        if n <= 3:
+            return 2
+        spectators = max(1, n // 4)
+        queued = n - spectators
+        if queued % 2:
+            queued -= 1
+        return max(2, min(n, queued))
+
+    def _reset_rivals_queue_locked(self, lobby_ids: list[int]) -> None:
+        cycle = int(self.economy_cycle) + 1
+        target = self._rivals_queue_target(len(lobby_ids))
+        self.rivals_queue_cycle = cycle
+        self.rivals_queue_ids = [int(x) for x in lobby_ids[:target]]
+
+    def _sync_rivals_queue_locked(self) -> None:
+        """Ensure the race-queue subset belongs to this cycle's lobby and has target size."""
+        cycle = int(self.economy_cycle) + 1
+        lobby_ids = [int(r["id"]) for r in self._rivals_lobby_racers_locked(cycle)]
+        lobby_set = set(lobby_ids)
+        target = self._rivals_queue_target(len(lobby_ids))
+        ids: list[int] = []
+        seen: set[int] = set()
+        for raw in self.rivals_queue_ids:
+            rid = int(raw)
+            if rid in lobby_set and rid not in seen:
+                ids.append(rid)
+                seen.add(rid)
+        if (self.rivals_queue_cycle != cycle or len(ids) != len(self.rivals_queue_ids)
+                or len(ids) != target):
+            self._reset_rivals_queue_locked(lobby_ids)
+            return
+        self.rivals_queue_ids = ids
+
+    def _rivals_queued_racers_locked(self) -> list[dict[str, Any]]:
+        self._sync_rivals_queue_locked()
+        queued = set(self.rivals_queue_ids)
+        return [r for r in self._rivals_lobby_racers_locked() if int(r["id"]) in queued]
+
+    def _rivals_queue_promote_locked(self, racer_id: int) -> bool:
+        """Add a spectating lobby bot to the queue; the oldest queued bot steps back out."""
+        rid = int(racer_id)
+        lobby_ids = [int(r["id"]) for r in self._rivals_lobby_racers_locked()]
+        if rid not in lobby_ids:
+            return False
+        self._sync_rivals_queue_locked()
+        if rid in self.rivals_queue_ids:
+            return False
+        target = self._rivals_queue_target(len(lobby_ids))
+        if target <= 0:
+            return False
+        ids = list(self.rivals_queue_ids) + [rid]
+        while len(ids) > target:
+            drop = next((i for i, x in enumerate(ids) if x != rid), None)
+            if drop is None:
+                break
+            ids.pop(drop)
+        if ids == self.rivals_queue_ids:
+            return False
+        self.rivals_queue_ids = ids
+        self.rivals_queue_cycle = int(self.economy_cycle) + 1
+        return True
+
+    def _restore_rivals_queue_locked(self, raw: Any) -> None:
+        self.rivals_queue_cycle = -1
+        self.rivals_queue_ids = []
+        if not isinstance(raw, dict):
+            return
+        try:
+            cyc = int(raw.get("cycle", -1))
+            ids = [int(x) for x in (raw.get("queued") or [])]
+        except (TypeError, ValueError):
+            return
+        if cyc == int(self.economy_cycle) + 1:
+            self.rivals_queue_cycle = cyc
+            self.rivals_queue_ids = ids
 
     def _bot_holds_active_locked(self, now: float) -> bool:
         """Drop expired bot-race holds; report whether any live lease remains."""
@@ -970,12 +1064,13 @@ class PlayerSim:
         the higher of the two style stakes or the slot is skipped.
         """
         lobby_bots = self._rivals_lobby_racers_locked()
-        if len(lobby_bots) < 2:
-            log("bot race #%d skipped: only %d Strip bot(s) in the lobby for cycle %d"
-                % (seq, len(lobby_bots), int(self.economy_cycle) + 1))
+        queued_bots = self._rivals_queued_racers_locked()
+        if len(queued_bots) < 2:
+            log("bot race #%d skipped: only %d queued Strip bot(s) waiting (lobby %d) for cycle %d"
+                % (seq, len(queued_bots), len(lobby_bots), int(self.economy_cycle) + 1))
             return None
         rng = economy.race_rng(seq)
-        a, b = rng.sample(lobby_bots, 2)
+        a, b = rng.sample(queued_bots, 2)
         friendly = economy.race_friendly(str(a.get("style", "")), str(b.get("style", "")), rng)
         stake = 0 if friendly else economy.pair_stake(str(a.get("style", "")), str(b.get("style", "")))
         w1_before = max(0, int(a.get("wallet", 0)))
@@ -1102,11 +1197,15 @@ class PlayerSim:
         limit = max(1, min(12, int(limit)))
         self.tick()
         with self.lock:
+            self._sync_rivals_queue_locked()
             lobby = self._rivals_lobby_racers_locked()
+            queued_set = set(self.rivals_queue_ids)
+            queued = [r for r in lobby if int(r["id"]) in queued_set]
+            spectators = [r for r in lobby if int(r["id"]) not in queued_set]
             cycle = int(self.economy_cycle) + 1
             races: list[dict[str, Any]] = []
-            if len(lobby) >= 2:
-                copies = [dict(r) for r in lobby]
+            if len(queued) >= 2:
+                copies = [dict(r) for r in queued]
                 seen: set[tuple[int, int]] = set()
                 queued_ids: set[int] = set()
                 seq = int(self.bot_race_seq)
@@ -1158,6 +1257,8 @@ class PlayerSim:
                 "seq": int(self.bot_race_seq),
                 "cycle": cycle,
                 "lobby_ids": [int(r["id"]) for r in lobby],
+                "queued_ids": [int(r["id"]) for r in queued],
+                "spectator_ids": [int(r["id"]) for r in spectators],
                 "races": races,
             }
 
@@ -1166,6 +1267,9 @@ class PlayerSim:
             self.tick()
         now = float(self._now())
         with self.lock:
+            self._sync_rivals_queue_locked()
+            queue_set = set(self.rivals_queue_ids)
+            lobby = self._rivals_lobby_racers_locked()
             out: dict[str, Any] = {
                 "ok": True,
                 "service": "nitto-player-sim",
@@ -1184,7 +1288,9 @@ class PlayerSim:
                 "bot_race_stakes": dict(economy.STYLE_STAKES),
                 "bot_race_held": bool(self._bot_holds_active_locked(now)),
                 "current_cycle": int(self.economy_cycle) + 1,
-                "rivals_lobby_ids": [int(r["id"]) for r in self._rivals_lobby_racers_locked()],
+                "rivals_lobby_ids": [int(r["id"]) for r in lobby],
+                "rivals_queued_ids": [int(r["id"]) for r in lobby if int(r["id"]) in queue_set],
+                "rivals_spectator_ids": [int(r["id"]) for r in lobby if int(r["id"]) not in queue_set],
                 "team_race_plan": copy.deepcopy(self.team_race),
                 "team_race_ids": list((self.team_race or {}).get("racer_ids") or []),
                 "ledger_started_at": float(self.ledger.get("started_at", 0) or 0),
@@ -1437,6 +1543,8 @@ class PlayerSim:
         """
         self.tick()
         with self.lock:
+            self._sync_rivals_queue_locked()
+            queued = set(self.rivals_queue_ids)
             out = []
             cycle = int(self.economy_cycle) + 1
             for r in self._rivals_lobby_racers_locked(cycle):
@@ -1444,6 +1552,8 @@ class PlayerSim:
                 p["lobby"] = "Rivals Strip"
                 p["activity"] = "rivals"
                 p["in_lobby"] = True
+                p["in_queue"] = int(r["id"]) in queued
+                p["spectating"] = not p["in_queue"]
                 p["cycle"] = cycle
                 p.update(self._team_fields_locked(r.get("id")))
                 out.append(p)
@@ -1506,6 +1616,7 @@ class PlayerSim:
         sc_changed = False
         wallet_changed = False
         cars_changed = False
+        queue_changed = False
         with self.lock:
             racer = self.by_id.get(rid)
             if racer is None:
@@ -1608,7 +1719,15 @@ class PlayerSim:
                         "opponent_cars_delta": cars_after - cars_before,
                         "opponent_cars_after": cars_after,
                     })
-        if sc_changed or wallet_changed or cars_changed:
+            if payload.get("rivals_queue_after"):
+                # A human Rivals race: a spectating lobby bot is added to the
+                # race queue afterwards (an already queued bot stays put).
+                self._sync_rivals_queue_locked()
+                if self._rivals_queue_promote_locked(rid):
+                    queue_changed = True
+                result["rivals_in_queue"] = rid in self.rivals_queue_ids
+                result["rivals_queue_ids"] = [int(x) for x in self.rivals_queue_ids]
+        if sc_changed or wallet_changed or cars_changed or queue_changed:
             self._save("match " + str(opp_id))
         return result
 

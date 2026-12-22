@@ -579,7 +579,8 @@ class RivalsRaceDirector:
     def _watcher_ok(c: "RivalsClient") -> bool:
         """A bound, watching client whose Rivals room is open (GR sent) in room 1."""
         return bool(c.watch_bot_races and not c.closed and c.room_id == 1 and c.state is not None
-                    and getattr(c, "room_ready", False) and not c.bot_display_active())
+                    and getattr(c, "room_ready", False) and not c.bot_display_active()
+                    and not c._human_race_pending())
 
     def _spectators(self) -> list["RivalsClient"]:
         return [c for c in self._room1_clients() if self._watcher_ok(c)]
@@ -782,20 +783,32 @@ class RivalsRaceDirector:
         def live() -> list["RivalsClient"]:
             return [c for c in spectators
                     if not c.closed and c.room_id == 1 and c.state is not None
-                    and getattr(c, "room_ready", False) and not c.bot_display_active()]
+                    and getattr(c, "room_ready", False) and not c.bot_display_active()
+                    and not c._human_race_pending()]
 
         def send_all(fields: list[tuple[str, Any]]) -> list["RivalsClient"]:
-            cs = live()
-            for c in cs:
-                try:
-                    c.send(fields)
-                except Exception:
-                    pass
-            return cs
+            sent: list["RivalsClient"] = []
+            for c in live():
+                if c.send_bot_race(fields):
+                    sent.append(c)
+            return sent
 
         def wait(seconds: float) -> bool:
-            self._session_wait(stop, seconds, session, sim, hold=True)
-            return bool(live()) and not stop.is_set()
+            # Poll so a human challenge taken during the spectator view releases
+            # the bot race promptly (the client is no longer a bot spectator).
+            end = time.monotonic() + max(0.0, float(seconds))
+            while not stop.is_set():
+                if session.get("accepting"):
+                    self._service_joiners(session)
+                if not live():
+                    return False
+                if sim is not None:
+                    self._lease_hold(sim)
+                remaining = end - time.monotonic()
+                if remaining <= 0:
+                    return True
+                stop.wait(min(remaining, 0.05))
+            return False
 
         if sim is not None:
             self._lease_hold(sim)
@@ -866,24 +879,34 @@ class RivalsRaceDirector:
 
         def ok() -> bool:
             return (not stop.is_set() and not client.closed and client.room_id == 1
-                    and client.state is not None and self.session is session)
+                    and client.state is not None and self.session is session
+                    and not client._human_race_pending())
 
         def hold_wait(seconds: float) -> bool:
-            self._wait(stop, seconds, sim, hold=True)
-            return ok()
+            end = time.monotonic() + max(0.0, float(seconds))
+            while ok():
+                if sim is not None:
+                    self._lease_hold(sim)
+                remaining = end - time.monotonic()
+                if remaining <= 0:
+                    return True
+                stop.wait(min(remaining, 0.05))
+            return False
 
         try:
             if not ok():
                 return
             if sim is not None:
                 self._lease_hold(sim)
-            client.send([("ac", "RRA"), ("d", self._rra_xml(r1, r2, bet))])
+            if not client.send_bot_race([("ac", "RRA"), ("d", self._rra_xml(r1, r2, bet))]):
+                return
             self.log("RIVALS host race #%d -> joiner %s RRA %s vs %s heads-up %s (mid-race catch-up from start)"
                      % (seq, name, r1["name"], r2["name"], ("$%d" % bet) if bet > 0 else "friendly"))
             if not hold_wait(BOT_RACE_RRA_DELAY_S):
                 return
             ro_t = int(RO_COUNTDOWN_T + round(max(0.0, float(getattr(client, "ro_load_estimate", 0.0) or 0.0))))
-            client.send([("ac", "RO"), ("t", ro_t)])
+            if not client.send_bot_race([("ac", "RO"), ("t", ro_t)]):
+                return
             self.log("RIVALS host race #%d -> joiner %s RO t=%d (intro wait %.1f s)"
                      % (seq, name, ro_t, BOT_RACE_INTRO_WAIT_S))
             if not hold_wait(BOT_RACE_INTRO_WAIT_S):
@@ -894,12 +917,14 @@ class RivalsRaceDirector:
                 if not arr:
                     continue
                 d_attr = ",".join(_short_num(v, 2) for v in arr)
-                client.send([("ac", "I"), ("d", f'<i r="{lane}" t="0" d="{d_attr}"/>')])
+                if not client.send_bot_race([("ac", "I"), ("d", f'<i r="{lane}" t="0" d="{d_attr}"/>')]):
+                    return
             self.log("RIVALS host race #%d -> joiner %s I traces r1 %d samples, r2 %d samples (catch-up from start)"
                      % (seq, name, len(trace.get("r1") or []), len(trace.get("r2") or [])))
             if not hold_wait(BOT_RACE_LIGHTS_DELAY_S):
                 return
-            client.send([("ac", "R4T"), ("td", 0)])
+            if not client.send_bot_race([("ac", "R4T"), ("td", 0)]):
+                return
             self.log("RIVALS host race #%d -> joiner %s R4T lights td=0" % (seq, name))
             duration_s = float(event.get("duration_ms", 0) or 0) / 1000.0
             wait_after_lights = (max(0.0, BOT_RACE_PLAYBACK_LEAD_S - BOT_RACE_LIGHTS_DELAY_S)
@@ -911,7 +936,8 @@ class RivalsRaceDirector:
             with self.lock:
                 entry["rw_sent"] = True
             self._close_join_window_if_results_done(session)
-            client.send([("ac", "RW"), ("d", self._rw_xml(event, r1, r2))])
+            if not client.send_bot_race([("ac", "RW"), ("d", self._rw_xml(event, r1, r2))]):
+                return
             wid = int(event.get("winner_id", 0) or 0)
             self.log("RIVALS host race #%d -> joiner %s RW winner %d | %s %.3f/%.3f vs %s %.3f/%.3f"
                      % (seq, name, wid, r1["name"], float(r1["rt"]), float(r1["et"]),
@@ -919,10 +945,11 @@ class RivalsRaceDirector:
             self._wait(stop, BOT_RACE_RETURN_HOLD_S, sim, hold=True)
             self.log("RIVALS host race #%d joiner %s catch-up display done" % (seq, name))
         except Exception as exc:
+            self.log("RIVALS host race #%d joiner %s error:" % (seq, name), repr(exc))
+        finally:
             with self.lock:
                 entry["rw_sent"] = True
             self._close_join_window_if_results_done(session)
-            self.log("RIVALS host race #%d joiner %s error:" % (seq, name), repr(exc))
 
 
 def _dial_attr(value: Any) -> str:
@@ -1446,7 +1473,7 @@ class RivalsClient:
 
     HANDLED = frozenset({
         "LRCR2", "CRC", "JRC", "LRC", "LRCU", "SRC", "GR", "RRQ", "RRS",
-        "RO", "RR", "RIVRT", "RD", "RL", "S", "I",
+        "RO", "RR", "RIVRT", "RD", "RL", "RLVE", "S", "I",
         # Dormant Team Rivals panel (the simulator runs team races; the stock
         # panel lists eligible room teams, then gets a clear friendly message).
         "TRGT", "GTR", "TRPRQ", "TRRQ",
@@ -1744,20 +1771,25 @@ class RivalsClient:
             queued_ids.update((node["uid1"], node["uid2"]))
             desired.append(node)
         sent = list(self.queue_sent or [])
-        sent_keys = [n["key"] for n in sent]
-        desired_keys = [n["key"] for n in desired]
-        if sent_keys == desired_keys:
+        sent_idents = [(n["key"], int(n["seq"])) for n in sent]
+        desired_idents = [(n["key"], int(n["seq"])) for n in desired]
+        if sent_idents == desired_idents:
             return
+        sent_idset = set(sent_idents)
+        desired_idset = set(desired_idents)
         # If the surviving nodes keep their order and new nodes only join at the tail,
-        # remove dropped nodes and append the new ones (no need to rebuild everything).
-        kept_sent = [n for n in sent if n["key"] in seen]
-        kept_keys = [n["key"] for n in kept_sent]
-        if desired_keys[:len(kept_keys)] == kept_keys:
+        # remove dropped identities and append the new ones (no need to rebuild).
+        # Identity includes the race sequence: the client drops a row locally when
+        # its RRA starts, so the same pair queued again with a new seq must be
+        # re-announced (RLFT + RN) instead of being treated as already shown.
+        kept_sent = [n for n in sent if (n["key"], int(n["seq"])) in desired_idset]
+        kept_idents = [(n["key"], int(n["seq"])) for n in kept_sent]
+        if desired_idents[:len(kept_idents)] == kept_idents:
             for node in sent:
-                if node["key"] not in seen:
+                if (node["key"], int(node["seq"])) not in desired_idset:
                     self._send_queue_remove(node)
             for node in desired:
-                if node["key"] not in sent_keys:
+                if (node["key"], int(node["seq"])) not in sent_idset:
                     self._send_queue_add(node)
         else:
             # An item must be inserted mid-queue (or the roster changed): the client can
@@ -1810,7 +1842,8 @@ class RivalsClient:
         th.start()
 
     def _bot_display_ok(self, stop: threading.Event) -> bool:
-        return not stop.is_set() and not self.closed and self.room_id == 1 and self.state is not None
+        return (not stop.is_set() and not self.closed and self.room_id == 1
+                and self.state is not None and not self._human_race_pending())
 
     def _run_bot_race_display(self, event: dict[str, Any], stop: threading.Event) -> None:
         """Display one bot-vs-bot race in this human's client using the spectator pathway."""
@@ -1827,7 +1860,8 @@ class RivalsClient:
                 f'b1="-1" b2="-1" bt="{bet}" t="30" '
                 f'sc1="{int(r1.get("sc_before", 0))}" sc2="{int(r2.get("sc_before", 0))}"/>'
             )
-            self.send([("ac", "RRA"), ("d", d_rra)])
+            if not self.send_bot_race([("ac", "RRA"), ("d", d_rra)]):
+                return
             self.log("RIVALS bot race #%d -> RRA %s vs %s heads-up %s sc %d/%d"
                      % (seq, r1["name"], r2["name"],
                         ("$%d" % bet) if bet > 0 else "friendly",
@@ -1838,7 +1872,8 @@ class RivalsClient:
             # attach racePlay; neither bot matches the human, so racePlay enters its
             # built-in two-car spectator mode. The observed t is not used while watching.
             ro_t = int(RO_COUNTDOWN_T + round(max(0.0, float(self.ro_load_estimate))))
-            self.send([("ac", "RO"), ("t", ro_t)])
+            if not self.send_bot_race([("ac", "RO"), ("t", ro_t)]):
+                return
             self.log("RIVALS bot race #%d -> RO t=%d (intro wait %.1f s)"
                      % (seq, ro_t, BOT_RACE_INTRO_WAIT_S))
             if stop.wait(BOT_RACE_INTRO_WAIT_S) or not self._bot_display_ok(stop):
@@ -1849,7 +1884,8 @@ class RivalsClient:
                 if not arr:
                     continue
                 d_attr = ",".join(_short_num(v, 2) for v in arr)
-                self.send([("ac", "I"), ("d", f'<i r="{lane}" t="0" d="{d_attr}"/>')])
+                if not self.send_bot_race([("ac", "I"), ("d", f'<i r="{lane}" t="0" d="{d_attr}"/>')]):
+                    return
             self.log("RIVALS bot race #%d -> I traces r1 %d samples, r2 %d samples (t=0)"
                      % (seq, len(trace.get("r1") or []), len(trace.get("r2") or [])))
             if stop.wait(BOT_RACE_LIGHTS_DELAY_S) or not self._bot_display_ok(stop):
@@ -1859,7 +1895,8 @@ class RivalsClient:
             # raceStartTimeCB, so spectator mode never raises the racing progress
             # gauge. Sending it ~0.5 s before Race.startSpectatorController(0)'s
             # 4 s timer ends aligns each isOn flip with the spectator syncLight.
-            self.send([("ac", "R4T"), ("td", 0)])
+            if not self.send_bot_race([("ac", "R4T"), ("td", 0)]):
+                return
             self.log("RIVALS bot race #%d -> R4T lights td=0 (%.2f s after I)"
                      % (seq, BOT_RACE_LIGHTS_DELAY_S))
             duration_s = float(event.get("duration_ms", 0) or 0) / 1000.0
@@ -1881,7 +1918,8 @@ class RivalsClient:
                 f'm1="{int(round(float(r1.get("wallet_delta", 0))))}" '
                 f'm2="{int(round(float(r2.get("wallet_delta", 0))))}" h1="0" h2="0"/>'
             )
-            self.send([("ac", "RW"), ("d", d_rw)])
+            if not self.send_bot_race([("ac", "RW"), ("d", d_rw)]):
+                return
             self.log("RIVALS bot race #%d -> RW winner %d | %s %.3f/%.3f vs %s %.3f/%.3f | sc %d/%d | money %d/%d"
                      % (seq, wid, r1["name"], float(r1["rt"]), float(r1["et"]),
                         r2["name"], float(r2["rt"]), float(r2["et"]),
@@ -1932,6 +1970,25 @@ class RivalsClient:
                 self._send_props(fields)
             except Exception as exc:
                 self.log("RIVALS send failed:", repr(exc))
+
+    def send_bot_race(self, fields: list[tuple[str, Any]]) -> bool:
+        """Send a bot-race spectator message unless the human has taken the room for a race.
+
+        The check and the send happen under the per-client send lock; on_rrq claims
+        the client (sets pending) under the same lock, so no stale bot-race message
+        can slip in after the human challenge is accepted.
+        """
+        if self.closed:
+            return False
+        with self.send_lock:
+            if self.closed or self._human_race_pending():
+                return False
+            try:
+                self._send_props(fields)
+                return True
+            except Exception as exc:
+                self.log("RIVALS send failed:", repr(exc))
+                return False
 
     def send_gc(self, username: str, message: str, class_num: int | None = None,
                 role: str | None = None) -> None:
@@ -2551,14 +2608,15 @@ class RivalsClient:
         if self.pending and self.pending.get("phase") in ("requesting", "announced", "ro", "racing"):
             reject(-1, "already in line")
             return
-        if self.bot_race_busy():
-            reject(-1, "watching a lobby bot race")
-            return
         players = self.sim_players()
         bot = next((p for p in players if int(p["id"]) == opp_uid), None)
         if bot is None:
             reject(-3, f"sim player {opp_uid} not in room")
             return
+        # A spectator (not in the Next Match race queue) accepts and joins the
+        # queue after racing; queued racers also accept a human challenge, which
+        # interrupts whatever lobby bot race is on screen instead of refusing it.
+        was_watching = self.bot_race_busy()
         if int(bot["car_id"]) != opp_car:
             reject(-3, f"opponent car mismatch ({opp_car} != {bot['car_id']})")
             return
@@ -2604,11 +2662,24 @@ class RivalsClient:
             "bot": dict(bot), "human_rt": None, "human_et": None, "human_ts": None,
             "bot_done": False, "human_uid_i": int(self.aid_value()),
         }
-        self.pending = race
+        # Stop any legacy per-client bot-race display and claim the client for the
+        # human race under the send lock, so the race director's send_bot_race (and
+        # the joiner thread) stop immediately instead of sending leftover bot-race
+        # messages (R4T/RW) over the human challenge.
+        self._stop_bot_display()
+        with self.send_lock:
+            self.pending = race
         # Success is silent on the client (s=0 hits the default no-op); errors use negative codes.
         self.send([("ac", "RRQ"), ("s", 0)])
-        self.log("RIVALS RRQ -> challenge", bot["name"], "car", my_car, "vs", bot["car_id"],
-                 "mode", race["mode"], "bet", bet, "dial-ins", human_dial, bot_dial)
+        status = "spectating" if bot.get("spectating") else "queued"
+        if was_watching:
+            self.log("RIVALS RRQ -> challenge", bot["name"], "(" + status + ")",
+                     "car", my_car, "vs", bot["car_id"], "mode", race["mode"], "bet", bet,
+                     "dial-ins", human_dial, bot_dial, "- interrupting bot race view")
+        else:
+            self.log("RIVALS RRQ -> challenge", bot["name"], "(" + status + ")",
+                     "car", my_car, "vs", bot["car_id"], "mode", race["mode"], "bet", bet,
+                     "dial-ins", human_dial, bot_dial)
         self.timer(0.85, self.accept_challenge, race)
 
     def accept_challenge(self, race: dict[str, Any]) -> None:
@@ -2938,7 +3009,9 @@ class RivalsClient:
             "opponent_id": int(bot["id"]), "player_rt": float(human_rt), "player_et": et, "mode": mode,
             # Street Credit uses the same symmetric rule for both racers; player-sim
             # scores the match, updates the opponent's stored SC, and returns both deltas.
+            # rivals_queue_after adds a spectating lobby bot to the race queue afterwards.
             "street_cred": True, "player_sc": human_sc_before, "bet": bet, "crowd": watchers,
+            "rivals_queue_after": True,
         }
         if mode == "bracket":
             payload["player_bt"] = float(race["human_dial"])
@@ -3019,6 +3092,11 @@ class RivalsClient:
         if "opponent_cars_after" in outcome:
             bot_wallet_note += (f" | bot cars {outcome.get('opponent_cars_before')} -> "
                                 f"{outcome.get('opponent_cars_after')} (b_delta {outcome.get('opponent_cars_delta', 0)})")
+        if isinstance(outcome.get("rivals_queue_ids"), list):
+            queued_after = [int(x) for x in outcome.get("rivals_queue_ids") or []]
+            self.log("RIVALS queue after human race ->", bot["name"],
+                     "now in the race queue" if outcome.get("rivals_in_queue") else "is spectating",
+                     queued_after)
         self.log("RIVALS RW ->", "WIN" if win else "LOSS", "vs", bot["name"], "mode", race["mode"],
                  "bet", bet, "human rt/et", round(float(human_rt), 3), round(et, 3),
                  "-> money", money_after, "m_delta", int(m2),
@@ -3131,7 +3209,7 @@ class RivalsClient:
             "LRC": self.on_lrc, "LRCU": self.on_lrcu, "SRC": self.on_src,
             "GR": self.on_gr, "RRQ": self.on_rrq, "RRS": self.on_rrs,
             "RO": self.on_ro, "RR": self.on_rr, "RIVRT": self.on_rivrt,
-            "RD": self.on_rd, "RL": self.on_rl,
+            "RD": self.on_rd, "RL": self.on_rl, "RLVE": self.on_rl,
             "TRGT": self.on_trgt, "GTR": self.on_gtr, "TRPRQ": self.on_trprq,
             "TRRQ": self.on_trrq,
             "S": self.on_engine_sample, "I": self.on_engine_sample,
