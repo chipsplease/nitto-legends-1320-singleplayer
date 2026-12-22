@@ -4,7 +4,7 @@ Run:  python tools/test_team_client.py
 
 Covers: the seeded Team Rivals Strip room (room 2, Race Track area type 8); the
 Team Rivals director that plays simulator Team Rivals races in the stock client
-(TRRA roster card -> TRA/TRA match cards -> I traces -> R3 lights -> RW match
+(TRRA roster card -> TRA/TRA match cards -> I traces -> R4T lights -> RW match
 result -> TRF team result), replay on room entry, skipped races with no viewer,
 newcomers joining at match boundaries; the Team Rivals room chat window carrying
 the player's simulator team chat room and team election commands (open, status,
@@ -230,8 +230,8 @@ check(wait_until(lambda: len(svc.team_races_log) >= 1 and director.current is No
                  and (director._host_thread is None or not director._host_thread.is_alive())),
       "director hosts the race to the ready viewer in the Team Rivals Strip room")
 acs = v_a.acs()
-check(acs == ["TRRA", "TRA", "I", "I", "R3", "RW", "TRA", "I", "I", "R3", "RW", "TRF"],
-      f"stock race sequence for a 2-match race: TRRA, then TRA/I/I/R3/RW per match, then TRF (got {acs})")
+check(acs == ["TRRA", "TRA", "I", "I", "R4T", "RW", "TRA", "I", "I", "R4T", "RW", "TRF"],
+      f"stock race sequence for a 2-match race: TRRA, then TRA/I/I/R4T/RW per match, then TRF (got {acs})")
 p6 = [5003, 5011, 5014, 5017]
 check(v_a.roster_events == [p6, []] and director.summary()["active_racer_ids"] == []
       and svc.team_races_log[0]["racer_ids"] == p6,
@@ -253,9 +253,10 @@ got_r1 = [float(x) for x in ims[0].attrib["d"].split(",")]
 check(len(got_r1) == len(m1_traces["r1"]) and abs(got_r1[-1] - float(m1_traces["r1"][-1])) < 0.05
       and got_r1[0] == round(economy.BOT_RACE_STAGED_DISTANCE, 2),
       "I traces are the economy race_delay_samples arrays for that match's RT/ET (staged at -13 ft, ending past 1320 ft)")
-r3s = v_a.of("R3")
-check([m.get("guid") for m in r3s] == ["team-rivals-6-m1", "team-rivals-6-m2"] and all(int(m.get("td")) == 0 for m in r3s),
-      "R3 tree lights per match with guid team-rivals-6-m1/m2 and td=0")
+r4ts = v_a.of("R4T")
+check(len(r4ts) == 2 and all(int(m.get("td")) == 0 and "guid" not in m for m in r4ts)
+      and v_a.of("R3") == [],
+      "R4T spectator tree lights per match with td=0 and no R3 player timer (progress gauge stays hidden)")
 rws = [ET.fromstring(str(m["d"])) for m in v_a.of("RW")]
 check(len(rws) == 2 and all(r.tag == "result" for r in rws)
       and rws[0].attrib["wid"] == "5003" and rws[1].attrib["wid"] == "5014"
@@ -300,7 +301,7 @@ dir2.request_replay_for(v_b)
 check(wait_until(lambda: len(svc2.team_races_log) >= 1 and dir2.current is None),
       "entering the idle Team Rivals Strip replays the latest race")
 bacs = v_b.acs()
-check(bacs == ["TRRA", "TRA", "I", "I", "R3", "RW", "TRA", "I", "I", "R3", "RW", "TRF"],
+check(bacs == ["TRRA", "TRA", "I", "I", "R4T", "RW", "TRA", "I", "I", "R4T", "RW", "TRF"],
       f"replay uses the same full stock sequence (got {bacs})")
 check(v_b.roster_events == [p6, []] and dir2.summary()["active_racer_ids"] == [],
       "replayed race also adds only its 4 match racers to the room and removes them after the result")
@@ -349,8 +350,9 @@ check([int(r["id"]) for r in got] == [9], "a second new race while one is hostin
 check(wait_until(lambda: len(svc3.team_races_log) >= 2 and dir3.current is None, timeout=8.0),
       "queued race is hosted after the current one finishes")
 dacs = v_d.acs()
-check(dacs[:3] == ["TRRA", "TRA", "I"] and [m.get("guid") for m in v_d.of("R3")][:1] == ["team-rivals-8-m1"]
-      and dacs.count("TRF") == 2,
+check(dacs[:3] == ["TRRA", "TRA", "I"] and len(v_d.of("R4T")) >= 1
+      and all(int(m.get("td")) == 0 and "guid" not in m for m in v_d.of("R4T"))
+      and v_d.of("R3") == [] and dacs.count("TRF") == 2,
       f"client entering during the roster intro is picked up at the first match boundary of the live race, starting with TRRA and match 1 (got {dacs[:6]})")
 ids = [r["race_id"] for r in svc3.team_races_log]
 check(ids == [8, 9], f"both races logged in order (got {ids})")

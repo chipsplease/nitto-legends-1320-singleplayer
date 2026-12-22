@@ -1255,6 +1255,37 @@ Teammate messages (2026-12-21): "Ok some fixes. Players should only be doing one
 
 ---
 
+## Spectator races use R4T lights so the racing progress gauge stays hidden (Milestone 38, mock, live-verified)
+
+User request (2026-12-22): "When spectating a race the spectator should not see the bar on the left with the two mini cars running up the bar. This should only be shown when racing." Follow-up: "In the original game the thin bar never showed for spectators" and "Do you really need to patch the game?"
+
+### Cause and fix (no game patch)
+
+- The thin left bar is the race view's `gauge` (`trackBar` with `car1` and `car2` mini cars). `racePlay` starts with `gauge._visible = false`, and spectator mode never shows driving controls, so it should stay hidden.
+- The earlier spectator tree-light fix sent `ac="R3", guid=..., td=0`. In the stock client `R3` calls `startLightTimer("b", td)`; when the lamps reach green, `runLight` calls `raceStartTimeCB` for `p`/`b`, which calls `onRaceStartTime()` and unconditionally sets `gauge._visible = true`. That was the only reason the bar appeared for spectators.
+- The stock client already has a spectator-safe two-lane light action: `R4T` calls `startLightTimer("sT", td)`. It uses the same 0.5 s amber 1 -> amber 2 -> amber 3 -> green cadence, maps both lanes through `do_runEngineSetLightOnCB` (`s`/`sT` -> lane 0), and does not call `raceStartTimeCB`. The gauge therefore stays hidden while the tree lights still animate.
+- `mock/rivals.py` now sends `ac="R4T", td=0` (no `guid`) in every spectator path: the Rivals Strip director's live broadcast, its mid-race joiner catch-up stream, the Team Rivals director's per-match playback and replay, and the legacy per-client bot-race display. `BOT_RACE_R3_DELAY_S` was renamed `BOT_RACE_LIGHTS_DELAY_S` (still 3.4 s after the `I` traces).
+- Human races are unchanged: they use the `UR`/`OR` player/opponent timers, which still call `onRaceStartTime()` and show the progress gauge while driving. No client file, SWF or game executable was modified, and no memory patch beyond the existing hostname rewrite was added.
+
+### Tests
+
+- `tools/test_bot_races.py` asserts every spectator stream has `R4T td=0` with no `guid`, has no `R3`, and keeps the order `RRA -> RO -> I x2 -> R4T -> RW`; mid-race joiners get the same spectator sequence, and a late entrant after `RW` gets neither.
+- `tools/test_team_client.py` updates the Team Rivals playback and replay sequence to `TRRA -> (TRA -> I x2 -> R4T -> RW) per match -> TRF`, asserts two `R4T td=0` messages per match with no `R3`, and checks the mid-session newcomer sequence.
+- All 24 local suites pass (targeted reruns: `test_bot_races.py`, `test_team_client.py` 81 checks, `test_activity_friendly.py` 27 checks, `test_team_play.py`).
+
+### Live verification (2026-12-22 05:08-05:12, build 1.003)
+
+- Saves archived before the restart as `work/saves/archive/playersim_before_spectator_bar_20261222_050844.json` and `accounts_before_spectator_bar_20261222_050844.json`. `devrun.py start` resumed the save and logged in Tester (pid 23532).
+- **Rivals Strip room 1, mid-race join #237 (DriftDella vs NitroNora, $100):** joined at 05:09:45 (`mid-race join ... at +2.2 s`), joiner `RRA`, `RO t=43`, `I` traces at 05:09:58, `R4T lights td=0` logged at 05:10:02, then `RW` at 05:10:21 (DriftDella beat NitroNora). Captures `work/captures/spectator_bar_seq_03.png` (pre-staged tree), `_05.png` (amber lamps), `_09.png`/`_12.png` (green and launch), `_16.png` (mid-race): tree lights ran, both cars launched, and the left `gauge` bar was absent throughout.
+- **Team Rivals Strip room 2, race #20 replay (Violet Vipers vs Neon Ronin, 4 matches, heads-up):** joined at 05:11:17; match 1 logged `R4T lights td=0` at 05:11:49 followed by `RW` at 05:12:09. Captures `work/captures/spectator_bar_team_seq_10.png` (green lamps with both team crests and match roster), `_14.png`/`_17.png` (staging and launch): no left progress bar. The `R4T` path is the same for all four matches and live scheduled Team Rivals races.
+- Human driving with the progress bar visible was left for the user's own driving check; the `UR`/`OR` path and `onRaceStartTime()` were not touched.
+
+### Limits
+
+- The spectator bar is hidden by choosing the stock `R4T` light action server-side; no client patch or asset change is needed. Any future spectator flow must use `R4T`/`sT` rather than `R3`/`b`, or the stock client will raise the gauge again when the lights turn green.
+
+---
+
 ## What was resolved
 
 ### Crypto (`mock/crypto.py`, from NittoV2 / simINet.x32)

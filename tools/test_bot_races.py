@@ -633,7 +633,7 @@ try:
 
     timing_names = ("BOT_RACE_POLL_SECONDS", "BOT_RACE_ROSTER_POLL_SECONDS", "BOT_RACE_QUEUE_POLL_SECONDS",
                     "BOT_RACE_RRA_DELAY_S", "BOT_RACE_INTRO_WAIT_S", "BOT_RACE_PLAYBACK_LEAD_S",
-                    "BOT_RACE_R3_DELAY_S", "BOT_RACE_RESULT_MARGIN_S", "BOT_RACE_RETURN_HOLD_S",
+                    "BOT_RACE_LIGHTS_DELAY_S", "BOT_RACE_RESULT_MARGIN_S", "BOT_RACE_RETURN_HOLD_S",
                     "BOT_RACE_FRESH_SECONDS", "BOT_RACE_HOLD_LEASE_S", "BOT_RACE_HOLD_RENEW_S")
     saved_timing = {name: getattr(rivals, name) for name in timing_names}
     try:
@@ -643,7 +643,7 @@ try:
         rivals.BOT_RACE_RRA_DELAY_S = 0.02
         rivals.BOT_RACE_INTRO_WAIT_S = 0.02
         rivals.BOT_RACE_PLAYBACK_LEAD_S = 0.04
-        rivals.BOT_RACE_R3_DELAY_S = 0.02
+        rivals.BOT_RACE_LIGHTS_DELAY_S = 0.02
         rivals.BOT_RACE_RESULT_MARGIN_S = 0.02
         rivals.BOT_RACE_RETURN_HOLD_S = 0.02
         rivals.BOT_RACE_FRESH_SECONDS = 5.0
@@ -716,12 +716,13 @@ try:
         check(ro is not None and int(ro.get("t", 0)) >= 33, f"bot race emits RO with an intro time: {ro}")
         is_ = msgs(sink, "I")
         check(len(is_) == 2, f"bot race sends two spectator position batches (one per lane): {len(is_)}")
-        r3 = msg(sink, "R3")
+        r4t = msg(sink, "R4T")
         ac_order = [dict(f).get("ac") for f in sink]
-        check(r3 is not None and str(r3.get("td")) == "0" and str(r3.get("guid")) == "bot-race-11"
-              and ac_order.index("RRA") < ac_order.index("RO") < ac_order.index("R3") < ac_order.index("RW")
-              and max(i for i, a in enumerate(ac_order) if a == "I") < ac_order.index("R3"),
-              f"bot race starts the client tree-light timer (R3 td=0) after the I traces and before RW: {r3}")
+        check(r4t is not None and str(r4t.get("td")) == "0" and "guid" not in r4t
+              and msg(sink, "R3") is None
+              and ac_order.index("RRA") < ac_order.index("RO") < ac_order.index("R4T") < ac_order.index("RW")
+              and max(i for i, a in enumerate(ac_order) if a == "I") < ac_order.index("R4T"),
+              f"bot race starts the two-lane spectator tree-light timer (R4T td=0) after the I traces and before RW, without the R3 player timer that raises the progress gauge: {r4t}")
         for m in is_:
             node = ET.fromstring(str(m["d"]))
             lane = int(node.attrib.get("r", 0))
@@ -902,7 +903,7 @@ try:
         rivals.BOT_RACE_RRA_DELAY_S = 0.02
         rivals.BOT_RACE_INTRO_WAIT_S = 0.02
         rivals.BOT_RACE_PLAYBACK_LEAD_S = 0.04
-        rivals.BOT_RACE_R3_DELAY_S = 0.02
+        rivals.BOT_RACE_LIGHTS_DELAY_S = 0.02
         rivals.BOT_RACE_RESULT_MARGIN_S = 0.02
         rivals.BOT_RACE_RETURN_HOLD_S = 0.35   # slow winner screen so the next race comes due "mid-display"
         rivals.BOT_RACE_FRESH_SECONDS = 5.0
@@ -1012,7 +1013,7 @@ finally:
 # ======================= Milestone 32: always-on in-game Rivals race director
 tmp2 = Path(tempfile.mkdtemp(prefix="nitto_director_"))
 timing_d = ("BOT_RACE_DIRECTOR_POLL_S", "BOT_RACE_RRA_DELAY_S", "BOT_RACE_INTRO_WAIT_S",
-            "BOT_RACE_PLAYBACK_LEAD_S", "BOT_RACE_R3_DELAY_S", "BOT_RACE_RESULT_MARGIN_S",
+            "BOT_RACE_PLAYBACK_LEAD_S", "BOT_RACE_LIGHTS_DELAY_S", "BOT_RACE_RESULT_MARGIN_S",
             "BOT_RACE_RETURN_HOLD_S", "BOT_RACE_HOLD_LEASE_S", "BOT_RACE_HOLD_RENEW_S",
             "BOT_RACE_UNSPECTATED_MARGIN_S")
 saved_timing2 = {name: getattr(rivals, name) for name in timing_d}
@@ -1022,7 +1023,7 @@ try:
     rivals.BOT_RACE_RRA_DELAY_S = 0.02
     rivals.BOT_RACE_INTRO_WAIT_S = 0.02
     rivals.BOT_RACE_PLAYBACK_LEAD_S = 0.04
-    rivals.BOT_RACE_R3_DELAY_S = 0.02
+    rivals.BOT_RACE_LIGHTS_DELAY_S = 0.02
     rivals.BOT_RACE_RESULT_MARGIN_S = 0.02
     rivals.BOT_RACE_RETURN_HOLD_S = 0.02
     rivals.BOT_RACE_HOLD_LEASE_S = 2.0
@@ -1126,7 +1127,7 @@ try:
     check(wait_for(lambda: svc.room_clients(svc.room(1)) == [], 1.0), "test backlog client leaves room 1 cleanly")
 
     # Now a spectator sits in room 1: the same director hosts the next race with the
-    # stock RRA -> RO -> I x2 -> R3 -> RW sequence, takes/releases its hold and records it.
+    # stock RRA -> RO -> I x2 -> R4T -> RW sequence, takes/releases its hold and records it.
     sink_s: list[list[tuple[str, object]]] = []
     logs_s: list[str] = []
     cs = rivals.RivalsClient(lambda fields: sink_s.append(list(fields)),
@@ -1145,11 +1146,11 @@ try:
     check(wait_for(lambda: msg(sink_s, "RW") is not None and len(svc.race_log_snapshot()) >= 3, 3.0),
           f"director broadcasts race #3 to the spectator and records it: {logs_s[-6:]}")
     check(len(msgs(sink_s, "RRA")) == 1 and msg(sink_s, "RO") is not None and len(msgs(sink_s, "I")) == 2
-          and msg(sink_s, "R3") is not None and str(msg(sink_s, "R3").get("guid")) == "bot-race-3"
-          and msg(sink_s, "RW") is not None,
-          f"spectated race uses the stock RRA/RO/I x2/R3/RW sequence exactly once: {logs_s[-6:]}")
+          and msg(sink_s, "R4T") is not None and str(msg(sink_s, "R4T").get("td")) == "0"
+          and msg(sink_s, "R3") is None and msg(sink_s, "RW") is not None,
+          f"spectated race uses the spectator RRA/RO/I x2/R4T/RW sequence exactly once (no R3 gauge-raising player timer): {logs_s[-6:]}")
     order_s = [dict(f).get("ac") for f in sink_s]
-    check(order_s.index("RRA") < order_s.index("RO") < order_s.index("R3") < order_s.index("RW"),
+    check(order_s.index("RRA") < order_s.index("RO") < order_s.index("R4T") < order_s.index("RW"),
           f"spectated race messages arrive in stock order: {order_s}")
     rec3 = svc.race_log_snapshot()[-1]
     check(int(rec3["seq"]) == 3 and rec3["spectated"] is True and rec3["viewers"] == 1 and rec3["status"] == "finished",
@@ -1225,13 +1226,13 @@ try:
         for label, sink in (("first", sink_j), ("second", sink_j2)):
             order = [dict(f).get("ac") for f in sink]
             check(order.count("RRA") == 1 and order.count("RO") == 1 and order.count("I") == 2
-                  and order.count("R3") == 1 and order.count("RW") == 1,
-                  f"{label} mid-race viewer gets exactly one stock RRA/RO/I x2/R3/RW sequence: {order}")
-            check(order.index("RRA") < order.index("RO") < order.index("R3") < order.index("RW"),
+                  and order.count("R4T") == 1 and order.count("R3") == 0 and order.count("RW") == 1,
+                  f"{label} mid-race viewer gets exactly one spectator RRA/RO/I x2/R4T/RW sequence (no R3 gauge-raising player timer): {order}")
+            check(order.index("RRA") < order.index("RO") < order.index("R4T") < order.index("RW"),
                   f"{label} mid-race viewer sequence arrives in stock order: {order}")
-            r3j = msg(sink, "R3")
-            check(r3j is not None and str(r3j.get("guid")) == "bot-race-4",
-                  f"{label} mid-race viewer watches race #4, never race #3 or #5: {r3j}")
+            r4tj = msg(sink, "R4T")
+            check(r4tj is not None and str(r4tj.get("td")) == "0" and "guid" not in r4tj,
+                  f"{label} mid-race viewer gets the spectator-only tree lights (R4T td=0, no guid): {r4tj}")
             rwj = msg(sink, "RW")
             rwj_el = ET.fromstring(str(rwj["d"])) if rwj else None
             check(rwj_el is not None and int(rwj_el.attrib["wid"]) == int(ev4["winner_id"]),
@@ -1250,7 +1251,7 @@ try:
         cj3.on_command("GR", ["GR"])
         time.sleep(0.2)
         rra3 = msg(sink_j3, "RRA")
-        check(rra3 is None or "bot-race-4" not in (msg(sink_j3, "R3") or {}).get("guid", ""),
+        check(rra3 is None and msg(sink_j3, "R4T") is None and msg(sink_j3, "R3") is None,
               f"a client entering after the result was shown is not given a replay of the finished race: {[dict(f).get('ac') for f in sink_j3]}")
 
         check(wait_for(lambda: len(svc.race_log_snapshot()) >= 4, 2.5),

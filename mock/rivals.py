@@ -83,7 +83,7 @@ BOT_RACE_HOLD_RENEW_S = 2.0         # watcher renews the lease this often while 
 BOT_RACE_RRA_DELAY_S = 1.8          # let the client's gettworacerscars lookup finish
 BOT_RACE_INTRO_WAIT_S = 11.5        # raceAnnounce intro until racePlay attaches (tuned live)
 BOT_RACE_PLAYBACK_LEAD_S = 4.0      # Race.startSpectatorController(0) waits 4 s from first I
-BOT_RACE_R3_DELAY_S = 3.4           # first I -> R3; 0.5 s engine amber lead + 0.1 s safety
+BOT_RACE_LIGHTS_DELAY_S = 3.4       # first I -> R4T; 0.5 s engine amber lead + 0.1 s safety
 BOT_RACE_RESULT_MARGIN_S = 0.8      # wait past both cars crossing the line before RW
 BOT_RACE_RETURN_HOLD_S = 12.0       # let result overlay / finish screen play before next race
 # Milestone 32: always-on in-game Rivals race director. Unspectated races run as
@@ -326,7 +326,7 @@ class RivalsRaceDirector:
     spectating:
 
     * spectated: at least one watching client is sitting in room 1 -> the stock
-      spectator sequence (RRA -> RO -> I x2 -> R3 -> RW) is sent to those clients
+      spectator sequence (RRA -> RO -> I x2 -> R4T -> RW) is sent to those clients
       and the sim's next-race clock is held while the race is shown;
     * unspectated: no client in room 1 -> the race still runs in room 1 for its
       real race duration (lights + ET/playback time, shorter than the 30-60 s gap,
@@ -826,14 +826,18 @@ class RivalsRaceDirector:
             send_all([("ac", "I"), ("d", f'<i r="{lane}" t="0" d="{d_attr}"/>')])
         self.log("RIVALS host race #%d -> I traces r1 %d samples, r2 %d samples (t=0)"
                  % (seq, len(trace.get("r1") or []), len(trace.get("r2") or [])))
-        if not wait(BOT_RACE_R3_DELAY_S):
+        if not wait(BOT_RACE_LIGHTS_DELAY_S):
             return
-        send_all([("ac", "R3"), ("guid", f"bot-race-{seq}"), ("td", 0)])
-        self.log("RIVALS host race #%d -> R3 lights td=0 (%.2f s after I)" % (seq, BOT_RACE_R3_DELAY_S))
+        # R4T starts the client RaceEngine's "sT" two-lane light sequence without
+        # the player-lane raceStartTimeCB. Spectator mode therefore gets the same
+        # 0.5 s amber -> amber -> amber -> green tree lights, while the hidden
+        # progress gauge stays hidden (only raceStartTimeCB raises it).
+        send_all([("ac", "R4T"), ("td", 0)])
+        self.log("RIVALS host race #%d -> R4T lights td=0 (%.2f s after I)" % (seq, BOT_RACE_LIGHTS_DELAY_S))
         duration_s = float(event.get("duration_ms", 0) or 0) / 1000.0
-        wait_after_r3 = (max(0.0, BOT_RACE_PLAYBACK_LEAD_S - BOT_RACE_R3_DELAY_S)
-                         + duration_s + BOT_RACE_RESULT_MARGIN_S)
-        if not wait(wait_after_r3):
+        wait_after_lights = (max(0.0, BOT_RACE_PLAYBACK_LEAD_S - BOT_RACE_LIGHTS_DELAY_S)
+                             + duration_s + BOT_RACE_RESULT_MARGIN_S)
+        if not wait(wait_after_lights):
             return
         wid = int(event.get("winner_id", 0) or 0)
         with self.lock:
@@ -893,14 +897,14 @@ class RivalsRaceDirector:
                 client.send([("ac", "I"), ("d", f'<i r="{lane}" t="0" d="{d_attr}"/>')])
             self.log("RIVALS host race #%d -> joiner %s I traces r1 %d samples, r2 %d samples (catch-up from start)"
                      % (seq, name, len(trace.get("r1") or []), len(trace.get("r2") or [])))
-            if not hold_wait(BOT_RACE_R3_DELAY_S):
+            if not hold_wait(BOT_RACE_LIGHTS_DELAY_S):
                 return
-            client.send([("ac", "R3"), ("guid", f"bot-race-{seq}"), ("td", 0)])
-            self.log("RIVALS host race #%d -> joiner %s R3 lights td=0" % (seq, name))
+            client.send([("ac", "R4T"), ("td", 0)])
+            self.log("RIVALS host race #%d -> joiner %s R4T lights td=0" % (seq, name))
             duration_s = float(event.get("duration_ms", 0) or 0) / 1000.0
-            wait_after_r3 = (max(0.0, BOT_RACE_PLAYBACK_LEAD_S - BOT_RACE_R3_DELAY_S)
-                             + duration_s + BOT_RACE_RESULT_MARGIN_S)
-            if not hold_wait(wait_after_r3):
+            wait_after_lights = (max(0.0, BOT_RACE_PLAYBACK_LEAD_S - BOT_RACE_LIGHTS_DELAY_S)
+                                 + duration_s + BOT_RACE_RESULT_MARGIN_S)
+            if not hold_wait(wait_after_lights):
                 return
             # Mark the result as delivered and close the join window before sending
             # RW, so a client arriving once the result goes out waits for the next race.
@@ -1022,7 +1026,7 @@ class TeamRivalsDirector:
 
     * ``TRRA`` (challenge card with both rosters/cars) starts the room's roster announce;
     * per match: ``TRA`` (the two racers/cars) -> the client's own 9 s + match card ->
-      ``I`` traces for both lanes -> ``R3`` lights -> ``RW`` match result overlay;
+      ``I`` traces for both lanes -> ``R4T`` lights -> ``RW`` match result overlay;
     * ``TRF`` at the end -> the stock teamRivWin screen with the team result.
 
     A client entering the empty room gets the latest race replayed. A client entering
@@ -1372,8 +1376,8 @@ class TeamRivalsDirector:
                          % (rid, i + 1, len(traces.get("r1") or []), len(traces.get("r2") or [])))
                 if not wait(float(t["lights_after_traces"])):
                     return
-                send([("ac", "R3"), ("guid", f"team-rivals-{rid}-m{i + 1}"), ("td", 0)])
-                self.log("TEAM RIVALS race #%d match %d -> R3 lights td=0" % (rid, i + 1))
+                send([("ac", "R4T"), ("td", 0)])
+                self.log("TEAM RIVALS race #%d match %d -> R4T lights td=0" % (rid, i + 1))
                 duration_s = float(traces.get("duration_ms", 0) or 0) / 1000.0
                 post_lights = (max(0.0, float(t["play_lead"]) - float(t["lights_after_traces"]))
                                + duration_s + float(t["margin"]))
@@ -1848,20 +1852,20 @@ class RivalsClient:
                 self.send([("ac", "I"), ("d", f'<i r="{lane}" t="0" d="{d_attr}"/>')])
             self.log("RIVALS bot race #%d -> I traces r1 %d samples, r2 %d samples (t=0)"
                      % (seq, len(trace.get("r1") or []), len(trace.get("r2") or [])))
-            if stop.wait(BOT_RACE_R3_DELAY_S) or not self._bot_display_ok(stop):
+            if stop.wait(BOT_RACE_LIGHTS_DELAY_S) or not self._bot_display_ok(stop):
                 return
-            # R3 starts the client RaceEngine's "b" tree sequence for both lanes
-            # (amber 1 -> amber 2 -> amber 3 -> green at 0.5 s steps). Sending it
-            # ~0.5 s before Race.startSpectatorController(0)'s 4 s timer ends makes
-            # each lamp's isOn flip just before the spectator's syncLight call, so
-            # the tree visibly runs down to green as both trace clocks start.
-            self.send([("ac", "R3"), ("guid", f"bot-race-{seq}"), ("td", 0)])
-            self.log("RIVALS bot race #%d -> R3 lights td=0 (%.2f s after I)"
-                     % (seq, BOT_RACE_R3_DELAY_S))
+            # R4T starts the client RaceEngine's "sT" two-lane tree sequence
+            # (amber 1 -> amber 2 -> amber 3 -> green at 0.5 s steps) without
+            # raceStartTimeCB, so spectator mode never raises the racing progress
+            # gauge. Sending it ~0.5 s before Race.startSpectatorController(0)'s
+            # 4 s timer ends aligns each isOn flip with the spectator syncLight.
+            self.send([("ac", "R4T"), ("td", 0)])
+            self.log("RIVALS bot race #%d -> R4T lights td=0 (%.2f s after I)"
+                     % (seq, BOT_RACE_LIGHTS_DELAY_S))
             duration_s = float(event.get("duration_ms", 0) or 0) / 1000.0
-            wait_after_r3 = (max(0.0, BOT_RACE_PLAYBACK_LEAD_S - BOT_RACE_R3_DELAY_S)
-                             + duration_s + BOT_RACE_RESULT_MARGIN_S)
-            if stop.wait(wait_after_r3):
+            wait_after_lights = (max(0.0, BOT_RACE_PLAYBACK_LEAD_S - BOT_RACE_LIGHTS_DELAY_S)
+                                 + duration_s + BOT_RACE_RESULT_MARGIN_S)
+            if stop.wait(wait_after_lights):
                 return
             if not self._bot_display_ok(stop):
                 return
