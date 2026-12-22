@@ -100,6 +100,16 @@ python tools/devrun.py run work/scripts/diamond_showroom.txt                # re
 python tools/devrun.py stop                                                 # stop game and all services
 ```
 
+### How the client finds the local server
+
+The stock client still points at the long-dead `*.nittolegends.com` servers. `tools/patch_mem.py` (run automatically by `devrun.py start`) rewrites those hostnames inside the running 32-bit game process (`game`, `live`, `download`, `ugg` and `www`) to same-length `*.127.0.0.1.nip.io` names that resolve to this computer. It needs no admin rights and changes no files: the patch lives only in the running client's memory, so the game returns to its original hostnames when closed and a fresh launch patches it again. nip.io names need working public DNS; as an alternative, an administrator can map the original hostnames to `127.0.0.1` in the Windows `hosts` file instead.
+
+If the game shows **Server Maintenance** on login, the patch only partly applied. With the client still open, apply it again:
+
+```powershell
+python tools/patch_mem.py --wait 15 --repeat 4 --interval 0.5
+```
+
 ### Saves
 
 State lives in one JSON save slot under `work/saves/default/`:
