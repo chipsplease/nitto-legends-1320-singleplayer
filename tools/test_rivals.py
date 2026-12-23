@@ -95,6 +95,11 @@ def set_bot_cars(rid: int, amount: int) -> None:
         sim_engine.by_id[int(rid)]["cars_owned"] = max(1, int(amount))
 
 
+def bot_garage(rid: int) -> list[dict]:
+    with sim_engine.lock:
+        return [dict(x) for x in (sim_engine.by_id[int(rid)].get("garage") or [])]
+
+
 def fresh_game(*, money: int = 25000, two_cars: bool = True) -> server.GameState:
     g = server.GameState(sim=server.HttpPlayerSimClient(base, timeout=2.0))
     g.money = money
@@ -636,9 +641,16 @@ try:
     c.on_command("RIVRT", ["RIVRT", "0.5", ""])
     c.on_command("RD", ["RD", "17.000", "70.00"])
     rw = msg(sink, "RW")
+    pete_garage = bot_garage(5004)
     check(all(int(car.i) != 2 for car in g.cars) and len(g.cars) >= 1
           and rw is not None and 'wid="5004"' in str(rw["d"]) and bot_cars(5004) == 3,
           f"pink-slip loss removes the raced car #2 from the garage (human keeps the rest) and the bot gains a car: {[(c.i, c.model) for c in g.cars]} bot_cars={bot_cars(5004)}")
+    check(len(pete_garage) == 2 and int(pete_garage[0]["model"]) == 13
+          and pete_garage[0]["model_name"] == "Scion tC"
+          and pete_garage[0]["color"] == "E0E0E0"
+          and int(pete_garage[1]["model"]) in (1, 13, 47)
+          and len({int(x["car_id"]) for x in pete_garage}) == 2,
+          f"the bot that wins a pink-slip race gets the human's actual car (model 13 tC, E0E0E0) as a spare in its garage: {pete_garage}")
     c.close()
     set_bot_cars(5004, 1)
 

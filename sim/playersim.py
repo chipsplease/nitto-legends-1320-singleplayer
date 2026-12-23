@@ -84,6 +84,7 @@ from typing import Any
 import carparts
 import carshop
 import economy
+import garage
 import ledger
 import nitrous
 import plates
@@ -376,6 +377,7 @@ class PlayerSim:
                     raise ValueError(f"computer racer {name}: bad location_since {location_since!r}")
             tournament_ok = bool(raw.get("tournament", True))
             plate_id, plate_num = self._racer_plate(raw, rid, location_id)
+            garage_spares = garage.normalize_spares(raw.get("garage") or [], rid, models_by_id)
             racer = {
                 "id": rid, "car_id": car_id, "name": name, "model": model_id,
                 "model_name": str(models_by_id[model_id].get("name", raw.get("model_name", ""))),
@@ -389,6 +391,7 @@ class PlayerSim:
                 "nitrous_bottles": int(perf.get("nitrous_bottles", 0) or 0),
                 "nitrous_remaining": round(n_rem, 3),
                 "parts_fitted": fitted, "parts_spare": spares, "parts_history": history,
+                "garage": garage_spares,
                 "style": style, "wallet": wallet, "cars_owned": cars_owned,
                 "location_id": location_id, "location_since": location_since,
                 "tournament": tournament_ok, **economy.style_info(style),
@@ -457,6 +460,7 @@ class PlayerSim:
             "parts_fitted": copy.deepcopy(r.get("parts_fitted") or []),
             "parts_spare": copy.deepcopy(r.get("parts_spare") or []),
             "parts_history": copy.deepcopy(r.get("parts_history") or []),
+            "garage": copy.deepcopy(r.get("garage") or []),
             "sc": int(r["sc"]), "style": r["style"], "wallet": int(r["wallet"]),
             "cars_owned": int(r.get("cars_owned", 1)),
             "location_id": int(r.get("location_id", ledger.START_LOCATION_ID)),
@@ -554,6 +558,16 @@ class PlayerSim:
                 # opening balances, so profit counts from this upgrade onward.
                 self.ledger = ledger.new(self.racers, now)
                 ledger_migrated = True
+            # Older saves stored only cars_owned. Rebuild each bot's spare-car list
+            # from known car_purchase notes and deterministic mock placeholders so
+            # Viewer -> profile -> Garage can show every car the bot owns.
+            garage_backfilled = 0
+            recent_events = self.ledger.get("recent") if isinstance(self.ledger, dict) else []
+            for racer in self.racers:
+                if garage.backfill_garage(racer, recent_events, self.dealer_models):
+                    garage_backfilled += 1
+            if garage_backfilled:
+                log("player-sim save migration: garages backfilled for", garage_backfilled, "bot(s)")
             with self.lock:
                 self.economy_cycle = cycle
                 self.bot_race_seq = race_seq
@@ -566,7 +580,7 @@ class PlayerSim:
                 self._restore_rivals_queue_locked(data.get("rivals_queue"))
                 # Offline time does not accrue: the living economy resumes from now.
                 self.economy_at = now
-            if added_racers or ledger_migrated:
+            if added_racers or ledger_migrated or garage_backfilled:
                 reasons: list[str] = []
                 if added_racers:
                     reasons.append("added %d racer(s)" % len(added_racers))
@@ -578,6 +592,8 @@ class PlayerSim:
                         len(self.racers), "bot(s)")
                 elif raw_ledger is None:
                     reasons.append("ledger baseline %d bots" % len(self.racers))
+                if garage_backfilled:
+                    reasons.append("garages %d bots" % garage_backfilled)
                 self._save("save migration: " + ", ".join(reasons or ["ledger"]))
             log("LOADED player-sim save", self.save_path, "racers", len(self.racers), "cycle", cycle,
                 "bot_race_seq", race_seq)
@@ -1800,6 +1816,19 @@ class PlayerSim:
                     cars_before = max(1, int(racer.get("cars_owned", 1)))
                     cars_after = max(1, cars_before - 1) if win else cars_before + 1
                     racer["cars_owned"] = cars_after
+                    if cars_after < cars_before:
+                        # The bot keeps its main race car; one spare leaves the garage.
+                        garage.trim_spares(racer, cars_after - 1)
+                    elif cars_after > cars_before:
+                        # Bot wins the human's raced car: add its real mock model/colour
+                        # when the caller supplied it, otherwise a deterministic spare.
+                        garage.trim_spares(racer, cars_before - 1)
+                        human_car = payload.get("player_car")
+                        if isinstance(human_car, dict):
+                            garage.add_spare(racer, human_car.get("model"), human_car.get("color"),
+                                             self.dealer_models, name=human_car.get("name"))
+                        garage.fill_spares(racer, self.dealer_models, target=cars_after - 1)
+                        garage.trim_spares(racer, cars_after - 1)
                     cars_changed = cars_after != cars_before
                     result.update({
                         "opponent_cars_before": cars_before,

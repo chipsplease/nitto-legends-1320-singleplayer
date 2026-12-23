@@ -270,6 +270,38 @@ reply = g.handle_http("getallotherusercars", {"tid": ["5004"]}, accounts=acc)
 root = ET.fromstring(grab_d(reply))
 check(prop(reply, "s") == "1" and root.tag == "garage" and root.attrib["i"] == "5004"
       and root.find("car") is not None, "getallotherusercars still returns a simulated racer's car")
+# Multi-car simulated garage: current car first, then spares newest first; every car
+# node has its own virtual car id, the spare's real model/name/colour and the bot plate.
+with g.sim._sim.lock:
+    multi = g.sim._sim.by_id[5004]
+    multi["cars_owned"] = 3
+    multi["garage"] = [
+        {"slot": 1, "model": 1, "color": "1565C0"},
+        {"slot": 2, "model": 44, "color": "F9A825"},
+    ]
+reply = g.handle_http("getallotherusercars", {"tid": ["5004"]}, accounts=acc)
+root = ET.fromstring(grab_d(reply))
+cars = root.findall("car")
+check(prop(reply, "s") == "1" and root.attrib == {"i": "5004", "dc": "90004"}
+      and len(cars) == 3
+      and [int(c.attrib["i"]) for c in cars] == [90004, 90000 + 5004 + 2000, 90000 + 5004 + 1000]
+      and [int(c.attrib["ci"]) for c in cars] == [13, 44, 1]
+      and [c.attrib["n"] for c in cars] == ["Scion tC", "Honda Prelude VTEC", "Acura Integra GSR"]
+      and [c.attrib["c"] for c in cars] == ["C62828", "F9A825", "1565C0"]
+      and len({(c.attrib["pi"], c.attrib["pn"]) for c in cars}) == 1,
+      f"getallotherusercars returns every owned car for a simulated player's profile Garage (current first, spares newest first, unique ids, same mock plate): {[dict(c.attrib) for c in cars]}")
+# If an old/test record says it owns 2 cars but has no spare record yet, the view
+# still shows two cars using the deterministic placeholder spare.
+with g.sim._sim.lock:
+    multi["cars_owned"] = 2
+    multi["garage"] = []
+reply = g.handle_http("getallotherusercars", {"tid": ["5004"]}, accounts=acc)
+root = ET.fromstring(grab_d(reply))
+cars = root.findall("car")
+check(prop(reply, "s") == "1" and len(cars) == 2 and int(cars[0].attrib["ci"]) == 13
+      and int(cars[1].attrib["ci"]) in (1, 13, 47) and cars[1].attrib["n"]
+      and int(cars[1].attrib["i"]) != int(cars[0].attrib["i"]),
+      f"cars_owned without spare records still renders a full placeholder spare in the Garage: {[dict(c.attrib) for c in cars]}")
 reply = g.handle_http("getallotherusercars", {"tid": ["2"]}, accounts=acc)
 root = ET.fromstring(grab_d(reply))
 check(prop(reply, "s") == "1" and root.tag == "garage" and root.attrib["i"] == "2"

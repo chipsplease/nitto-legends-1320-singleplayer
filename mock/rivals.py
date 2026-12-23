@@ -3032,6 +3032,7 @@ class RivalsClient:
         watchers = self.room_watcher_count()
         with state.lock:
             human_sc_before = max(0, int(state.sc))
+            pink_car = next((c for c in state.cars if int(c.i) == int(race["human_car"])), None)
         bot_sc_before = max(0, int(bot.get("sc", 0)))
         payload: dict[str, Any] = {
             "opponent_id": int(bot["id"]), "player_rt": float(human_rt), "player_et": et, "mode": mode,
@@ -3043,6 +3044,13 @@ class RivalsClient:
         }
         if mode == "bracket":
             payload["player_bt"] = float(race["human_dial"])
+        if bet == -1 and pink_car is not None:
+            # Pink slips: if the bot wins the human's car, the sim adds this actual
+            # model/colour to the bot's garage list (not just the cars_owned count).
+            payload["player_car"] = {
+                "model": int(pink_car.model), "name": str(pink_car.name or ""),
+                "color": str(pink_car.color or ""),
+            }
         try:
             outcome = state.sim.match(payload)
         except Exception as exc:

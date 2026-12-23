@@ -17,7 +17,8 @@ homes/parts/rent, every simulated racer looks at all cash-priced models in
   models rather than all buying the same car;
 * the old car stays in the garage as a spare: ``cars_owned`` goes up by one,
   the old main car model is replaced by the new one and the bot's livery is
-  repainted from the new model's swatches;
+  repainted from the new model's swatches; the old car's model, name and colour
+  are kept in ``racer["garage"]`` so profiles can show every car the bot owns;
 * fitted/spare parts move across with the owner (mock simplification) and the
   effective stats are recomputed for the new stock platform.
 
@@ -33,6 +34,7 @@ from typing import Any
 
 import carparts
 import economy
+import garage
 
 # Placeholder stock-power fit calibrated to the three starter cars:
 # tC 161 hp (7.8 s), Integra 170 hp (7.1 s), Sentra SE-R 140 hp (7.6 s).
@@ -215,6 +217,9 @@ def shop_for_cars(racers: list[dict[str, Any]], dealer_models: dict[int, dict[st
         old_et = float(racer.get("et", 0.0) or 0.0)
         old_hp = float(racer.get("hp", 0.0) or 0.0)
         old_color = str(racer.get("color") or "")
+        # Keep the old main car as a spare record (model/name/colour + spare id)
+        # before the main fields switch to the newly bought car.
+        garage.archive_current(racer, dealer_models)
         racer["wallet"] = wallet - price
         racer["cars_owned"] = old_owned + 1
         racer["model"] = int(model["id"])

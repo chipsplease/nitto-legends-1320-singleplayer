@@ -18,6 +18,7 @@ sys.path.insert(0, str(ROOT / "sim"))
 
 import carparts  # noqa: E402
 import carshop  # noqa: E402
+import garage  # noqa: E402
 import playersim  # noqa: E402
 
 FAILS: list[str] = []
@@ -73,6 +74,11 @@ try:
           and float(slow["stock_weight"]) == by_mid[74]["weight"]
           and float(slow["stock_hp"]) == by_mid[74]["hp"],
           f"a bot with $100 above reserve buys the cheaper of its liked cars, keeps $200 and keeps its old car as spare: {purchases} racer={ {k: slow.get(k) for k in ('model','model_name','wallet','cars_owned','color','et','stock_weight','stock_hp')} }")
+    gar = slow.get("garage") or []
+    check(len(gar) == 1 and int(gar[0].get("slot", 0)) == 1 and int(gar[0].get("car_id", 0)) == garage.spare_car_id(5999, 1)
+          and int(gar[0].get("model", 0)) == 106 and gar[0].get("model_name") == cube["name"]
+          and gar[0].get("color") == before_slow["color"] and gar[0]["car_id"] != int(slow["car_id"]),
+          f"the old Cube is archived as one spare car record (old model/name/colour, unique spare id) while the CRX becomes the main car: {gar}")
     # 2. One dollar short of price + reserve: no purchase, no changes.
     tight = copy.deepcopy(before_slow)
     tight["wallet"] = 4699
@@ -213,6 +219,35 @@ try:
           and all(abs(float(sim_reload.by_id[rid]["et"]) - float(sim.by_id[rid]["et"])) < 1e-6 for rid in (a_id, b_id))
           and sim_reload.dashboard()["totals"]["cars_bought"] == 2,
           "auto-save and reload keep the chosen car model, colour, spare car count, stats and car-purchase ledger rows")
+    check(all(len(sim_reload.by_id[rid].get("garage") or []) == 1
+              and int(sim_reload.by_id[rid]["garage"][0]["model"]) == old[0]
+              and sim_reload.by_id[rid]["garage"][0]["model_name"] == old[2]
+              and int(sim_reload.by_id[rid]["garage"][0]["car_id"]) == garage.spare_car_id(rid, 1)
+              for rid, old in ((a_id, a_old), (b_id, b_old))),
+          "auto-save and reload also keep each bot's spare-old-car garage record with the correct old model and spare id")
+    check(all(len(garage.view_cars(sim_reload.by_id[rid], dealer)) == 2
+              and [g["model"] for g in garage.view_cars(sim_reload.by_id[rid], dealer)] == [int(sim_reload.by_id[rid]["model"]), old[0]]
+              for rid, old in ((a_id, a_old), (b_id, b_old))),
+          "profile Garage view shows the new main car first and the old spare second for both buyers")
+
+    # Legacy saves only had cars_owned: strip the new garage field and reload; the
+    # spare cars are rebuilt from the car_purchase ledger notes and saved again.
+    legacy_file = tmp / "legacy_garage.json"
+    legacy = json.loads(sim_file.read_text(encoding="utf-8"))
+    for raw_racer in legacy["config"]["racers"]:
+        raw_racer.pop("garage", None)
+    legacy_file.write_text(json.dumps(legacy), encoding="utf-8")
+    legacy_sim = playersim.PlayerSim(save_path=legacy_file, now_fn=lambda: clock[0], buy_parts=False)
+    check(legacy_sim.loaded_from_save
+          and all(len(legacy_sim.by_id[rid].get("garage") or []) == 1
+                  and int(legacy_sim.by_id[rid]["garage"][0]["model"]) == old[0]
+                  and legacy_sim.by_id[rid]["garage"][0]["model_name"] == old[2]
+                  for rid, old in ((a_id, a_old), (b_id, b_old))),
+          "a legacy save with cars_owned but no garage backfills old spare cars from its car_purchase ledger notes on load")
+    legacy_saved = json.loads(legacy_file.read_text(encoding="utf-8"))
+    check(all(len(next(r for r in legacy_saved["config"]["racers"] if int(r["id"]) == rid).get("garage") or []) == 1
+              for rid in (a_id, b_id)),
+          "the backfilled garage records are written back to the legacy save file")
 finally:
     shutil.rmtree(tmp, ignore_errors=True)
 

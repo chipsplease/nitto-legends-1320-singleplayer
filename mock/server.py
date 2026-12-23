@@ -56,6 +56,7 @@ import rivals as rivals_mod  # noqa: E402
 _SIM_DIR = HERE.parent / "sim"
 if str(_SIM_DIR) not in sys.path:
     sys.path.insert(0, str(_SIM_DIR))
+import garage as garage_mod  # noqa: E402
 import nitrous as nitrous_mod  # noqa: E402
 import plates as plates_mod  # noqa: E402
 import streetcred  # noqa: E402
@@ -851,13 +852,21 @@ class GameState:
         ]
         return "<comp>" + "".join(parts) + "</comp>"
 
-    def ct_car_xml(self, racer: dict[str, Any]) -> str:
-        """Account-car node for a computer racer's virtual car (race announce / on track)."""
-        color = racer["color"]
+    def ct_car_xml(self, racer: dict[str, Any], car: dict[str, Any] | None = None) -> str:
+        """Account-car node for a computer racer's virtual car (race announce / on track).
+
+        With ``car`` (one entry from garage.view_cars) the node describes a spare car
+        owned by the same racer; the racer keeps its one fixed mock plate.
+        """
+        source = car if isinstance(car, dict) else racer
+        color = str(source.get("color") or racer["color"])
+        car_id = int(source.get("car_id", racer["car_id"]) or racer["car_id"])
+        model_id = int(source.get("model", racer["model"]) or racer["model"])
+        model_name = str(source.get("model_name") or racer.get("model_name") or "")
         attrs = {
-            "i": racer["car_id"], "sel": 0, "ci": racer["model"], "ii": 0, "lk": 0, "td": 0, "tdex": 0,
+            "i": car_id, "sel": 0, "ci": model_id, "ii": 0, "lk": 0, "td": 0, "tdex": 0,
             "tid": 0, "p": 0, "pp": 0, "rh": 0, "vw": 0, "ae": 0, "et": 1,
-            "c": color, "c2": color, "cc": color, "n": xml_escape(racer["model_name"]), "st": 1, "ty": 0,
+            "c": color, "c2": color, "cc": color, "n": xml_escape(model_name), "st": 1, "ty": 0,
             "li": 0, "fi": 0, "cp": 0, "mr": 0, "mn": 0, "pm": 0, "po": 0, "f": 0, "tm": 0,
             "fx": 0, "s": 0, "v": 0, "ct": 0, "d": 0, "ip": 0, "r": 0, "x": 0, "y": 0, "z": 0, "h": 0,
         }
@@ -866,6 +875,11 @@ class GameState:
         attrs["pn"] = xml_escape(plate_num)
         attr_text = " ".join(f'{k}="{v}"' for k, v in attrs.items())
         return f"<car {attr_text}><parts/><decals/></car>"
+
+    def ct_garage_cars_xml(self, racer: dict[str, Any]) -> tuple[str, list[dict[str, Any]]]:
+        """All owned cars for Viewer -> simulated racer profile -> Garage."""
+        specs = garage_mod.view_cars(racer, self.models_by_id)
+        return "".join(self.ct_car_xml(racer, spec) for spec in specs), specs
 
     def ct_issue_key(self) -> str:
         with self.lock:
@@ -4344,9 +4358,10 @@ class GameState:
             except Exception as exc:
                 log("HTTP getallotherusercars -> player sim unavailable:", exc)
             if racer:
-                d = (f'<garage i="{int(racer["id"])}" dc="{int(racer["car_id"])}">'
-                     f'{self.ct_car_xml(racer)}</garage>')
-                log("HTTP getallotherusercars tid", tid, "->", racer.get("name"), "car", racer.get("car_id"))
+                nodes, specs = self.ct_garage_cars_xml(racer)
+                d = f'<garage i="{int(racer["id"])}" dc="{int(racer["car_id"])}">{nodes}</garage>'
+                log("HTTP getallotherusercars tid", tid, "->", racer.get("name"),
+                    "cars", len(specs), [spec.get("model_name") for spec in specs])
                 return make_proplist([("s", 1), ("d", d)])
             # Viewer -> Racers -> Garage for a real local account: return that account's cars.
             state = None
