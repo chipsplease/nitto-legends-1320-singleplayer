@@ -1477,6 +1477,57 @@ Bug report (2026-12-23): "When the human player challenges a bot and they race i
 
 ---
 
+## Simulated-player profile Garage lists every owned car (Milestone 44, mock, live-verified)
+
+Request (2026-12-23): "Ok right now the simulated players only have one car showing in the simulated players profile > garage. Make it show all the cars the simulated player has."
+
+### Cause
+
+- The stock Viewer profile Garage calls `getallotherusercars&tid=<racer id>` (`DefineSprite_2360` `userCarsCB` -> `viewerGarage.buildPage` -> `carPicker.initDrivable` over every `<car>` child). For a simulated racer `mock/server.py` returned only `<garage i="<id>" dc="<main car id>"><car .../></garage>` from `ct_car_xml(racer)`, always one current car.
+- The simulator also only stored a `cars_owned` number next to the single current car fields. `carshop.shop_for_cars` incremented `cars_owned` and overwrote `model`/`model_name`/`color`; the old car's model, name and colour were lost. Pink slips changed only the count in `PlayerSim.match`. So there was no data from which to draw the other cars.
+
+### Garage model (`sim/garage.py`, new)
+
+- Each racer keeps its main race-car fields (`car_id`, `model`, `model_name`, `color`, fitted parts, stats) and gains `garage`: a saved list of spare-car records `{slot, car_id, model, model_name, color}` ordered oldest to newest. `cars_owned` stays the total (`1 + len(garage)` on the normal path).
+- Spare virtual car IDs are `90000 + racer id + 1000 * slot` (for example FlyinFaye 5023 slot 1 = `96023`, slot 2 = `97023`). The main car keeps the stable identity ID `90023`, so existing Rivals/race car URLs are unchanged and the stock car picker gets a unique `i` per garage slot.
+- **Car purchase:** `carshop.shop_for_cars` calls `garage.archive_current` before replacing the main car. The old model, model name and paint colour are saved as the next spare with the next slot/id and a normalized colour; the new bought car becomes the main car. Fitted/spare parts still move with the owner to the main car (mock simplification).
+- **Pink slips:** `mock/rivals.py` `finish_race` now sends `payload["player_car"] = {model, name, color}` of the human's raced car when `bet == -1`. If the bot wins, `PlayerSim.match` adds that actual human car as a spare (fallback deterministic spare only when a direct API call omits the detail) and raises `cars_owned`; if the bot loses, it stays on its main race car and trims a spare. Existing mock rule remains: bots never fall below one identity car.
+- **Colours/names:** missing spare colour or name is filled deterministically from the model's mock swatches and `dealer.json` name; these are placeholder values, not original records.
+
+### Migration for existing saves
+
+- `PlayerSim.load_config` normalizes saved `garage` records (validates model ids, slots, colours, resolves names, rebuilds ids). `_export_config_locked` / `_saved_config` writes `garage` into `playersim.json`.
+- `garage.backfill_garage` runs on load. For bots with `cars_owned > 1` but no/partial spare records it recovers known old cars from that bot's `car_purchase` ledger notes in chronological order ("kept the <old model> as a spare"), placing any still-missing older placeholder spares before the newest known spare. Remaining gaps use deterministic starter-car placeholder models (Scion tC / Acura Integra GSR / Nissan Sentra SE-R, avoiding models already in the garage), with deterministic swatch colours. Backfill changes are auto-saved with the existing migration log (`player-sim save migration: garages backfilled for N bot(s)`).
+- Older/other saves with no spare history cannot know the exact lost model, so those placeholders are explicitly mock data; recovered ledger-named spares are only as reliable as those notes.
+- Live save backfill after restart: 5 of 39 bots owned 2+ cars and gained full garage lists: ClutchCody (5003) current Neon SRT-4 + Integra GSR spare; LaunchLuca (5015) current Sentra SE-R + tC spare; FlyinFaye (5023) current Neon SRT-4 + Sentra SE-R + Integra GSR spares; WrenchWalt (5027) current Neon SRT-4 + Integra GSR spare; BracketBree (5028) current Prelude VTEC + Integra GSR spare. The recovery names come from the bots' purchase notes; any unresolved older slot is the deterministic placeholder described above.
+
+### Client XML (`mock/server.py`)
+
+- `ct_car_xml(racer, car=None)` takes an optional car spec (`car_id`, `model`, `model_name`, `color`), keeping the racer's one fixed mock plate (`pi`/`pn`) on every car node. `ct_garage_cars_xml(racer)` calls `garage.view_cars(racer, self.models_by_id)` and returns every owned car as `<car ...><parts/><decals/></car>`.
+- `view_cars` order: current main car first, then spares newest first; it respects `cars_owned` (trimming stale extras, synthesizing a deterministic placeholder if an old/direct test record has a count gap). `getallotherusercars` now returns `<garage i="<racer id>" dc="<main car id>">` with all those nodes and logs `getallotherusercars tid <id> -> <name> cars <n> [model names]`. Local-account garage behavior is unchanged.
+- Live XML shape for FlyinFaye (5023, `dc="90023"`): `<car i="90023" ci="15" c="1565C0" n="Dodge Neon SRT-4" pi="2" pn="31YXK26">`, then `<car i="97023" ci="47" c="E0E0E0" n="Nissan Sentra SE-R" ...>`, then `<car i="96023" ci="1" c="1565C0" n="Acura Integra GSR" ...>`. The stock Viewer draws these as three selectable garage thumbnails.
+
+### Tests
+
+- `tools/test_carshop.py`: after the first car purchase, the old Cube is archived as one spare record (slot 1, id `96000 + bot id`, old model/name/colour, distinct from main id); auto-save + reload preserves both bots' spare records; `garage.view_cars` returns `[new main, old spare]` for both; a legacy save with `garage` stripped reloads and backfills both spares from its `car_purchase` ledger notes, and the rewritten legacy file contains them.
+- `tools/test_viewer.py`: `getallotherusercars` for simulated racer 5004 with 3 owned cars returns three `<car>` nodes in current/newest-spare/older-spare order with unique car IDs `90004`, `97004`, `96004`, real spare model names/colours (`Honda Prelude VTEC` F9A825, `Acura Integra GSR` 1565C0) and the same `pi`/`pn` plate; a 2-car count with no saved spare still renders two cars with a deterministic placeholder spare. Existing local-account garage checks still pass.
+- `tools/test_rivals.py`: after the human loses a pink-slip race, the winning bot's garage has two spare records: the actual human car (model 13 Scion tC, colour E0E0E0) plus a deterministic fallback at the new target count, with unique spare IDs, while the existing `cars_owned` 2 -> 3 assertion still passes.
+- All **26/26 suites pass** after the change.
+
+### Live verification (2026-12-23 09:20-09:22)
+
+- Saves archived before restart as `work/saves/archive/accounts_before_bot_garage_20261223_092045.json` and `playersim_before_bot_garage_20261223_092045.json`. Stack restarted on the fix at 09:20:55 (game pid 19932); player-sim log recorded `garages backfilled for 5 bot(s)` and saved.
+- `/players` showed the five multi-car bots with their full `garage` lists; server log at 09:22:32 recorded `getallotherusercars tid 5023 -> FlyinFaye cars 3 ['Dodge Neon SRT-4', 'Nissan Sentra SE-R', 'Acura Integra GSR']`.
+- Stock client: Viewer -> Racers search `FlyinFaye` -> profile -> Garage showed **three thumbnail slots** and the current blue Dodge Neon SRT-4 (`work/captures/m44_viewer_04_garage_flyinfaye.png`). Clicking the second slot drew the silver Nissan Sentra SE-R (`m44_viewer_05_garage_flyinfaye_second.png`); clicking the third drew the blue Acura Integra GSR (`m44_viewer_06_garage_flyinfaye_third.png`); all three show the racer's plate `31YXK26`. The client was left open on this garage view. Tester stayed at Creekside with `$2,149`, 120 points, SC 2 and the same cars.
+
+### Limits
+
+- All cars of one simulated racer share that racer's single fixed mock plate; per-car plates for bots are not modeled.
+- Spare garage entries are view-only records (model, name, colour, spare id and shared plate). They have no separate engines, fitted parts, tune, wear or sale value; the bot's build and race statistics always use its main current car. The stock game's per-neighborhood garage capacity is not enforced for bots (their parking spaces remain informational).
+- Which exact car a bot loses on a pink-slip loss is still simplified: its identity main car stays and the most recent spare is trimmed from the list. Unknown old placeholder models/colours from migration are mock data.
+
+---
+
 ## What was resolved
 
 ### Crypto (`mock/crypto.py`, from NittoV2 / simINet.x32)
