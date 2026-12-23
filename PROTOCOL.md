@@ -2743,6 +2743,16 @@ User report (2026-12-22): every bot in the Rivals Strip lobby was in the queue a
 
 ---
 
+## 5am. Simulated player plates in race views (Milestone 41, mock, live-verified)
+
+- **Where spectated cars come from:** the spectator race view (RRA -> `raceGetTwoRacersCars` -> HTTP `gettworacerscars`) resolves both cars through `two_racers_cars_xml`. Human cars use `car_xml` (their own `pi`/`pn`), while virtual computer-racer cars (IDs 90001-90039) use `ct_car_xml(racer)`. `getracerscars` and `getallotherusercars` use the same `ct_car_xml` node.
+- **What was missing:** `ct_car_xml` used to send `pi="0"` and `pn="0"` (with a duplicate `pn` attribute before the final one). `CarSpecs.applyCarXML` read `plateID=0` and `lic="0"`, and `Drawing.drawPlateOnCar` returned without drawing when either was falsy, so bot cars showed no rear plate in the race/spectator view and the announce/challenge card showed empty plate boxes.
+- **Racer plate data:** every simulated racer record carries `plate_id` and `plate_num`, stored in `playersim.json` (`config.racers[]`) and exported by the sim HTTP API (`/players`, `/players/<id>`, `/players?car_id=`). The style is the home-town stock style (`LOCATION_PLATE_STYLE`: 100 -> 1, 200 -> 2, 300 -> 3, 400 -> 4, 500 -> 11) from `sim/plates.py`; the number is a deterministic SHA-256 hash of `nitto-racer-<id>` formatted in that style's layout. Old saves without these fields are backfilled on load. A stored plate stays fixed if the bot moves to another town.
+- **`ct_car_xml` reply now:** the `<car>` node includes `pi="<style id>" pn="<number>"` from the racer record (or from `plates.racer_plate` when a test or old cache passes a racer without plate fields), with a single `pn` attribute. The stock `Drawing.drawCarView(..., "spectate" | "race")` path then calls `drawPlateOnCar`, which draws the plate on the rear bumper, and the announce/winner cards draw it through `Drawing.plateView`.
+- **Live check (2026-12-23 07:32-07:33):** the announce card in the Rivals Strip room showed TurboTrent `79NZX02` and PitLanePia `28CAY92`; race #356's spectator view drew the rear plate on both cars.
+
+---
+
 ## 6. Secondary observations
 
 - Anti-cheat probes in `simINet.x32` are called with strings from `_global.cp`, `_global.cw`, `_global.cwc` (supplied by the login reply, then encrypted in memory) and their results are submitted with race results.

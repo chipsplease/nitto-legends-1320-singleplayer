@@ -1360,6 +1360,36 @@ Teammate request (2026-12-23): start working on cars, parts and town shops, with
 
 ---
 
+## Simulated player plates and capability guide (Milestone 41, mock, live-verified)
+
+Teammate follow-up (2026-12-23): "You should be able to see the number plate while spectating the players" and "The current simulated players dont have a number plate", plus "Also create a md for what the simulated can and cant do". Committed separately: `2783183` (simulated player plates) and the documentation commit that added `SIMULATED_PLAYERS.md`.
+
+### Simulated player number plates (commit `2783183`)
+
+- **Cause:** the race and spectator views resolve both cars through `gettworacerscars` -> `two_racers_cars_xml` -> `ct_car_xml` for virtual car ids. `ct_car_xml` hard-coded `pi="0" pn="0"` (and even had a duplicate `pn` key), so `Drawing.drawPlateOnCar` saw no plate id and returned early: both bots raced with blank bumpers and the announce card drew empty plate boxes.
+- **Shared plate rules (`sim/plates.py`):** the stock layout formatting and validation helpers moved out of `GameState` into a small module shared with the simulator: `LOCATION_PLATE_STYLE` (100 Toreno -> 1, 200 Newburge -> 2, 300 Creekside -> 3, 400 Vista Heights -> 4, 500 Diamond Point -> 11), `PLATE_FORMATS` (USA 01ABC23, Japan 01_AB_23, euro8 01_AB_C23, euro9 01_ABC_23, euro10 01A_BC_23), `format_plate_number`, `valid_number`, `stock_number` (SHA-256 of a stable key mapped into the layout) and `racer_plate`.
+- **Simulator (`sim/playersim.py`):** every racer record now has `plate_id` and `plate_num`, generated once from the racer's home town and a hash of its racer id (`nitto-racer-<id>`), stored in `playersim.json` and exported in `config.racers`. Old saves without plate fields are backfilled with the same deterministic values on load and rewritten. Stored plates stay with the racer if it later moves home.
+- **Mock server (`mock/server.py`):** `ct_car_xml` now sends the racer's `pi` and `pn` on the `<car>` node (with `plates.racer_plate` fallback for ad-hoc racer dicts without stored plates) and drops the duplicate `pn`. `gettworacerscars`, `getracerscars` and `getallotherusercars` therefore carry plates to the stock client's challenge/announce cards, race and spectator rear bumpers, winner cards and Viewer garage screen.
+- **Live (2026-12-23 07:31-07:33):** stack restarted on the new code; `playersim.json` migrated all 39 racers with plates (for example TurboTrent `79NZX02`, NitroNora `78XFU80`, PitLanePia `28CAY92`). In the Rivals Strip room the announce card showed both plates, and during race #356 the spectator view drew the rear plates on both cars. The teammate confirmed "I see the number plates on the car" (`work/captures/sim_plates_live_now.png`, `sim_plates_live_race2.png`, `sim_plates_live_race3.png`).
+- **Saves before the restart:** archived as `work/saves/archive/accounts_before_sim_plates_20261223_073137.json` and `playersim_before_sim_plates_20261223_073137.json`.
+
+### Simulated players capability guide (`SIMULATED_PLAYERS.md`)
+
+- Added `SIMULATED_PLAYERS.md`, a plain-language reference to what the 39 mock racers can and cannot do: roster and identity, the 6-minute single-activity cycle, tournament tiers and payouts, Rivals Strip queue/spectator seats and bot races, human challenges, car shopping, town-shop part builds, homes/rent/ledger, Street Credit, teams/chat/elections/Team Rivals/bot-founded teams, fixed mock plates, and the deliberately unimplemented areas (client physics, wear and repairs, License shop purchases, nitrous and consumables, custom gears, dyno, pink slips between bots, mail and anti-cheat). Linked from README.
+
+### Tests
+
+- `tools/test_shops.py` gained a simulated-player plates section: all 39 racer records carry a catalogue style and a number in that style's layout, all 39 plates are unique, style matches home town, `gettworacerscars` carries both bots' plates (and the human car's own plate in a mixed race), `getracerscars` and `getallotherusercars` carry them too, and `ct_car_xml` falls back deterministically without stored fields while keeping a stored plate after a home move.
+- `tools/test_persistence.py` checks the sim save stores plates for all 39 racers and that a pre-plate save is backfilled with the same deterministic plates and rewritten.
+- All **26/26 suites pass** locally on the new code.
+
+### Limits
+
+- A simulated racer's plate is fixed mock identity data (home-town style and hashed number). Bots do not buy plate styles or custom numbers; the deterministic bot numbers are not checked against the local account's issued plate numbers, so a random collision with a player's plate is possible though unlikely.
+- This guide documents the code as of Milestone 41; the placeholder caveats in README Current limits still apply.
+
+---
+
 ## What was resolved
 
 ### Crypto (`mock/crypto.py`, from NittoV2 / simINet.x32)
