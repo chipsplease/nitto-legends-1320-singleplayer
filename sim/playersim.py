@@ -85,6 +85,7 @@ import carparts
 import carshop
 import economy
 import ledger
+import plates
 import streetcred
 import teams
 import tournamentsim
@@ -95,6 +96,7 @@ TOURNAMENTS_PATH = HERE / "tournaments.json"
 DEALER_PATH = ROOT / "mock" / "dealer.json"
 WORLD_PATH = ROOT / "mock" / "world.json"
 PARTS_PATH = ROOT / "mock" / "parts.json"
+PLATES_PATH = ROOT / "mock" / "plates.json"
 SAVE_VERSION = 1
 ECONOMY_POLL_SECONDS = 2.0
 
@@ -149,12 +151,16 @@ class PlayerSim:
     def __init__(self, config_path: Path | str | None = None, dealer_path: Path | str | None = None,
                  save_path: Path | str | None = None, reset: bool = False, now_fn: Any | None = None,
                  world_path: Path | str | None = None, parts_path: Path | str | None = None,
-                 buy_parts: bool = True) -> None:
+                 buy_parts: bool = True, plates_path: Path | str | None = None) -> None:
         self.config_path = Path(config_path) if config_path else TOURNAMENTS_PATH
         self.dealer_path = Path(dealer_path) if dealer_path else DEALER_PATH
         self.world_path = Path(world_path) if world_path else WORLD_PATH
         self.parts_path = Path(parts_path) if parts_path else PARTS_PATH
         self.parts_catalog = carparts.load_catalog(self.parts_path)
+        # Mock plates: every simulated racer carries a fixed plate (home-town style + hashed
+        # number) stored in the save, like an account car's plate. See sim/plates.py.
+        self.plates_path = Path(plates_path) if plates_path else PLATES_PATH
+        self.plate_styles = plates.load_plate_styles(self.plates_path)
         self.save_path = Path(save_path) if save_path else None
         # Uploaded custom team crests live next to the save slot (local sandbox only).
         avatar_parent = self.save_path.parent if self.save_path else (Path(__file__).resolve().parent.parent / "work")
@@ -244,6 +250,14 @@ class PlayerSim:
         except Exception:
             pass
         return 4500, "Honda CRX Si"
+
+    def _racer_plate(self, raw: dict[str, Any], rid: int, location_id: int) -> tuple[int, str]:
+        """Keep a stored valid racer plate, otherwise assign the mock stock plate for its home town."""
+        return plates.racer_plate(
+            {"id": rid, "location_id": location_id,
+             "plate_id": raw.get("plate_id"), "plate_num": raw.get("plate_num")},
+            self.plate_styles,
+        )
 
     def load_config(self, cfg: dict[str, Any], dealer_path: Path | str | None = None) -> dict[str, Any]:
         """Validate and apply a tournaments config atomically. Raises ValueError on bad data."""
@@ -352,10 +366,12 @@ class PlayerSim:
                 if not math.isfinite(location_since) or location_since < 0:
                     raise ValueError(f"computer racer {name}: bad location_since {location_since!r}")
             tournament_ok = bool(raw.get("tournament", True))
+            plate_id, plate_num = self._racer_plate(raw, rid, location_id)
             racer = {
                 "id": rid, "car_id": car_id, "name": name, "model": model_id,
                 "model_name": str(models_by_id[model_id].get("name", raw.get("model_name", ""))),
-                "color": color, "weight": weight, "hp": hp, "rt": rt, "bt": bt, "et": et, "ts": ts,
+                "color": color, "plate_id": plate_id, "plate_num": plate_num,
+                "weight": weight, "hp": hp, "rt": rt, "bt": bt, "et": et, "ts": ts,
                 "et_offset": et_off, "total": round(rt + et - bt, 3), "pp": _ct_trace(rt, et), "sc": sc,
                 "stock_weight": stock_weight, "stock_hp": stock_hp, "stock_rt": stock_rt,
                 "stock_et_offset": stock_et_off, "car_system": int(perf["system"]),
@@ -413,7 +429,9 @@ class PlayerSim:
                 "stack_first_prize")}
         racers = [{
             "id": int(r["id"]), "car_id": int(r["car_id"]), "name": r["name"], "model": int(r["model"]),
-            "color": r["color"], "weight": float(r["weight"]), "hp": float(r["hp"]),
+            "color": r["color"], "plate_id": int(r.get("plate_id", 0) or 0),
+            "plate_num": str(r.get("plate_num") or ""),
+            "weight": float(r["weight"]), "hp": float(r["hp"]),
             "rt": float(r["rt"]),
             "et_offset": float(r.get("et_offset", round(float(r["et"]) - float(r["bt"]), 3))),
             "stock_weight": float(r.get("stock_weight", r["weight"])),

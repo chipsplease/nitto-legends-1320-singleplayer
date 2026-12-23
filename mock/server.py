@@ -56,6 +56,7 @@ import rivals as rivals_mod  # noqa: E402
 _SIM_DIR = HERE.parent / "sim"
 if str(_SIM_DIR) not in sys.path:
     sys.path.insert(0, str(_SIM_DIR))
+import plates as plates_mod  # noqa: E402
 import streetcred  # noqa: E402
 import teams as simteams_mod  # noqa: E402
 
@@ -214,7 +215,7 @@ DEFAULT_PLATES: dict[str, Any] = {
 }
 PLATE_FMTS = ("usa", "japan", "euro8", "euro9", "euro10")
 # Plate styles that carry a neighbourhood name (the town license plate handed out with new cars).
-LOCATION_PLATE_STYLE = {100: 1, 200: 2, 300: 3, 400: 4, 500: 11}
+LOCATION_PLATE_STYLE = plates_mod.LOCATION_PLATE_STYLE
 
 
 def load_plates() -> dict[str, Any]:
@@ -853,12 +854,14 @@ class GameState:
         color = racer["color"]
         attrs = {
             "i": racer["car_id"], "sel": 0, "ci": racer["model"], "ii": 0, "lk": 0, "td": 0, "tdex": 0,
-            "tid": 0, "p": 0, "pp": 0, "rh": 0, "vw": 0, "pn": 1, "ae": 0, "et": 1,
+            "tid": 0, "p": 0, "pp": 0, "rh": 0, "vw": 0, "ae": 0, "et": 1,
             "c": color, "c2": color, "cc": color, "n": xml_escape(racer["model_name"]), "st": 1, "ty": 0,
             "li": 0, "fi": 0, "cp": 0, "mr": 0, "mn": 0, "pm": 0, "po": 0, "f": 0, "tm": 0,
             "fx": 0, "s": 0, "v": 0, "ct": 0, "d": 0, "ip": 0, "r": 0, "x": 0, "y": 0, "z": 0, "h": 0,
-            "pi": 0, "pn": 0,
         }
+        plate_id, plate_num = plates_mod.racer_plate(racer, self.plate_styles)
+        attrs["pi"] = plate_id
+        attrs["pn"] = xml_escape(plate_num)
         attr_text = " ".join(f'{k}="{v}"' for k, v in attrs.items())
         return f"<car {attr_text}><parts/><decals/></car>"
 

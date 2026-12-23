@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import re
 import sys
+import xml.etree.ElementTree as ET
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -467,6 +468,57 @@ check(call(gt, "getrepairparts", acid=1).startswith('"s",1,"d",\'<repair p="4" v
 rep = server.GameState.reported_wear({"pd": 2.0, "vd": 1.0, "rd": 0.5, "hd": 0.25, "bd": 0.1, "od": 3.0, "fd": 2.0, "cd": 1.5})
 check(rep == {"piston": 2.0, "valve": 1.0, "rod": 0.5, "gasket": 0.25, "block": 0.1, "oil": 3.0, "oil_filter": 2.0, "coolant": 1.5},
       f"RD/ctst telemetry mapping: {rep}")
+
+# ---------------------------------------------------- Simulated player plates
+gsp = server.GameState()
+fmt_re = {"usa": r"\d{2}[A-Z]{3}\d{2}", "japan": r"\d{2}_[A-Z]{2}_\d{2}",
+          "euro8": r"\d{2}_[A-Z]{2}_[A-Z]\d{2}", "euro9": r"\d{2}_[A-Z]{3}_\d{2}",
+          "euro10": r"\d{2}[A-Z]_[A-Z]{2}_\d{2}"}
+racers39 = [gsp.sim.player(rid) for rid in range(5001, 5040)]
+check(all(r is not None and int(r.get("plate_id", 0)) in gsp.plate_styles for r in racers39),
+      "all 39 simulated racers carry a plate style id from the catalogue")
+check(all(re.fullmatch(fmt_re[gsp.plate_styles[int(r["plate_id"])]["fmt"]], str(r.get("plate_num", ""))) is not None
+          for r in racers39),
+      "every simulated racer's plate number fits its style's stock layout")
+check(len({(int(r["plate_id"]), str(r["plate_num"])) for r in racers39}) == 39,
+      "the 39 simulated racers have 39 different plates")
+check(all(int(r["plate_id"]) == server.LOCATION_PLATE_STYLE.get(int(r.get("location_id", 0)), 1) for r in racers39),
+      "a simulated racer's stock plate style is its home town's style")
+
+# gettworacerscars is what the race / spectator view loads for r1cid, r2cid.
+r = call(gsp, "gettworacerscars", r1acid="90004", r2acid="90002")
+x = ET.fromstring(prop(r, "d"))
+nora = gsp.sim.player_by_car(90004)
+bella = gsp.sim.player_by_car(90002)
+check(len(x) == 2 and x[0].attrib["pi"] == str(nora["plate_id"]) and x[0].attrib["pn"] == nora["plate_num"]
+      and x[1].attrib["pi"] == str(bella["plate_id"]) and x[1].attrib["pn"] == bella["plate_num"],
+      f"gettworacerscars gives both simulated racers' cars their plates: {[(c.attrib.get('pi'), c.attrib.get('pn')) for c in x]}")
+
+r = call(gsp, "gettworacerscars", r1acid="90004", r2acid="1")
+x = ET.fromstring(prop(r, "d"))
+human_pid, human_num = gsp.car_plate(gsp.cars[0])
+check(x[0].attrib["pn"] == nora["plate_num"] and x[1].attrib["pi"] == str(human_pid)
+      and x[1].attrib["pn"] == human_num,
+      "gettworacerscars keeps the simulated racer's plate and the human car's own plate")
+
+r = call(gsp, "getracerscars", acids="90004,90002")
+x = ET.fromstring(prop(r, "d"))
+check([(c.attrib["i"], c.attrib["pn"]) for c in x] == [("90004", nora["plate_num"]), ("90002", bella["plate_num"])],
+      "getracerscars returns plate attributes for simulated racers too")
+r = call(gsp, "getallotherusercars", tid="5004")
+check(f'pi="{nora["plate_id"]}" pn="{nora["plate_num"]}"' in prop(r, "d"),
+      "another user's garage view shows the simulated racer's plate")
+
+# A racer dict without plate fields (older sim cache / ad-hoc test fixture) falls back deterministically.
+legacy = {"id": 5004, "car_id": 90004, "model": 13, "model_name": "Scion tC", "color": "C62828", "location_id": 100}
+legacy_xml = gsp.ct_car_xml(legacy)
+legacy_x = ET.fromstring(legacy_xml)
+check(legacy_x.attrib["i"] == "90004" and legacy_x.attrib["pi"] == str(nora["plate_id"])
+      and legacy_x.attrib["pn"] == nora["plate_num"] and legacy_xml.count(' pn="') == 1,
+      f"ct_car_xml falls back to the deterministic mock plate when a racer has no stored plate: {legacy_x.attrib.get('pi')} {legacy_x.attrib.get('pn')}")
+moved = dict(legacy, plate_id=nora["plate_id"], plate_num=nora["plate_num"], location_id=500)
+check(gsp.ct_car_xml(moved).count(f'pi="{nora["plate_id"]}" pn="{nora["plate_num"]}"') == 1,
+      "a stored racer plate stays on the car even after the bot moves to another town")
 
 print(f"test_shops: {len(FAILS)} failure(s)")
 sys.exit(1 if FAILS else 0)

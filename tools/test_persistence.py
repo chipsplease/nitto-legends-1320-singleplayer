@@ -107,6 +107,8 @@ try:
                   for rid in range(5001, 5040)),
           "fresh sim roster: all 39 rookies start with $0, 0 SC, one starter car and one cycle-1 activity (tournament or the whole-team pairing), none in the Rivals lobby")
     saved0 = json.loads(sim_file.read_text(encoding="utf-8"))
+    check(all(int(r.get("plate_id", 0)) in range(1, 13) and r.get("plate_num") for r in saved0["config"]["racers"]),
+          "sim save stores a plate style and number for every simulated racer")
     check(saved0.get("version") == 1 and len(saved0["config"]["racers"]) == 39
           and saved0.get("economy_cycle") == 0
           and saved0.get("activity", {}).get("cycle") == 1
@@ -285,8 +287,11 @@ try:
     merged_file = tmp / "playersim_old31.json"
     old_save = copy.deepcopy(saved1)
     old_racers = [r for r in old_save["config"]["racers"] if int(r["id"]) <= 5031]
+    old_plates = {int(r["id"]): (r.get("plate_id"), r.get("plate_num")) for r in old_racers}
     for r in old_racers:
         r.pop("tournament", None)
+        r.pop("plate_id", None)
+        r.pop("plate_num", None)
     old_save["config"]["racers"] = old_racers
     old_save["economy_cycle"] = 6
     old_save["bot_race_seq"] = 42
@@ -307,6 +312,12 @@ try:
     check(len(merged_saved["config"]["racers"]) == 39
           and any(int(r["id"]) == 5039 and r.get("tournament") is False for r in merged_saved["config"]["racers"]),
           "migrated save is rewritten with all 39 racers and their tournament flags")
+    check(all((int(r["id"]), r.get("plate_id"), r.get("plate_num")) in
+              {(rid, pid, pn) for rid, (pid, pn) in old_plates.items()} or int(r["id"]) >= 5032
+              for r in merged_saved["config"]["racers"] if int(r["id"]) <= 5031)
+          and all(r.get("plate_num") for r in merged_saved["config"]["racers"])
+          and merged.player(5004)["plate_num"] == old_plates[5004][1],
+          "a pre-plate sim save is backfilled with the same deterministic plates and rewritten")
 
     # Corrupt save is set aside (.corrupt) and the sim falls back to base values.
     sim_file.write_text("{not json", encoding="utf-8")
