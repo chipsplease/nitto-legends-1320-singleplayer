@@ -29,6 +29,7 @@ import math
 import random
 from typing import Any
 
+import nitrous
 import tournamentsim
 
 # User-confirmed pacing: one Amateur tournament run takes about 6 minutes.
@@ -366,22 +367,69 @@ def race_rng(seq: int) -> random.Random:
     return random.Random(f"nitto-bot-race-{int(seq)}")
 
 
-def race_performance(racer: dict[str, Any], rng: random.Random) -> dict[str, float]:
+def nitrous_adjusted(racer: dict[str, Any], et: float, ts: float = 0.0) -> dict[str, Any]:
+    """Pure mock nitrous pass estimate for one bot racer.
+
+    Uses the bot's installed nitrous shot and remaining tank fuel (fields set by
+    sim/carparts.py): the jet adds BOT_SHOT_AVG_FACTOR * shot * covered-fraction hp
+    and burns min(remaining, 0.006 * shot * et) lb. Returns the adjusted ET/TS and
+    fuel used; never mutates the racer.
+    """
+    base_et = max(1.0, float(et or 13.0))
+    base_ts = max(0.0, float(ts or 0.0))
+    shot = float(racer.get("nitrous_shot", 0.0) or 0.0)
+    tank = float(racer.get("nitrous_tank", 0.0) or 0.0)
+    remaining = float(racer.get("nitrous_remaining", 0.0) or 0.0)
+    if shot <= 0.0 or tank <= 0.0 or remaining <= 0.0:
+        return {"et": round(base_et, 3), "ts": round(base_ts, 2), "used": 0.0, "active": False}
+    need = nitrous.pass_use_lb(shot, base_et)
+    if need <= 0.0:
+        return {"et": round(base_et, 3), "ts": round(base_ts, 2), "used": 0.0, "active": False}
+    fraction = min(1.0, remaining / need)
+    weight = float(racer.get("weight", 3000.0) or 3000.0)
+    hp = float(racer.get("hp", 150.0) or 150.0)
+    bt_base = float(racer.get("bt", 0.0) or 0.0)
+    off = float(racer.get("et_offset", max(0.0, base_et - bt_base)) or 0.0)
+    boosted = nitrous.boost_stats(weight, hp, off, shot, fraction)
+    return {
+        "et": round(boosted["et"], 3),
+        "ts": round(max(base_ts, float(boosted["ts"])), 2),
+        "used": round(min(remaining, need), 3),
+        "active": True,
+    }
+
+
+def race_performance(racer: dict[str, Any], rng: random.Random,
+                     use_nitrous: bool = False) -> dict[str, float]:
     """One bot's race-day numbers: roster RT/ET plus small random variation.
 
     Winner is the lower rt + et (heads-up). Jitter is small enough that the
     roster stats matter but upsets happen; these are mock placeholders.
+    With ``use_nitrous`` a bot with a filled nitrous system gets the mock shot
+    ET/TS and reports how many lb of nitrous the pass would use.
     """
     rt_base = float(racer.get("rt", 0.6))
     et_base = float(racer.get("et", 13.0))
+    ts_base = float(racer.get("ts", 0.0))
+    nitrous_used = 0.0
+    nitrous_active = False
+    if use_nitrous:
+        adj = nitrous_adjusted(racer, et_base, ts_base)
+        if adj["active"]:
+            et_base = float(adj["et"])
+            ts_base = float(adj["ts"])
+            nitrous_used = float(adj["used"])
+            nitrous_active = True
     # The client's amber3-to-green baseline is 0.500 s; a reaction cannot be quicker.
     rt = round(max(BOT_RACE_RT_FLOOR, rt_base + rng.uniform(-BOT_RACE_RT_JITTER, BOT_RACE_RT_JITTER)), 3)
     et = round(max(1.0, et_base + rng.uniform(-BOT_RACE_ET_JITTER, BOT_RACE_ET_JITTER)), 3)
     return {
         "rt": rt,
         "et": et,
-        "ts": round(max(0.0, float(racer.get("ts", 0.0))), 2),
+        "ts": round(max(0.0, ts_base), 2),
         "total": round(rt + et, 6),
+        "nitrous_used": round(nitrous_used, 3),
+        "nitrous_active": bool(nitrous_active),
     }
 
 

@@ -85,6 +85,7 @@ import carparts
 import carshop
 import economy
 import ledger
+import nitrous
 import plates
 import streetcred
 import teams
@@ -318,6 +319,14 @@ class PlayerSim:
             weight, hp, rt = float(perf["weight"]), float(perf["hp"]), float(perf["rt"])
             et_off, bt, et, ts = (float(perf["et_offset"]), float(perf["bt"]),
                                   float(perf["et"]), float(perf["ts"]))
+            n_shot = float(perf.get("nitrous_shot", 0.0) or 0.0)
+            n_tank = float(perf.get("nitrous_tank", 0.0) or 0.0)
+            raw_n_rem = raw.get("nitrous_remaining")
+            try:
+                n_rem = float(raw_n_rem) if raw_n_rem not in (None, "") else n_tank
+            except (TypeError, ValueError):
+                n_rem = n_tank
+            n_rem = 0.0 if n_tank <= 0 else max(0.0, min(n_tank, n_rem))
             sc = int(raw.get("sc", DEFAULT_RACER_SC))
             if sc < 0:
                 raise ValueError(f"computer racer {name}: negative street credit")
@@ -376,6 +385,9 @@ class PlayerSim:
                 "stock_weight": stock_weight, "stock_hp": stock_hp, "stock_rt": stock_rt,
                 "stock_et_offset": stock_et_off, "car_system": int(perf["system"]),
                 "car_system_name": str(perf["system_name"]), "build_bias": build_bias,
+                "nitrous_shot": round(n_shot, 2), "nitrous_tank": round(n_tank, 2),
+                "nitrous_bottles": int(perf.get("nitrous_bottles", 0) or 0),
+                "nitrous_remaining": round(n_rem, 3),
                 "parts_fitted": fitted, "parts_spare": spares, "parts_history": history,
                 "style": style, "wallet": wallet, "cars_owned": cars_owned,
                 "location_id": location_id, "location_since": location_since,
@@ -431,6 +443,7 @@ class PlayerSim:
             "id": int(r["id"]), "car_id": int(r["car_id"]), "name": r["name"], "model": int(r["model"]),
             "color": r["color"], "plate_id": int(r.get("plate_id", 0) or 0),
             "plate_num": str(r.get("plate_num") or ""),
+            "nitrous_remaining": round(float(r.get("nitrous_remaining", 0.0) or 0.0), 3),
             "weight": float(r["weight"]), "hp": float(r["hp"]),
             "rt": float(r["rt"]),
             "et_offset": float(r.get("et_offset", round(float(r["et"]) - float(r["bt"]), 3))),
@@ -839,6 +852,7 @@ class PlayerSim:
         bought: list[dict[str, Any]] = []
         moved: list[dict[str, Any]] = []
         part_purchases: list[dict[str, Any]] = []
+        nitrous_refills: list[dict[str, Any]] = []
         timed_runs = 0
         rent_charged: list[dict[str, Any]] = []
         race_seq = 0
@@ -939,6 +953,26 @@ class PlayerSim:
                     for mv in moved:
                         ledger.record(self.ledger, int(mv["id"]), "location_purchase", -int(mv["price"]), current,
                                       cycle=cycle_now, note="Moved from %s to %s" % (mv["from_name"], mv["to_name"]))
+                    # Repair Shop nitrous refills: bots with a nitrous kit top the bottle up with
+                    # cash at the cycle boundary when they can afford the mock refill price.
+                    for racer in self.racers:
+                        tank = float(racer.get("nitrous_tank", 0.0) or 0.0)
+                        if tank <= 0:
+                            continue
+                        rem = max(0.0, min(tank, float(racer.get("nitrous_remaining", 0.0) or 0.0)))
+                        missing = tank - rem
+                        if missing <= 0.05:
+                            continue
+                        cost, _pts = nitrous.refill_price(missing)
+                        if cost <= 0 or int(racer.get("wallet", 0) or 0) < cost:
+                            continue
+                        rid = int(racer["id"])
+                        racer["wallet"] = int(racer.get("wallet", 0) or 0) - cost
+                        racer["nitrous_remaining"] = round(tank, 3)
+                        ledger.record(self.ledger, rid, "part_purchase", -cost, current, cycle=cycle_now,
+                                      note="Refilled nitrous at the Repair Shop (%.2f lb for $%d)" % (missing, cost))
+                        nitrous_refills.append({"id": rid, "name": str(racer.get("name", "")),
+                                                "lb": round(missing, 2), "price": int(cost)})
                     # Town-shop parts: each bot can buy upgrades from the shop in the town
                     # it now lives in and from shops lower on the ladder, using what is
                     # left after payouts/cars/homes. Each purchase is booked at the shop it
@@ -1048,6 +1082,9 @@ class PlayerSim:
                 log("economy: bots bought %d part(s) for $%d at town shops (%d bots), %d time slip(s) recorded"
                     % (len(part_purchases), sum(int(p["price"]) for p in part_purchases),
                        len({int(p["bot_id"]) for p in part_purchases}), timed_runs))
+            if nitrous_refills:
+                log("economy: bots refilled nitrous: " + ", ".join(
+                    "%s %.2f lb ($%d)" % (x["name"], x["lb"], x["price"]) for x in nitrous_refills))
             if rent_charged:
                 log("economy: rent charged to %d bot(s), total $%d" % (
                     len(rent_charged), sum(int(c["paid"]) for c in rent_charged)))
@@ -1097,9 +1134,14 @@ class PlayerSim:
             log("bot race #%d skipped: %s ($%d) vs %s ($%d) cannot cover $%d stake"
                 % (seq, a["name"], w1_before, b["name"], w2_before, stake))
             return None
-        p1 = economy.race_performance(a, rng)
-        p2 = economy.race_performance(b, rng)
+        p1 = economy.race_performance(a, rng, use_nitrous=True)
+        p2 = economy.race_performance(b, rng, use_nitrous=True)
         win1 = p1["total"] <= p2["total"]
+        for _racer, _perf in ((a, p1), (b, p2)):
+            _used = float(_perf.get("nitrous_used", 0.0) or 0.0)
+            if _used > 0.0:
+                _before = float(_racer.get("nitrous_remaining", 0.0) or 0.0)
+                _racer["nitrous_remaining"] = round(max(0.0, _before - _used), 3)
         sc1_before = max(0, int(a.get("sc", 0)))
         sc2_before = max(0, int(b.get("sc", 0)))
         crowd = max(0, len(lobby_bots) - 2)   # other lobby bots as mock crowd
@@ -1128,6 +1170,8 @@ class PlayerSim:
                 "car_system": str(racer.get("car_system_name", "")),
                 "sc_before": int(sc0), "sc_delta": int(sc1 - sc0), "sc_after": int(sc1),
                 "wallet_before": int(w0), "wallet_delta": int(w1 - w0), "wallet_after": int(w1),
+                "nitrous_used": round(float(perf.get("nitrous_used", 0.0) or 0.0), 2),
+                "nitrous_left": round(float(racer.get("nitrous_remaining", 0.0) or 0.0), 2),
             }
 
         winner, loser = (a, b) if win1 else (b, a)
@@ -1239,9 +1283,14 @@ class PlayerSim:
                     w2 = max(0, int(b.get("wallet", 0)))
                     if not friendly and (w1 < stake or w2 < stake):
                         continue
-                    p1 = economy.race_performance(a, rng)
-                    p2 = economy.race_performance(b, rng)
+                    p1 = economy.race_performance(a, rng, use_nitrous=True)
+                    p2 = economy.race_performance(b, rng, use_nitrous=True)
                     win1 = p1["total"] <= p2["total"]
+                    for _racer, _perf in ((a, p1), (b, p2)):
+                        _used = float(_perf.get("nitrous_used", 0.0) or 0.0)
+                        if _used > 0.0:
+                            _before = float(_racer.get("nitrous_remaining", 0.0) or 0.0)
+                            _racer["nitrous_remaining"] = round(max(0.0, _before - _used), 3)
                     # Track the same wallet movement the real race will apply on copies
                     # (a friendly race moves no cash).
                     if not friendly:
@@ -1635,6 +1684,8 @@ class PlayerSim:
         wallet_changed = False
         cars_changed = False
         queue_changed = False
+        nitrous_changed = False
+        nitrous_used = 0.0
         with self.lock:
             racer = self.by_id.get(rid)
             if racer is None:
@@ -1649,6 +1700,15 @@ class PlayerSim:
                 opp_rt, opp_et, opp_bt = scaled["rt"], scaled["et"], scaled["bt"]
             else:
                 opp_rt, opp_et, opp_bt = racer["rt"], racer["et"], racer["bt"]
+            opp_ts_adj = float(racer.get("ts", 0.0) or 0.0)
+            if heads_up and ctid is None:
+                # A bot with a filled nitrous kit sprays on a heads-up pass: its ET/TS
+                # improves and the pass burns tank fuel (bracket dial-in totals ignore power).
+                adj = economy.nitrous_adjusted(racer, opp_et, opp_ts_adj)
+                if adj["active"]:
+                    opp_et = float(adj["et"])
+                    opp_ts_adj = float(adj["ts"])
+                    nitrous_used = float(adj["used"])
             if heads_up:
                 opp_total = opp_rt + opp_et
             else:
@@ -1667,11 +1727,20 @@ class PlayerSim:
                 win = (not breakout) and (not foul) and (player_total < opp_total)
                 reason = ("breakout" if breakout else "foul/red light" if foul else
                           "win" if win else "slower dial-in total")
+            if nitrous_used > 0.0:
+                before_n = float(racer.get("nitrous_remaining", 0.0) or 0.0)
+                after_n = round(max(0.0, before_n - nitrous_used), 3)
+                racer["nitrous_remaining"] = after_n
+                nitrous_changed = after_n != before_n
             result: dict[str, Any] = {
                 "ok": True, "win": win, "reason": reason, "mode": "heads_up" if heads_up else "bracket",
                 "player_total": round(player_total, 6), "opponent_total": round(opp_total, 6),
                 "opponent_id": opp_id, "opponent_name": opp_name,
+                "opponent_et": round(float(opp_et), 3), "opponent_ts": round(float(opp_ts_adj), 2),
             }
+            if nitrous_used > 0.0:
+                result["opponent_nitrous_used"] = round(nitrous_used, 3)
+                result["opponent_nitrous_left"] = round(float(racer.get("nitrous_remaining", 0.0) or 0.0), 3)
             # Street Credit is scored only when the caller asks for it (Rivals races).
             # Tournament /match calls omit these fields so the simulated racer's SC
             # and the player's SC are untouched, matching the 24/7 tournament reports.
@@ -1745,7 +1814,7 @@ class PlayerSim:
                     queue_changed = True
                 result["rivals_in_queue"] = rid in self.rivals_queue_ids
                 result["rivals_queue_ids"] = [int(x) for x in self.rivals_queue_ids]
-        if sc_changed or wallet_changed or cars_changed or queue_changed:
+        if sc_changed or wallet_changed or cars_changed or queue_changed or nitrous_changed:
             self._save("match " + str(opp_id))
         return result
 

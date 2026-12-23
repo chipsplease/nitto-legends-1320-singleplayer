@@ -2975,7 +2975,15 @@ class RivalsClient:
             if val > 0 and val == val:      # skip NaN
                 wear[key] = val
         race["human_wear"] = wear
-        self.log("RIVALS RD(human) -> et", et, "ts", ts, "rt", race.get("human_rt"), "reported wear", wear)
+        # RD^et^ts^pD..cD^nR^rG^... : fields[11] is nitrous remaining (nR) from RaceEngine.
+        try:
+            nr_val = float(fields[11]) if len(fields) > 11 else None
+        except (TypeError, ValueError):
+            nr_val = None
+        if nr_val is not None and nr_val == nr_val and nr_val >= 0:
+            race["human_nitrous"] = nr_val
+        self.log("RIVALS RD(human) -> et", et, "ts", ts, "rt", race.get("human_rt"), "reported wear", wear,
+                 "nitrous left", race.get("human_nitrous"))
         self.finish_race(race)
 
     def _remove_human_car_locked(self, car_id: int) -> None:
@@ -3052,6 +3060,8 @@ class RivalsClient:
         human_car_id = int(race["human_car"])
         m2 = 0.0
         pink_note = ""
+        bot_et_shown = float(outcome.get("opponent_et", bot.get("et", 0.0)) or 0.0)
+        bot_ts_shown = float(outcome.get("opponent_ts", bot.get("ts", 0.0)) or 0.0)
         with state.lock:
             # Profile W/L tracker for the real local account (every settled Rivals race).
             if win:
@@ -3088,16 +3098,19 @@ class RivalsClient:
             # Persist this race's wear on the car the player drove (if it is still in the garage).
             wear_car = next((c for c in state.cars if int(c.i) == human_car_id), None)
             if wear_car is not None:
-                added_wear = state.apply_race_wear(wear_car, race.get("human_wear"))
-                self.log("RIVALS wear car", human_car_id, "added", added_wear, "now", state.car_wear_values(wear_car))
+                nitrous_used = state.apply_reported_nitrous(wear_car, race.get("human_nitrous"))
+                added_wear = state.apply_race_wear(wear_car, race.get("human_wear"), nitrous_used=nitrous_used)
+                n_after = state.car_nitrous_state(wear_car)
+                self.log("RIVALS wear car", human_car_id, "added", added_wear, "now", state.car_wear_values(wear_car),
+                         "nitrous used", nitrous_used, "left", round(float(n_after["remaining"]), 2))
         m1 = -m2
         wid = human_uid_i if win else bot_uid
         d = (
             f'<result wid="{wid}" r1id="{bot_uid}" r2id="{human_uid_i}" '
             f'r1cid="{int(bot["car_id"])}" r2cid="{human_car_id}" '
             f'rt1="{float(bot["rt"]):.3f}" rt2="{float(human_rt):.3f}" '
-            f'et1="{float(bot["et"]):.3f}" et2="{float(et):.3f}" '
-            f'ts1="{float(bot["ts"]):.2f}" ts2="{float(ts):.2f}" '
+            f'et1="{bot_et_shown:.3f}" et2="{float(et):.3f}" '
+            f'ts1="{bot_ts_shown:.2f}" ts2="{float(ts):.2f}" '
             f'c1="{int(bot_sc_delta)}" c2="{int(human_sc_delta)}" m1="{int(m1)}" m2="{int(m2)}" h1="0" h2="0"/>'
         )
         self.send([("ac", "RW"), ("d", d)])
@@ -3108,6 +3121,9 @@ class RivalsClient:
         if "opponent_cars_after" in outcome:
             bot_wallet_note += (f" | bot cars {outcome.get('opponent_cars_before')} -> "
                                 f"{outcome.get('opponent_cars_after')} (b_delta {outcome.get('opponent_cars_delta', 0)})")
+        if "opponent_nitrous_used" in outcome:
+            bot_wallet_note += (f" | bot nitrous used {outcome.get('opponent_nitrous_used')} lb "
+                                f"(left {outcome.get('opponent_nitrous_left')})")
         if isinstance(outcome.get("rivals_queue_ids"), list):
             queued_after = [int(x) for x in outcome.get("rivals_queue_ids") or []]
             self.log("RIVALS queue after human race ->", bot["name"],

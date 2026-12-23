@@ -56,6 +56,7 @@ import rivals as rivals_mod  # noqa: E402
 _SIM_DIR = HERE.parent / "sim"
 if str(_SIM_DIR) not in sys.path:
     sys.path.insert(0, str(_SIM_DIR))
+import nitrous as nitrous_mod  # noqa: E402
 import plates as plates_mod  # noqa: E402
 import streetcred  # noqa: E402
 import teams as simteams_mod  # noqa: E402
@@ -710,6 +711,7 @@ class GameState:
                 "bn": str(p.get("bn", "")), "mn": str(p.get("mn", p["name"])),
                 "di": int(p.get("di", 0)), "ps": p.get("ps", 0), "cc": str(p.get("cc", "0")),
                 "effects": eff, "desc": str(p.get("desc", "") or ""),
+                "mo": int(p.get("mo", 0) or 0), "repair_title": str(p.get("repair_title", "") or ""),
                 "stock": bool(p.get("stock", False)), "ei": int(p.get("ei", 0) or 0),
                 "spec": dict(spec),
             })
@@ -1402,7 +1404,7 @@ class GameState:
             out.append(
                 f'<p i="{p["id"]}" pi="{p["cat"]}" t="{p["ptype"]}" n="{xml_escape(p["name"])}" p="{p["cash"]}" '
                 f'pp="{p["points"]}" l="{p["lid"]}" b="{p["brand"]}" di="{di}" pdi="{di}" '
-                f'ps="{p.get("ps", 0)}" cc="{p.get("cc", "0")}" pvid="0" mo="0" '
+                f'ps="{p.get("ps", 0)}" cc="{p.get("cc", "0")}" pvid="0" mo="{int(p.get("mo", 0) or 0)}" '
                 f'bn="{xml_escape(p.get("bn", ""))}" mn="{xml_escape(p.get("mn", p["name"]))}"/>'
             )
         return "<parts>" + "".join(out) + "</parts>"
@@ -1421,7 +1423,7 @@ class GameState:
             out.append(
                 f'<p i="{p["id"]}" pi="{p["cat"]}" t="{p["ptype"]}" n="{xml_escape(p["name"])}" p="{p["cash"]}" '
                 f'pp="{p["points"]}" l="{p["lid"]}" b="{p["brand"]}" di="{di}" pdi="{di}" '
-                f'ps="{p.get("ps", 0)}" cc="{p.get("cc", "0")}" pvid="0" mo="0" '
+                f'ps="{p.get("ps", 0)}" cc="{p.get("cc", "0")}" pvid="0" mo="{int(p.get("mo", 0) or 0)}" '
                 f'bn="{xml_escape(p.get("bn", p["name"]))}" mn="{xml_escape(p.get("mn", p["name"]))}"/>'
             )
         return "<parts>" + "".join(out) + "</parts>"
@@ -1576,6 +1578,14 @@ class GameState:
         owned.installed = True
         owned.car_id = car.i
         owned.engine_id = None
+        if int(part.get("cat", 0)) == nitrous_mod.NITROUS_TANK_CAT:
+            tank = float((part.get("effects") or {}).get("nitrous_tank", 0.0) or 0.0)
+            prev_bottle = int(car.extra.get("nitrous_bottle", 0) or 0)
+            if tank > 0:
+                # A bought or different bottle starts full; reinstalling the same bottle keeps its fuel.
+                if from_buy or prev_bottle != int(part["id"]) or "nitrous" not in car.extra:
+                    car.extra["nitrous"] = tank
+                car.extra["nitrous_bottle"] = int(part["id"])
         return self.check_xml(1)
 
     def try_uninstall_locked(self, owned: OwnedPart, car: Car) -> str:
@@ -1626,6 +1636,9 @@ class GameState:
         if car is None:
             code = -6 if parse_int(car_id, -1) in self.impounded else -8
             return self.check_xml(0), self.check_xml(code)
+        if int(part.get("mo", 0) or 0) == 1 and not self.member:
+            log("HTTP buypart members only", pid, part["name"])
+            return self.check_xml(0), self.check_xml(-1)
         if pt == "m":
             # Cash works only at shops in or below the player's home tier.
             if int(part.get("lid", 100)) > self.lid:
@@ -1662,6 +1675,8 @@ class GameState:
         if any(o.part_id == pid and not self.parts_by_id.get(o.part_id, {}).get("stock") for o in self.owned_parts):
             log("HTTP ebep already owned", pid)
             return self.check_xml(0)
+        if int(part.get("mo", 0) or 0) == 1 and not self.member:
+            return self.check_xml(-1)
         if pt not in ("m", "p"):
             return self.check_xml(-2)
         if pt == "m":
@@ -2503,6 +2518,68 @@ class GameState:
 
     # --- Repair Shop and wear ---------------------------------------------------------------
 
+    NITROUS_REFILL_ITEM_ID = 9
+    NITROUS_REFILL_CI = 102
+
+    def car_nitrous_state(self, car: Car | None) -> dict[str, Any]:
+        """Installed nitrous system state for a car; never mutates the saved car.
+
+        A complete system needs one installed nitrous bottle (category 112) and one
+        installed jet/fogger unit (category 103). Missing saved fuel defaults to a full tank.
+        """
+        empty = {"installed": False, "shot": 0.0, "tank": 0.0, "bottles": 0, "remaining": 0.0,
+                 "pct": 0.0, "title": ""}
+        if car is None:
+            return empty
+        tank_part = shot_part = None
+        for owned in self.installed_parts(car.i):
+            p = self.parts_by_id.get(owned.part_id)
+            if not p or p.get("ptype") != "c":
+                continue
+            eff = p.get("effects") or {}
+            if int(p.get("cat", 0)) == nitrous_mod.NITROUS_TANK_CAT and float(eff.get("nitrous_tank", 0.0) or 0.0) > 0:
+                tank_part = p
+            elif int(p.get("cat", 0)) == nitrous_mod.NITROUS_SHOT_CAT and float(eff.get("nitrous_shot", 0.0) or 0.0) > 0:
+                shot_part = p
+        if tank_part is None or shot_part is None:
+            return empty
+        tank = float(tank_part["effects"]["nitrous_tank"])
+        shot = float(shot_part["effects"]["nitrous_shot"])
+        raw = car.extra.get("nitrous")
+        try:
+            remaining = float(raw) if raw is not None else tank
+        except (TypeError, ValueError):
+            remaining = tank
+        if not math.isfinite(remaining):
+            remaining = tank
+        remaining = max(0.0, min(tank, remaining))
+        return {
+            "installed": True, "shot": shot, "tank": tank,
+            "bottles": max(1, int((tank_part.get("effects") or {}).get("nitrous_bottles", 1) or 1)),
+            "remaining": remaining, "pct": (remaining / tank * 100.0) if tank > 0 else 0.0,
+            "title": str(tank_part.get("repair_title") or tank_part.get("name") or "Nitrous Bottle"),
+        }
+
+    def apply_reported_nitrous(self, car: Car | None, reported: Any) -> float:
+        """Store the RaceEngine's reported nitrous remaining after a run.
+
+        Returns the nitrous used (lb) compared with the previously stored amount. Leaves the
+        car unchanged when no complete nitrous system is installed or the report is missing.
+        """
+        st = self.car_nitrous_state(car)
+        if not st["installed"] or car is None:
+            return 0.0
+        try:
+            val = float(reported)
+        except (TypeError, ValueError):
+            return 0.0
+        if not math.isfinite(val) or val < 0:
+            return 0.0
+        before = float(st["remaining"])
+        after = max(0.0, min(before, val, float(st["tank"])))
+        car.extra["nitrous"] = round(after, 3)
+        return round(before - after, 3)
+
     def car_wear_values(self, car: Car | None) -> dict[str, float]:
         """Current wear percentages for a car (0..100); never mutates the saved car."""
         raw = (car.extra.get("wear") if car is not None else None) or {}
@@ -2515,15 +2592,17 @@ class GameState:
             out[k] = max(0.0, min(100.0, v))
         return out
 
-    def race_wear_delta(self, car: Car) -> dict[str, float]:
+    def race_wear_delta(self, car: Car, nitrous_used: float = 0.0) -> dict[str, float]:
         """Mock wear added by one completed race run, scaled by the car's stress:
-        boost pressure, compression and parts torque gain (hpi)."""
+        boost pressure, compression, parts torque gain (hpi) and nitrous sprayed."""
         prof = self.vehicle_profile(car)
         et = int(prof.get("et", 1) or 1)
         boost = max(0, int(prof.get("boost_setting", 0) or 0)) if et in (2, 3) else 0
         comp = max(0.0, float(prof.get("compression", 0.0) or 0.0))
         hpi = max(0.0, float(prof.get("hpi", 0.0) or 0.0))
-        load = min(3.0, 1.0 + 0.04 * boost + 0.6 * comp + 0.8 * hpi)
+        nstate = self.car_nitrous_state(car)
+        nitro_load = nitrous_mod.wear_load(nitrous_used, nstate["shot"]) if nstate["installed"] else 0.0
+        load = min(3.0, 1.0 + 0.04 * boost + 0.6 * comp + 0.8 * hpi + nitro_load)
         return {k: round(v * load, 3) for k, v in WEAR_RACE_BASE.items()}
 
     @staticmethod
@@ -2541,10 +2620,11 @@ class GameState:
                 out[key] = min(100.0, v)
         return out
 
-    def apply_race_wear(self, car: Car, reported: dict[str, float] | None = None) -> dict[str, float]:
+    def apply_race_wear(self, car: Car, reported: dict[str, float] | None = None,
+                        nitrous_used: float = 0.0) -> dict[str, float]:
         """Add one race's mock wear to a car. If the stock RaceEngine reported more wear for
         a part than the mock increment, its larger value is used. Caller holds self.lock."""
-        delta = self.race_wear_delta(car)
+        delta = self.race_wear_delta(car, nitrous_used)
         wear = car.extra.setdefault("wear", {})
         added: dict[str, float] = {}
         for k in WEAR_KEYS:
@@ -2573,6 +2653,13 @@ class GameState:
             cash, pts = self.repair_price(base, dmg)
             items.append({"i": rid, "key": key, "ci": ci, "d": round(dmg, 2), "p": cash,
                           "pp": pts, "n": label})
+        nstate = self.car_nitrous_state(car)
+        if nstate["installed"]:
+            missing = max(0.0, float(nstate["tank"]) - float(nstate["remaining"]))
+            cash, pts = nitrous_mod.refill_price(missing)
+            items.append({"i": self.NITROUS_REFILL_ITEM_ID, "key": "nitrous",
+                          "ci": self.NITROUS_REFILL_CI, "d": round(float(nstate["pct"]), 2),
+                          "p": cash, "pp": pts, "n": nstate["title"]})
         return items
 
     def repair_xml(self, car: Car) -> str:
@@ -2626,8 +2713,14 @@ class GameState:
         wear = car.extra.setdefault("wear", {})
         labels = []
         for it in chosen:
-            wear[it["key"]] = 0.0
-            labels.append(it["key"])
+            if it["key"] == "nitrous":
+                tank = float(self.car_nitrous_state(car)["tank"])
+                if tank > 0:
+                    car.extra["nitrous"] = round(tank, 3)
+                labels.append("nitrous")
+            else:
+                wear[it["key"]] = 0.0
+                labels.append(it["key"])
         log("HTTP repairparts car", car.i, "items", labels, "pt", pt, "charged", charged,
             "money", self.money, "points", self.points)
         return pay, charged
@@ -2902,7 +2995,8 @@ class GameState:
 
     EFFECT_KEYS = ("torque_pct", "redline_add", "weight_lb", "grip_add", "stick_add", "disp_add",
                    "compression", "air_flow_add", "fuel_flow_add", "turbo_flow", "max_psi", "default_psi", "air_hpi",
-                   "piston_dur", "rod_dur", "valve_dur", "gasket_dur", "block_dur")
+                   "piston_dur", "rod_dur", "valve_dur", "gasket_dur", "block_dur",
+                   "nitrous_tank", "nitrous_shot", "nitrous_bottles")
 
     def gear_spec(self, model: dict[str, Any]) -> dict[str, Any]:
         """Stock gear ratios for an engine XML: f..k = grs[1..6] (0 = no such gear), l = final drive.
@@ -3260,6 +3354,7 @@ class GameState:
     def engine_xml(self, car: Car | None = None) -> str:
         """Engine setup XML for RaceEngine.startRace() (practice, dyno) / getOneCarEngineCB()."""
         prof = self.vehicle_profile(car)
+        nstate = self.car_nitrous_state(car)
         d = prof["durability"]
         wear = prof["wear"]
         gears = prof["gears"]
@@ -3271,7 +3366,10 @@ class GameState:
             "e": str(prof["boost_setting"]), "d": prof["boost_type"],
             "f": f"{gears[0]:g}", "g": f"{gears[1]:g}", "h": f"{gears[2]:g}",
             "i": f"{gears[3]:g}", "j": f"{gears[4]:g}", "k": f"{gears[5]:g}", "l": f"{prof['final']:g}",
-            "q": "0", "m": "0", "t": "0", "u": str(prof["max_boost"]),
+            "q": str(int(round(nstate["shot"]))) if nstate["installed"] else "0",
+            "m": f"{nstate['remaining']:.2f}" if nstate["installed"] else "0",
+            "t": f"{nstate['tank']:g}" if nstate["installed"] else "0",
+            "u": str(prof["max_boost"]),
             "w": f"{prof['airhpi']:.4f}", "x": f"{prof['turbo_flow']:.2f}",
             "y": f"{prof['fuel_limit']:.2f}", "z": f"{prof['z_limit']:.2f}",
             "aa": str(prof["cyl"]), "ab": str(prof["cyl"] * 4), "ac": f"{prof['compression']:.3f}", "ad": str(prof["chip"]),
@@ -4904,11 +5002,13 @@ class GameState:
                 # Stock RaceEngine telemetry (pd/vd/rd/hd/bd/od/fd/cd) plus the mock per-race wear.
                 wear_car = self.find_car(run.get("acid")) if run.get("acid") else None
                 if wear_car is not None:
+                    nitrous_used = self.apply_reported_nitrous(wear_car, p("nr"))
                     added = self.apply_race_wear(wear_car, self.reported_wear({
                         "pd": p("pd"), "vd": p("vd"), "rd": p("rd"), "hd": p("hd"), "bd": p("bd"),
                         "od": p("od"), "fd": p("fd"), "cd": p("cd"),
-                    }))
-                    log("HTTP ctst wear car", wear_car.i, "added", added, "now", self.car_wear_values(wear_car))
+                    }), nitrous_used=nitrous_used)
+                    log("HTTP ctst wear car", wear_car.i, "added", added, "now", self.car_wear_values(wear_car),
+                        "nitrous used", nitrous_used)
                 if win:
                     self.wins = max(0, int(getattr(self, "wins", 0))) + 1
                     run["rounds_won"] = int(run.get("rounds_won", 0)) + 1

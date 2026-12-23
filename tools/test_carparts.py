@@ -26,6 +26,7 @@ sys.path.insert(0, str(ROOT / "sim"))
 import carparts  # noqa: E402
 import economy  # noqa: E402
 import ledger  # noqa: E402
+import nitrous  # noqa: E402
 import playersim  # noqa: E402
 
 FAILS: list[str] = []
@@ -69,13 +70,13 @@ def find_part(name_fragment: str) -> dict:
 
 
 # ------------------------------------------------------------ catalog + town shops
-check(CATALOG["loaded"] is True and len(CATALOG["parts"]) == 96 and len(CATALOG["categories"]) == 54
+check(CATALOG["loaded"] is True and len(CATALOG["parts"]) == 109 and len(CATALOG["categories"]) == 56
       and CATALOG["systems"][2] == [87, 86, 61, 62] and CATALOG["systems"][3] == [81, 82],
-      f"mock parts catalog loads 96 parts, 54 categories and the client FI system lists: {len(CATALOG['parts'])} parts")
+      f"mock parts catalog loads 109 parts, 56 categories and the client FI system lists: {len(CATALOG['parts'])} parts")
 stock = {town: carparts.town_shop_stock_ids(CATALOG, town) for town in TOWNS}
-check([len(stock[t]) for t in (100, 200, 300, 400, 500)] == [39, 47, 66, 74, 82]
+check([len(stock[t]) for t in (100, 200, 300, 400, 500)] == [39, 47, 71, 86, 95]
       and all(stock[a] < stock[b] for a, b in ((100, 200), (200, 300), (300, 400), (400, 500))),
-      f"town shop stock grows up the ladder (39/47/66/74/82 parts): {[len(stock[t]) for t in sorted(stock)]}")
+      f"town shop stock grows up the ladder (39/47/71/86/95 parts): {[len(stock[t]) for t in sorted(stock)]}")
 check(all(not CATALOG["parts"][pid]["stock"] and CATALOG["parts"][pid]["ptype"] in ("c", "e")
           for ids in stock.values() for pid in ids),
       "town shops never stock factory internals or crate engines (type m); only car/engine parts")
@@ -241,10 +242,17 @@ new_kits = [c for c in cands_newburge if c["kind"] == "kit"]
 check(len(new_kits) == 1 and new_kits[0]["system"] == 3 and set(new_kits[0]["part_ids"]) == {sc_roots["id"], sc_pulley6["id"]}
       and new_kits[0]["cost"] == sc_roots["cash"] + sc_pulley6["cash"],
       f"Newburge offers the complete Roots supercharger kit (${new_kits[0]['cost'] if new_kits else '?'})")
-creek_kits = {c["system"]: c for c in cands_creek if c["kind"] == "kit"}
+creek_kits = {c["system"]: c for c in cands_creek if c["kind"] == "kit" and not c.get("is_nitrous")}
+creek_nitro_kits = [c for c in cands_creek if c["kind"] == "nitrous" and c.get("is_nitrous")]
 check(set(creek_kits) == {2, 3} and len(creek_kits[2]["part_ids"]) == 4 and creek_kits[2]["cost"] == 5860
       and set(creek_kits[2]["part_ids"]) == {turbo_j["id"], turbo_intercooler["id"], turbo_manifold["id"], turbo_wg["id"]},
       f"Creekside offers complete turbo (4 parts, ${creek_kits.get(2, {}).get('cost')}) and supercharger kits")
+check(len(creek_nitro_kits) == 6
+      and all(set(c["part_ids"]) in ({11201, 10301}, {11201, 10304}, {11202, 10301}, {11202, 10304}, {11203, 10301}, {11203, 10304})
+              for c in creek_nitro_kits)
+      and all(c["cost"] == sum(CATALOG["parts"][pid]["cash"] for pid in c["part_ids"]) for c in creek_nitro_kits)
+      and all(not any(CATALOG["parts"][pid]["id"] == 10303 for pid in c["part_ids"]) for c in cands_creek),
+      "Creekside offers 6 complete nitrous kits (3 carbon bottles x 2 150-shot jets) and none of the Diamond-only 250 shot")
 check(not any(CATALOG["parts"][pid]["ptype"] == "m" for cs in (cands_toreno, cands_newburge, cands_creek) for c in cs for pid in c["part_ids"])
       and all(any(float(v) != 0.0 for v in CATALOG["parts"][pid]["effects"].values()) for c in cands_toreno for pid in c["part_ids"]),
       "bots never get crate engines or zero-effect cosmetic parts as upgrade candidates")
@@ -555,7 +563,7 @@ try:
     old_state = playersim.PlayerSim(now_fn=lambda: 1_700_000_000.0).export_state()
     for r in old_state["config"]["racers"]:
         for key in ("stock_weight", "stock_hp", "stock_rt", "stock_et_offset", "car_system", "car_system_name",
-                    "build_bias", "parts_fitted", "parts_spare", "parts_history"):
+                    "build_bias", "parts_fitted", "parts_spare", "parts_history", "nitrous_remaining"):
             r.pop(key, None)
     old_state["ledger"].pop("times", None)
     old_state["ledger"].pop("timing_seq", None)
@@ -580,6 +588,133 @@ try:
           "the loaded old save is rewritten in the new format with stock bases, parts fields and a timing block")
 finally:
     shutil.rmtree(tmp, ignore_errors=True)
+
+# ------------------------------------------------------------ Nitrous for simulated players
+BOTTLE10, JET150 = 11201, 10301
+_, n2o_creek = candidate_costs(fresh_racer(5009, 100000), 300)
+n2o_kits = [c for c in n2o_creek if c.get("is_nitrous")]
+check(len(n2o_kits) == 6 and all(c["kind"] == "nitrous" and c["system"] == 1 for c in n2o_kits)
+      and all(any(CATALOG["parts"][pid]["cat"] == 112 for pid in c["part_ids"])
+              and any(CATALOG["parts"][pid]["cat"] == 103 for pid in c["part_ids"]) for c in n2o_kits)
+      and all(c["et_gain"] > 1.5 and c["hp_gain"] > 60 and not c["remove_cats"] for c in n2o_kits),
+      f"bots see 6 complete nitrous kits at Creekside, each bottle + jets/fogger scoring a big ET/HP gain: {[(c['cost'], c['et_gain']) for c in n2o_kits[:3]]}")
+kit10_150 = next(c for c in n2o_kits if set(c["part_ids"]) == {BOTTLE10, JET150})
+n2o_r = fresh_racer(5003, 100000, 300)
+base_eff = carparts.effective_stats(carparts.compute_car_stats(
+    n2o_r["stock_weight"], n2o_r["stock_hp"], n2o_r["stock_rt"], n2o_r["stock_et_offset"], [], CATALOG))
+n2o_bought = carparts._apply_candidate(n2o_r, kit10_150, CATALOG, 300, "Creekside", 9000.0, 9)
+check(sorted(p["part_id"] for p in n2o_r["parts_fitted"]) == sorted([BOTTLE10, JET150])
+      and n2o_r["nitrous_tank"] == 10.0 and n2o_r["nitrous_shot"] == 150.0 and n2o_r["nitrous_remaining"] == 10.0
+      and n2o_r["parts_history"][-1]["kit"] is True
+      and all(p["kit_label"].startswith("Nitrous kit:") for p in n2o_bought)
+      and carparts.effective_stats(carparts.compute_car_stats(
+          n2o_r["stock_weight"], n2o_r["stock_hp"], n2o_r["stock_rt"], n2o_r["stock_et_offset"],
+          carparts.normalize_fitted(n2o_r["parts_fitted"], CATALOG), CATALOG))["et"] < base_eff["et"],
+      "installing a nitrous kit fits both components, fills the bottle and counts as a big effective upgrade")
+
+# Natural bot shopping path: a rich Creekside spender chooses the turbo kit + nitrous kit itself.
+shop_r = fresh_racer(5003, 100000, 300)
+shop_rng = random.Random("n2o-buy-0")
+shop_res = carparts.buy_parts_for_bot(shop_r, CATALOG, 300, "Creekside", 9000.0, 9, shop_rng, max_parts=2)
+shop_cats = [p["cat"] for p in shop_res["purchases"]]
+check(112 in shop_cats and 103 in shop_cats and shop_r["nitrous_tank"] > 0 and shop_r["nitrous_shot"] > 0
+      and shop_r["nitrous_remaining"] == shop_r["nitrous_tank"]
+      and shop_res["spent"] == sum(p["price"] for p in shop_res["purchases"])
+      and shop_r["wallet"] == 100000 - shop_res["spent"]
+      and any("Nitrous kit" in p["kit_label"] for p in shop_res["purchases"]),
+      f"a bot with cash at Creekside buys a nitrous kit through the normal town-shop loop: {[(p['name'], p['price']) for p in shop_res['purchases']]}")
+# Other towns do not offer nitrous kits to bots: no Toreno/Newburge candidates.
+_, n2o_toreno = candidate_costs(fresh_racer(5009, 100000), 100)
+_, n2o_newburge = candidate_costs(fresh_racer(5009, 100000), 200)
+check(not any(c.get("is_nitrous") for c in n2o_toreno + n2o_newburge),
+      "Toreno and Newburge bots have no nitrous candidates (nitrous starts at Creekside in the mock catalog)")
+
+# Race use: one heads-up pass burns the bottle and improves ET/TS; an empty bottle does nothing.
+perf_off = economy.race_performance(shop_r, random.Random(7), use_nitrous=False)
+perf_on = economy.race_performance(shop_r, random.Random(7), use_nitrous=True)
+check(perf_off["nitrous_active"] is False and perf_on["nitrous_active"] is True
+      and perf_on["et"] < perf_off["et"] - 0.5 and perf_on["ts"] > perf_off["ts"] + 3.0
+      and perf_on["nitrous_used"] > 0.0 and perf_off["nitrous_used"] == 0.0,
+      f"a bot nitrous pass improves ET and trap speed and reports fuel use: {perf_off['et']}->{perf_on['et']} used {perf_on['nitrous_used']} lb")
+shop_r["nitrous_remaining"] = 0.0
+perf_empty = economy.race_performance(shop_r, random.Random(7), use_nitrous=True)
+check(perf_empty["nitrous_active"] is False and perf_empty["nitrous_used"] == 0.0
+      and perf_empty["et"] == perf_off["et"] and perf_empty["ts"] == perf_off["ts"],
+      "an empty nitrous bottle gives no bot ET/TS bonus")
+shop_r["nitrous_remaining"] = 4.0
+adj_half = economy.nitrous_adjusted(shop_r, shop_r["et"], shop_r["ts"])
+check(adj_half["active"] and adj_half["used"] == 4.0 and 0.0 < shop_r["et"] - adj_half["et"] < 1.4,
+      f"a partly filled bottle covers only its remaining 4 lb and gives a smaller ET gain ({(shop_r['et'] - adj_half['et']):.3f} s)")
+
+tmp2 = Path(tempfile.mkdtemp(prefix="nitto_n2o_bot_"))
+try:
+    clock_n = [3_000_000.0]
+    sim_n = playersim.PlayerSim(save_path=tmp2 / "playersim.json", now_fn=lambda: clock_n[0], buy_parts=False)
+    with sim_n.lock:
+        for rid in (5001, 5004):
+            r = sim_n.by_id[rid]
+            fit_parts(r, [BOTTLE10, JET150], cycle=1)
+            r["location_id"] = 300
+            r["wallet"] = 1000
+        # Park the two bots in a 2-bot Rivals lobby queue for the current cycle.
+        cyc_n = sim_n.economy_cycle + 1
+        sim_n.activity_cycle = cyc_n
+        sim_n.activities = {rid: ("rivals" if rid in (5001, 5004) else "tournament") for rid in sim_n.by_id}
+        sim_n.rivals_queue_cycle = cyc_n
+        sim_n.rivals_queue_ids = [5001, 5004]
+        sim_n.bot_race_at = clock_n[0] + 3600.0
+        ev = sim_n._run_bot_race_locked(clock_n[0], 1)
+        r1, r2 = sim_n.by_id[5001], sim_n.by_id[5004]
+        check(ev is not None and ev["r1"]["nitrous_used"] > 0 and ev["r2"]["nitrous_used"] > 0
+              and ev["r1"]["nitrous_left"] == 0.0 and ev["r2"]["nitrous_left"] == 0.0
+              and r1["nitrous_remaining"] == 0.0 and r2["nitrous_remaining"] == 0.0,
+              f"an actual simulated Rivals race burns both bots' nitrous bottles: {ev['r1']['nitrous_used']} / {ev['r2']['nitrous_used']} lb")
+        ev2 = sim_n._run_bot_race_locked(clock_n[0] + 1.0, 2)
+        check(ev2 is not None and ev2["r1"]["nitrous_used"] == 0.0 and ev2["r2"]["nitrous_used"] == 0.0,
+              "the next race is run without nitrous while the bottles are empty")
+
+        # Human Rivals heads-up race: the bot uses nitrous and burns fuel; bracket mode leaves it alone.
+        fit_parts(r1, [BOTTLE10, JET150], cycle=2)
+        r1["nitrous_remaining"] = 10.0
+        base_et = float(r1["et"])
+        res_hu = sim_n.match({"opponent_id": 5001, "mode": "heads_up", "player_rt": 0.5, "player_et": 15.0})
+        check(res_hu.get("opponent_et", 99.0) < base_et - 1.0 and res_hu.get("opponent_nitrous_used", 0.0) > 0.0
+              and res_hu.get("opponent_nitrous_left", 99.0) < 10.0 and r1["nitrous_remaining"] < 10.0,
+              f"a bot sprays nitrous in a heads-up race vs a human and uses fuel: ET {base_et} -> {res_hu.get('opponent_et')}, left {r1['nitrous_remaining']}")
+        left_before = float(r1["nitrous_remaining"])
+        et_before = float(r1["et"])
+        res_br = sim_n.match({"opponent_id": 5001, "mode": "bracket", "player_rt": 0.5, "player_et": 12.5,
+                              "player_bt": 12.5, "street_cred": False})
+        check(res_br.get("opponent_et") == et_before and res_br.get("opponent_nitrous_used") is None
+              and r1["nitrous_remaining"] == left_before,
+              "a bracket race does not spray nitrous or burn bot fuel")
+
+        # Cycle boundary: the empty bottles are refilled at the Repair Shop for $40 each (10 lb x $4).
+        sim_n._save("before refill test")
+        saved_before = {r["id"]: int(r["wallet"]) for r in sim_n.racers}
+        clock_n[0] += 361.0
+        sim_n.tick(clock_n[0])
+        r1, r2 = sim_n.by_id[5001], sim_n.by_id[5004]
+        refill_notes = [ev for ev in sim_n.ledger["recent"]
+                        if "Refilled nitrous at the Repair Shop" in str(ev.get("note", ""))
+                        and int(ev.get("bot_id", 0)) in (5001, 5004)]
+        check(r1["nitrous_remaining"] == 10.0 and r2["nitrous_remaining"] == 10.0
+              and len(refill_notes) == 2 and all(int(ev["amount"]) == -40 for ev in refill_notes)
+              and r1["wallet"] < saved_before[5001] and r2["wallet"] < saved_before[5004],
+              f"bots refill empty 10 lb nitrous bottles at the boundary for $40 each: wallet {saved_before[5001]}->{r1['wallet']} / {saved_before[5004]}->{r2['wallet']}")
+
+        # Persistence: nitrous fuel and kit parts survive a save/load restart.
+        r1["nitrous_remaining"] = 4.5
+        sim_n._save("n2o persistence test")
+        clock_n[0] += 10.0
+        sim_n2 = playersim.PlayerSim(save_path=tmp2 / "playersim.json", now_fn=lambda: clock_n[0], buy_parts=False)
+        loaded1 = sim_n2.by_id[5001]
+        check(sim_n2.loaded_from_save and loaded1["nitrous_tank"] == 10.0 and loaded1["nitrous_shot"] == 150.0
+              and loaded1["nitrous_remaining"] == 4.5
+              and sorted(p["part_id"] for p in loaded1["parts_fitted"]) == sorted([BOTTLE10, JET150]),
+              f"a reloaded bot keeps its nitrous kit and 4.5 lb remaining fuel: {loaded1['nitrous_remaining']}")
+finally:
+    shutil.rmtree(tmp2, ignore_errors=True)
 
 if FAILS:
     print(f"\nCAR PARTS FAILED: {len(FAILS)} problem(s)")

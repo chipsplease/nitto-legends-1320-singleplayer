@@ -35,6 +35,7 @@ from pathlib import Path
 from typing import Any
 
 import economy
+import nitrous
 
 HERE = Path(__file__).resolve().parent
 ROOT = HERE.parent
@@ -76,7 +77,8 @@ WINDOW_SHOP_CHANCE = 0.10
 THRIFT_RESERVE_CHANCE = 0.15
 
 EFFECT_KEYS = ("torque_pct", "air_flow_add", "fuel_flow_add", "redline_add", "compression", "weight_lb",
-               "disp_add", "air_hpi", "turbo_flow", "max_psi", "default_psi", "grip_add", "stick_add")
+               "disp_add", "air_hpi", "turbo_flow", "max_psi", "default_psi", "grip_add", "stick_add",
+               "nitrous_tank", "nitrous_shot", "nitrous_bottles")
 
 
 def _float(value: Any, default: float = 0.0) -> float:
@@ -441,13 +443,36 @@ def compute_car_stats(stock_weight: float, stock_hp: float, stock_rt: float, sto
     et_offset = round(max(0.03, stock_et_offset * (1.0 - traction)), 3)
     et = round(bt + et_offset, 3)
     rt = round(stock_rt, 3)
+    # Nitrous: a complete bottle (category 112) + jets/fogger (category 103) adds a mock shot
+    # when the bottle has fuel. Candidate scoring assumes a full bottle; race use is per tank.
+    n_shot = round(eff["nitrous_shot"], 2) if eff["nitrous_tank"] > 0 and eff["nitrous_shot"] > 0 else 0.0
+    n_tank = round(eff["nitrous_tank"], 2) if n_shot > 0 else 0.0
+    n_bottles = max(1, int(round(eff["nitrous_bottles"]))) if n_tank > 0 else 0
+    if n_shot > 0:
+        boosted = nitrous.boost_stats(weight, hp, et_offset, n_shot, 1.0)
+        hp_n, et_n, ts_n = boosted["hp"], boosted["et"], boosted["ts"]
+    else:
+        hp_n, et_n, ts_n = hp, et, ts
     return {
         "weight": round(weight, 2), "hp": hp, "rt": rt, "et_offset": et_offset,
         "bt": bt, "et": et, "ts": ts, "total": round(rt + et - bt, 3),
         "heads_up_total": round(rt + et, 3), "system": system,
         "system_name": SYSTEM_LABELS.get(system, "NA / headers"),
         "power_mult": round(power_mult, 4), "traction": round(traction, 4), "effects": eff,
+        "nitrous_shot": n_shot, "nitrous_tank": n_tank, "nitrous_bottles": n_bottles,
+        "hp_nitrous": round(hp_n, 2), "et_nitrous": round(et_n, 3), "ts_nitrous": round(ts_n, 2),
     }
+
+
+def effective_stats(stats: dict[str, Any]) -> dict[str, Any]:
+    """Stats as a bot would run them with a full nitrous bottle (used for upgrade scoring)."""
+    if float(stats.get("nitrous_shot", 0.0) or 0.0) > 0 and float(stats.get("nitrous_tank", 0.0) or 0.0) > 0:
+        out = dict(stats)
+        out["hp"] = stats.get("hp_nitrous", stats.get("hp", 0.0))
+        out["et"] = stats.get("et_nitrous", stats.get("et", 0.0))
+        out["ts"] = stats.get("ts_nitrous", stats.get("ts", 0.0))
+        return out
+    return stats
 
 
 def apply_stats_to_racer(racer: dict[str, Any], catalog: dict[str, Any]) -> dict[str, Any]:
@@ -457,6 +482,8 @@ def apply_stats_to_racer(racer: dict[str, Any], catalog: dict[str, Any]) -> dict
     stock_hp = _float(racer.get("stock_hp", racer.get("hp", 150.0)), 150.0)
     stock_rt = _float(racer.get("stock_rt", racer.get("rt", 0.6)), 0.6)
     stock_et_offset = _float(racer.get("stock_et_offset", racer.get("et_offset", 0.2)), 0.2)
+    old_tank = _float(racer.get("nitrous_tank", 0.0))
+    old_remaining = racer.get("nitrous_remaining")
     stats = compute_car_stats(stock_weight, stock_hp, stock_rt, stock_et_offset, fitted, catalog)
     racer["parts_fitted"] = fitted
     racer["stock_weight"] = stock_weight
@@ -468,6 +495,17 @@ def apply_stats_to_racer(racer: dict[str, Any], catalog: dict[str, Any]) -> dict
     racer["total"] = stats["total"]
     racer["car_system"] = stats["system"]
     racer["car_system_name"] = stats["system_name"]
+    new_tank = _float(stats.get("nitrous_tank", 0.0))
+    racer["nitrous_shot"] = _float(stats.get("nitrous_shot", 0.0))
+    racer["nitrous_tank"] = new_tank
+    racer["nitrous_bottles"] = _int(stats.get("nitrous_bottles", 0))
+    if new_tank <= 0:
+        racer["nitrous_remaining"] = 0.0
+    elif old_tank != new_tank or old_remaining is None:
+        # A new or different bottle arrives full.
+        racer["nitrous_remaining"] = round(new_tank, 3)
+    else:
+        racer["nitrous_remaining"] = round(max(0.0, min(new_tank, _float(old_remaining, new_tank))), 3)
     return stats
 
 
@@ -522,9 +560,11 @@ def _candidate(racer: dict[str, Any], catalog: dict[str, Any], cur_stats: dict[s
                                   racer.get("stock_rt", racer.get("rt", 0.6)),
                                   racer.get("stock_et_offset", racer.get("et_offset", 0.2)),
                                   new_fitted, catalog)
-    et_gain = float(cur_stats["et"]) - float(new_stats["et"])
-    ts_gain = float(new_stats["ts"]) - float(cur_stats["ts"])
-    hp_gain = float(new_stats["hp"]) - float(cur_stats["hp"])
+    cur_eff = effective_stats(cur_stats)
+    new_eff = effective_stats(new_stats)
+    et_gain = float(cur_eff["et"]) - float(new_eff["et"])
+    ts_gain = float(new_eff["ts"]) - float(cur_eff["ts"])
+    hp_gain = float(new_eff["hp"]) - float(cur_eff["hp"])
     # Grip-only parts (tires, wheels, springs) lower ET without adding power or
     # trap speed, so an ET improvement alone is enough to make a part an upgrade.
     if et_gain < 0.002:
@@ -547,6 +587,7 @@ def _candidate(racer: dict[str, Any], catalog: dict[str, Any], cur_stats: dict[s
                       + max(0.0, _float(eff.get("air_hpi"))) * 150.0)
         launch_sig += max(0.0, _float(eff.get("grip_add"))) * 100.0 + max(0.0, _float(eff.get("stick_add"))) * 0.35
         light_sig += max(0.0, -_float(eff.get("weight_lb"))) * 0.45
+        power_sig += max(0.0, _float(eff.get("nitrous_shot"))) * 1.2
     total_sig = power_sig + launch_sig + light_sig + 1.0
     if bias == "power":
         bias_mult = 1.05 + 0.55 * power_sig / total_sig
@@ -562,7 +603,11 @@ def _candidate(racer: dict[str, Any], catalog: dict[str, Any], cur_stats: dict[s
     names = [str(p["name"]) for p in new_parts]
     actual_system = int(new_stats.get("system", 1) or 1)
     sys_name = SYSTEM_LABELS.get(actual_system, "NA / headers")
-    if kind == "kit":
+    is_nitrous = any(_int(p.get("cat")) in (nitrous.NITROUS_TANK_CAT, nitrous.NITROUS_SHOT_CAT)
+                     for p in new_parts)
+    if kind == "nitrous":
+        label = "Nitrous kit: %s" % " + ".join(names)
+    elif kind == "kit":
         label = "%s kit: %s" % (sys_name, " + ".join(names))
     else:
         label = names[0]
@@ -572,6 +617,7 @@ def _candidate(racer: dict[str, Any], catalog: dict[str, Any], cur_stats: dict[s
         "remove_cats": replace_cats | removed_cats, "price": price, "cost": price,
         "new_fitted": new_fitted, "new_stats": new_stats, "et_gain": round(et_gain, 4),
         "ts_gain": round(ts_gain, 3), "hp_gain": round(hp_gain, 2), "score": round(score, 4),
+        "is_nitrous": bool(is_nitrous),
     }
 
 
@@ -659,6 +705,21 @@ def upgrade_candidates(racer: dict[str, Any], catalog: dict[str, Any], town_id: 
                               "kit", sysid, replace_cats=replace)
             if cand is not None:
                 candidates.append(cand)
+
+    # Complete nitrous kits (bottle + jets/fogger) when neither component is fitted yet.
+    # If one component is already fitted, the single-part loop above can add the other.
+    if nitrous.NITROUS_TANK_CAT not in cur_map and nitrous.NITROUS_SHOT_CAT not in cur_map:
+        tanks = [p for p in shop_parts
+                 if _int(p["cat"]) == nitrous.NITROUS_TANK_CAT and _int(p["id"]) not in owned
+                 and not p.get("stock")]
+        shots = [p for p in shop_parts
+                 if _int(p["cat"]) == nitrous.NITROUS_SHOT_CAT and _int(p["id"]) not in owned
+                 and not p.get("stock")]
+        for tank, jet in itertools.product(tanks, shots):
+            cand = _candidate(racer, catalog, cur_stats, cur_map, [tank, jet], bias, rng,
+                              "nitrous", system)
+            if cand is not None:
+                candidates.append(cand)
     return candidates
 
 
@@ -695,8 +756,14 @@ def _apply_candidate(racer: dict[str, Any], cand: dict[str, Any], catalog: dict[
     new_names = list(cand["names"])
     new_ids = list(cand["part_ids"])
     action = "replaced" if removed else "installed"
-    reason = ("Switched to complete %s kit" % cand["system_name"]) if cand["kind"] == "kit" else (
-        "Upgraded with %s" % ", ".join(new_names))
+    is_nitro = bool(cand.get("is_nitrous"))
+    is_kit = cand["kind"] in ("kit", "nitrous")
+    if cand["kind"] == "nitrous":
+        reason = "Installed %s" % cand["label"]
+    elif cand["kind"] == "kit":
+        reason = "Switched to complete %s kit" % cand["system_name"]
+    else:
+        reason = "Upgraded with %s" % ", ".join(new_names)
     spares = list(racer.get("parts_spare") or [])
     for item in removed:
         spare = dict(item)
@@ -726,7 +793,7 @@ def _apply_candidate(racer: dict[str, Any], cand: dict[str, Any], catalog: dict[
             item.update({
                 "bought_at": float(now), "bought_cycle": int(cycle), "town_id": sid,
                 "town_name": sname, "system": str(cand["system_name"]),
-                "kit": bool(cand["kind"] == "kit"),
+                "kit": bool(is_kit),
             })
     racer["parts_fitted"] = now_fitted
 
@@ -750,7 +817,7 @@ def _apply_candidate(racer: dict[str, Any], cand: dict[str, Any], catalog: dict[
             "cat_name": str(part.get("cat_name", "")), "price": price,
             "town_id": shop_id, "town_name": shop_name,
             "shop_name": "%s Parts Shop" % shop_name if shop_name else "Town Parts Shop",
-            "system": str(cand["system_name"]), "kit": bool(cand["kind"] == "kit"),
+            "system": str(cand["system_name"]), "kit": bool(is_kit),
             "old_parts": old_for_event,
             "note": ("Bought %s for $%d at %s%s" % (part["name"], price, shop_label, note_tail)),
         }
@@ -761,10 +828,10 @@ def _apply_candidate(racer: dict[str, Any], cand: dict[str, Any], catalog: dict[
             "cat": _int(part["cat"]), "cat_name": str(part.get("cat_name", "")),
             "price": int(price), "town_id": shop_id, "town_name": shop_name,
             "shop_name": "%s Parts Shop" % shop_name if shop_name else "Town Parts Shop",
-            "system": str(cand["system_name"]), "kit": bool(cand["kind"] == "kit"),
+            "system": str(cand["system_name"]), "kit": bool(is_kit),
             "action": action, "swapped_out": [o["name"] for o in old_summary] if idx == 0 else [],
             "at": float(now), "cycle": int(cycle), "old_parts": old_for_event,
-            "kit_label": str(cand["system_name"]) if cand["kind"] == "kit" else "",
+            "kit_label": (str(cand["label"]) if is_nitro else str(cand["system_name"])) if is_kit else "",
         })
     if len(history) > MAX_HISTORY_TRACKED:
         history = history[-MAX_HISTORY_TRACKED:]

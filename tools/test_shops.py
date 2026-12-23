@@ -15,6 +15,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT / "mock"))
 
+import rivals  # noqa: E402
 import server  # noqa: E402
 
 FAILS: list[str] = []
@@ -105,8 +106,8 @@ check("Shadow 18in Alloy" in models_visible(parts_xml, 14, "Nitto", 200),
 
 # The generic parts catalog is untouched and now also carries bn/mn.
 all_parts = prop(call(g, "getallparts", acid=1, m=0), "d")
-check(all_parts.count("<p ") == 88 and all('bn="' in n for n in re.findall(r"<p ([^>]*)/>", all_parts)),
-      "getallparts still lists all 88 sellable parts and every part has bn/mn attributes")
+check(all_parts.count("<p ") == 101 and all('bn="' in n for n in re.findall(r"<p ([^>]*)/>", all_parts)),
+      "getallparts lists all 101 sellable parts and every part has bn/mn attributes")
 
 # Buy a wheel with cash: installs on the selected car; a later wheel swap leaves the old one as a spare.
 g = server.GameState()
@@ -519,6 +520,163 @@ check(legacy_x.attrib["i"] == "90004" and legacy_x.attrib["pi"] == str(nora["pla
 moved = dict(legacy, plate_id=nora["plate_id"], plate_num=nora["plate_num"], location_id=500)
 check(gsp.ct_car_xml(moved).count(f'pi="{nora["plate_id"]}" pn="{nora["plate_num"]}"') == 1,
       "a stored racer plate stays on the car even after the bot moves to another town")
+
+# ---------------------------------------------------- Nitrous: catalog, human racing and Repair Shop refill
+gnit = server.GameState()
+check(gnit.parts_by_id[11201]["cash"] == 315 and gnit.parts_by_id[11201]["lid"] == 300
+      and gnit.parts_by_id[11201]["points"] == 3 and gnit.parts_by_id[11201]["effects"]["nitrous_tank"] == 10.0
+      and gnit.parts_by_id[10303]["cash"] == 967 and gnit.parts_by_id[10303]["lid"] == 500
+      and gnit.parts_by_id[10303].get("mo") == 1 and gnit.parts_by_id[10303]["effects"]["nitrous_shot"] == 250.0,
+      "nitrous catalog carries the sourced prices/towns (Formuline 10lb $315 Creekside; Gasman 250 Shot $967 Diamond members-only)")
+check(gnit.part_cats_by_id[112]["name"] == "Nitrous Bottles" and gnit.part_cats_by_id[103]["name"] == "Jets & Nitrous Core"
+      and gnit.part_cats_by_id[112]["group"] == 902 and gnit.part_cats_by_id[103]["group"] == 902
+      and len([p for p in gnit.parts_catalog if p["cat"] in (112, 103)]) == 13,
+      "13 nitrous parts live in the two Forced Induction categories (8 bottles + 5 jets/foggers)")
+nx = gnit.parts_catalog_xml()
+check('i="11201"' in nx and 'pi="112"' in nx and 't="c"' in nx and 'pi="103"' in nx,
+      "getallparts lists nitrous bottles and jets as normal car parts")
+check('mo="1"' in re.search(r'<p i="10303"[^>]*/>', nx).group(0)
+      and 'mo="0"' in re.search(r'<p i="11201"[^>]*/>', nx).group(0),
+      "getallparts sends mo=1 for the members-only 250 Shot Fogger")
+
+# Tier gating and members-only purchase checks.
+gtier = server.GameState()
+_gtier_money = gtier.money
+r = call(gtier, "buypart", acid=1, pid=11201, pt="m", pvid="", c="")
+check('s="-5"' in prop(r, "d1") and 's="0"' in prop(r, "d") and gtier.money == _gtier_money,
+      f"a Toreno player cannot cash-buy the Creekside nitrous bottle: {r[:140]}")
+gm = server.GameState()
+gm.lid = 500
+gm.money = 2000
+r = call(gm, "buypart", acid=1, pid=10303, pt="m", pvid="", c="")
+check('s="-1"' in prop(r, "d1") and 's="0"' in prop(r, "d") and gm.money == 2000, f"non-member gets s=-1 for the members-only fogger: {r[:140]}")
+gm.member = True
+r = call(gm, "buypart", acid=1, pid=10303, pt="m", pvid="", c="")
+check('s="2"' in prop(r, "d1") and 'b="1033"' in prop(r, "d1") and gm.money == 1033,
+      f"member can buy the $967 Gasman 250 Shot Fogger: {r[:160]}")
+
+# Buying a nitrous kit at Creekside (cash): bottle + fogger both auto-install.
+gnit.lid = 300
+gnit.money = 5000
+gnit.points = 100
+r1 = call(gnit, "buypart", acid=1, pid=11201, pt="m", pvid="", c="")
+r2 = call(gnit, "buypart", acid=1, pid=10301, pt="m", pvid="", c="")
+check('s="2"' in prop(r1, "d1") and 'b="4685"' in prop(r1, "d1") and 's="1"' in prop(r1, "d"),
+      f"Formuline 10lb bottle bought for $315 and installed: {r1[:160]}")
+check('s="2"' in prop(r2, "d1") and 'b="4205"' in prop(r2, "d1") and 's="1"' in prop(r2, "d"),
+      f"Gasman 150 Shot Fogger bought for $480 and installed: {r2[:160]}")
+ncar = gnit.cars[0]
+nst = gnit.car_nitrous_state(ncar)
+check(nst["installed"] and nst["shot"] == 150.0 and nst["tank"] == 10.0 and nst["remaining"] == 10.0
+      and nst["title"] == "Formuline Single 10lb Carbon Fiber Bottle",
+      f"installed bottle + fogger form a complete system with a full tank: {nst}")
+enx = gnit.engine_xml(ncar)
+check(' q="150"' in enx and ' m="10.00"' in enx and ' t="10"' in enx,
+      "engine XML carries q=150 shot, m=10.00 remaining, t=10 tank")
+r_eng = call(gnit, "getonecarengine", acid=1)
+check(' q="150"' in prop(r_eng, "d") and ' m="10.00"' in prop(r_eng, "d") and ' t="10"' in prop(r_eng, "d"),
+      "getonecarengine reply for Rivals and practice carries q/m/t nitrous attributes")
+
+# A bottle alone (no jet/fogger) is inert: q=m=t=0, no nitrous gauge data and no refill item.
+gbottle = server.GameState()
+gbottle.lid = 300
+gbottle.money = 5000
+call(gbottle, "buypart", acid=1, pid=11201, pt="m", pvid="", c="")
+eb = gbottle.engine_xml(gbottle.cars[0])
+check(' q="0"' in eb and ' m="0"' in eb and ' t="0"' in eb
+      and not gbottle.car_nitrous_state(gbottle.cars[0])["installed"]
+      and 'ci="102"' not in gbottle.repair_xml(gbottle.cars[0]),
+      "a bottle without a jet/fogger is inert in engine XML and has no Repair Shop refill item")
+
+# Repair Shop shows the installed nitrous tank even at full; refill is priced per missing lb (mock $4/lb).
+rx = gnit.repair_xml(ncar)
+full_item = re.search(r'<r i="9"[^>]*/>', rx)
+check(full_item is not None and 'ci="102"' in full_item.group(0) and 'd="100.00"' in full_item.group(0)
+      and 'p="0"' in full_item.group(0) and 'pp="0"' in full_item.group(0)
+      and 'n="Formuline Single 10lb Carbon Fiber Bottle"' in full_item.group(0),
+      f"Repair Shop lists installed nitrous with ci=102, d=100% and a zero top-off price: {rx}")
+
+# Stress + consumption:
+ncar.extra.setdefault("wear", {})["piston"] = 0.0
+base_delta = gnit.race_wear_delta(ncar, 0.0)
+nitro_delta = gnit.race_wear_delta(ncar, 7.5)
+check(nitro_delta["piston"] > base_delta["piston"] and nitro_delta["oil"] > base_delta["oil"],
+      f"nitrous use raises the mock wear multiplier: {nitro_delta['piston']} vs {base_delta['piston']}")
+
+# A scored tournament round reports nr (nitrous remaining) and is charged nitrous wear.
+gnit.ct_key = "333"
+check(call(gnit, "ctjt", ctid=1) == '"s",1', "nitrous tournament entry joined")
+check(call(gnit, "ctct", k="333", bt="12.5", acid=1).startswith('"s",1'), "nitrous tournament entry run accepted")
+call(gnit, "ctrt", caid=5001)
+r = call(gnit, "ctst", et="12.55", rt="0.4", ts="101.2", pd="0", vd="0", rd="0", hd="0", bd="0", od="0", fd="0", cd="0", nr="2.5")
+check(r.startswith('"s",1') and ncar.extra.get("nitrous") == 2.5 and ncar.extra.get("nitrous_bottle") == 11201,
+      f"ctst stores the RaceEngine's reported nitrous remaining (2.5 lb): {r[:80]} {ncar.extra.get('nitrous')}")
+w_now = gnit.car_wear_values(ncar)
+exp_delta = gnit.race_wear_delta(ncar, 7.5)
+check(w_now["piston"] > base_delta["piston"] and abs(w_now["piston"] - round(exp_delta["piston"], 2)) < 0.011,
+      f"ctst adds nitrous-scaled wear for the 7.5 lb sprayed: piston {w_now['piston']} vs mock {exp_delta['piston']}")
+
+rx = gnit.repair_xml(ncar)
+part_item = re.search(r'<r i="9"[^>]*/>', rx)
+check(part_item is not None and 'd="25.00"' in part_item.group(0) and 'p="30"' in part_item.group(0)
+      and 'pp="2"' in part_item.group(0),
+      f"at 25% remaining the refill item shows d=25, $30 / 2 points for the 7.5 lb missing: {rx}")
+
+# Repair just nitrous with cash: only nitrous is charged, wear stays untouched.
+gnit.dev_update({"wear": {k: 0.0 for k in server.WEAR_KEYS}, "car": 1})
+money0 = gnit.money
+r = call(gnit, "repairparts", acid=1, aepids="9", pt="m")
+check(r == '"s",2' and gnit.money == money0 - 30 and ncar.extra.get("nitrous") == 10.0,
+      f"cash nitrous refill charges $30 and fills the tank: {r} money {money0} -> {gnit.money}")
+check('d="100.00"' in re.search(r'<r i="9"[^>]*/>', gnit.repair_xml(ncar)).group(0)
+      and 'p="0"' in re.search(r'<r i="9"[^>]*/>', gnit.repair_xml(ncar)).group(0),
+      "refilled tank shows 100% and $0 in the Repair Shop")
+
+# Repair nitrous with points, and combine with a worn part in one cash purchase.
+ncar.extra["nitrous"] = 5.5     # 4.5 lb missing -> ceil(18) = $18 -> 1 point
+pts0 = gnit.points
+r = call(gnit, "repairparts", acid=1, aepids="9", pt="p")
+check(r == '"s",1' and gnit.points == pts0 - 1 and ncar.extra.get("nitrous") == 10.0,
+      f"points nitrous refill charges 1 point for 4.5 lb: {r} points {pts0} -> {gnit.points}")
+ncar.extra["nitrous"] = 2.5     # 7.5 lb missing -> $30
+ncar.extra.setdefault("wear", {})["gasket"] = 10.0   # base $350 * 10% = $35
+money0 = gnit.money
+r = call(gnit, "repairparts", acid=1, aepids="4,9", pt="m")
+check(r == '"s",2' and gnit.money == money0 - 65 and ncar.extra.get("nitrous") == 10.0
+      and gnit.car_wear_values(ncar)["gasket"] == 0.0,
+      f"cash repair charges gasket $35 + nitrous $30 = $65 and resets both: {r} money {money0} -> {gnit.money}")
+
+# Refill helpers: reported remaining never increases stored fuel, missing report/non-installed car is a no-op.
+check(gnit.apply_reported_nitrous(ncar, 12.0) == 0.0 and ncar.extra["nitrous"] == 10.0,
+      "reported remaining above the stored amount does not add fuel")
+ncar.extra["nitrous"] = 6.0
+check(gnit.apply_reported_nitrous(ncar, 2.0) == 4.0 and ncar.extra["nitrous"] == 2.0,
+      "apply_reported_nitrous lowers stored fuel and returns the used lb")
+check(gnit.apply_reported_nitrous(ncar, "") == 0.0 and gnit.apply_reported_nitrous(gnit.cars[0], "bogus") == 0.0,
+      "missing or bad nitrous reports leave the tank unchanged")
+gno = server.GameState()
+check(gno.car_nitrous_state(gno.cars[0])["installed"] is False and gno.apply_reported_nitrous(gno.cars[0], 0.0) == 0.0,
+      "a car without nitrous ignores nitrous reports")
+
+# Human Rivals race path: RD field 11 (nR) saves remaining nitrous and adds wear for the fuel sprayed.
+gnit.dev_update({"wear": {k: 0.0 for k in server.WEAR_KEYS}, "car": 1})
+ncar.extra["nitrous"] = 6.0
+rb_n = gnit.sim.player(5001)
+sink_n: list[list[tuple[str, object]]] = []
+rc_n = rivals.RivalsClient(lambda flds: sink_n.append(list(flds)), lambda *a: None, rivals.RivalsService())
+rc_n.bind(gnit.guid, gnit)
+race_n = {"guid": "n2o-rd", "phase": "racing", "finished": False, "mode": "heads_up", "bet": 0.0,
+          "human_car": ncar.i, "human_uid": gnit.aid, "human_uid_i": 1, "human_dial": -1.0, "bot_dial": -1.0,
+          "bot": dict(rb_n), "human_rt": 0.6, "human_et": None, "human_ts": None, "bot_done": False}
+rc_n.pending = race_n
+rc_n.on_rd(["RD", "12.900", "104.20", "0", "0", "0", "0", "0", "0", "0", "0", "2.50", "0.0",
+            "md5", "0", "0", "0", "0", "0", "30", "p", "w", "c"])
+rw_n = next((dict(f) for f in sink_n if dict(f).get("ac") == "RW"), {})
+check(race_n.get("human_nitrous") == 2.5 and ncar.extra.get("nitrous") == 2.5
+      and gnit.car_wear_values(ncar)["piston"] > base_delta["piston"]
+      and rw_n.get("d", "").startswith("<result "),
+      f"Rivals RD with nitrous 2.5 lb left stores it, applies extra wear and still sends RW: {ncar.extra.get('nitrous')} wear {gnit.car_wear_values(ncar)['piston']}")
+rc_n.close_timers()
 
 print(f"test_shops: {len(FAILS)} failure(s)")
 sys.exit(1 if FAILS else 0)

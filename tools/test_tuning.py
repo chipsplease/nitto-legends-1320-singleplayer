@@ -77,9 +77,9 @@ def ids_of(owned: list[server.OwnedPart]) -> list[int]:
 
 g = make_game()
 check(len(g.groups) == 7, f"expected 7 part groups, got {len(g.groups)}")
-check(len(g.part_cats) == 54, f"expected 54 part categories (53 catalog categories + Custom Gear Box special shop item), got {len(g.part_cats)}")
-check(len(g.parts_catalog) == 96, f"expected 96 catalog parts, got {len(g.parts_catalog)}")
-check(sum(1 for p in g.parts_catalog if p["ptype"] == "c") == 71, "71 car parts")
+check(len(g.part_cats) == 56, f"expected 56 part categories (including Custom Gear Box and the two nitrous categories), got {len(g.part_cats)}")
+check(len(g.parts_catalog) == 109, f"expected 109 catalog parts, got {len(g.parts_catalog)}")
+check(sum(1 for p in g.parts_catalog if p["ptype"] == "c") == 84, "84 car parts")
 check(sum(1 for p in g.parts_catalog if p["ptype"] == "e") == 19, "19 engine-internal parts (11 tuned + 8 stock)")
 check(sum(1 for p in g.parts_catalog if p["ptype"] == "m") == 6, "6 crate-engine products")
 check(sum(1 for p in g.parts_catalog if p["stock"]) == 8, "8 factory stock internals")
@@ -122,7 +122,7 @@ for c in g.part_cats:
 
 parts = g.parts_catalog_xml()
 check(parts.startswith("<parts>") and parts.endswith("</parts>"), "getallparts d root shape")
-check(len(re.findall(r"<p ", parts)) == 88, f"catalog XML lists 88 sellable parts (82 replaced/old + 6 crate): {len(re.findall(r'<p ', parts))}")
+check(len(re.findall(r"<p ", parts)) == 101, f"catalog XML lists 101 sellable parts (95 parts + 6 crate): {len(re.findall(r'<p ', parts))}")
 check(all(f'i="{p["id"]}"' not in parts for p in g.parts_catalog if p["stock"]), "stock internals are never listed for sale")
 ids = [p["id"] for p in g.parts_catalog]
 check(len(ids) == len(set(ids)), "part ids unique")

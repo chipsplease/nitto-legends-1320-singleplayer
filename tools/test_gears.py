@@ -60,7 +60,7 @@ check(cat22 is not None and int(cat22["group"]) == 903 and cat22["name"] == "Cus
       "category 22 Custom Gear Box sits under Drivetrain (group 903)")
 
 g = server.GameState()
-check(len(g.part_cats) == 54 and 22 in g.part_cats_by_id, "54 part categories including special category 22")
+check(len(g.part_cats) == 56 and 22 in g.part_cats_by_id, "56 part categories including special category 22")
 cats_xml = g.part_categories_xml()
 check('<cat i="22" pi="903" n="Custom Gear Box"' in cats_xml, "getallcats XML lists Custom Gear Box under Drivetrain")
 lx = g.login_xml()
