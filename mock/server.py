@@ -204,6 +204,26 @@ def load_paints() -> dict[str, Any]:
         return json.load(f)
 
 
+# License & Registration plate style catalogue (stock plates.swf styles 1-12). The ids and
+# regions come from the client artwork; the prices and town assignment are mock placeholders.
+PLATES_PATH = HERE / "plates.json"
+DEFAULT_PLATES: dict[str, Any] = {
+    "styles": [
+        {"i": 1, "c": "usa", "d": "Toreno", "ml": 100, "m": 100, "p": 1, "ms": 0, "mc": 0, "vm": 250, "vp": 3, "fmt": "usa"},
+    ]
+}
+PLATE_FMTS = ("usa", "japan", "euro8", "euro9", "euro10")
+# Plate styles that carry a neighbourhood name (the town license plate handed out with new cars).
+LOCATION_PLATE_STYLE = {100: 1, 200: 2, 300: 3, 400: 4, 500: 11}
+
+
+def load_plates() -> dict[str, Any]:
+    if PLATES_PATH.exists():
+        with PLATES_PATH.open("r", encoding="utf-8") as f:
+            return json.load(f)
+    return DEFAULT_PLATES
+
+
 def render_tournament_key_png(code: str) -> bytes:
     """Small PNG shown inside the Enter Tournament dialog's codeContainer clip.
 
@@ -579,6 +599,20 @@ class GameState:
         self.password: str | None = None   # None = built-in dev fixture account (Tester): any password accepted
         self.created = False               # True for accounts created through the in-game Create an Account flow
         self.newplayer = load_newplayer()
+        # License & Registration: plate styles from mock/plates.json plus the plate numbers
+        # this account has issued (generated stock plates and bought custom numbers).
+        self.plates_cfg: dict[str, Any] = load_plates()
+        self.plate_styles: dict[int, dict[str, Any]] = {}
+        for s in self.plates_cfg.get("styles", []):
+            sid = int(s["i"])
+            self.plate_styles[sid] = {
+                "i": sid, "c": str(s.get("c", "usa")), "d": str(s.get("d", f"Plate {sid}")),
+                "ml": int(s.get("ml", 100)), "m": int(s.get("m", 0)), "p": int(s.get("p", -1)),
+                "ms": int(s.get("ms", 0)), "mc": int(s.get("mc", 0)),
+                "vm": int(s.get("vm", 0)), "vp": int(s.get("vp", -1)), "fmt": str(s.get("fmt", "usa")),
+            }
+        self.issued_plates: dict[int, set[str]] = {}
+        self._plate_rng = random.Random()
         # Simulated players live in a separate server (sim/playersim.py). GameState keeps a
         # read cache of its roster/tournaments plus this account's in-progress tournament entry.
         self.sim: Any = sim if sim is not None else EmbeddedPlayerSim()
@@ -594,6 +628,7 @@ class GameState:
         self._load_catalogs(load_parts(), load_paints())
         self._refresh_sim_cache_locked()
         self.new_engine_for_car(self.cars[0])
+        self.ensure_car_plate(self.cars[0])
 
     def _load_catalogs(self, parts_cfg: dict[str, Any], paints_cfg: dict[str, Any]) -> None:
         """Validate and store the editable mock catalogs (raises ValueError)."""
@@ -1109,6 +1144,7 @@ class GameState:
             car.sel = 1
         self.cars.append(car)
         self.new_engine_for_car(car)
+        self.ensure_car_plate(car)
         return car
 
     # --- New accounts: starter showroom + brand-new player state ----------------
@@ -2391,7 +2427,7 @@ class GameState:
             f"ema='0' tn='{xml_escape(getattr(self, 'team_name', ''))}' tfa='0'/></login>"
             f"<locations id='locations'>{self.locations_inner_xml()}</locations>"
             + streetcred.sclevels_xml() +
-            "<getlicenseplates id='getlicenseplates'><plate i='0' p='MOCK' n='MOCK' c='0' st='0' ty='0' li='0' ci='0' cp='0' mr='0' mn='0' pm='0' po='0'/></getlicenseplates>"
+            "<getlicenseplates id='getlicenseplates'>" + self.plates_catalog_inner() + "</getlicenseplates>"
             "<getpaintcats id='getpaintcats'>" + self.paint_categories_inner_xml() + "</getpaintcats>"
             "<getpaints id='getpaints'>" + self.paints_inner_xml() + "</getpaints>"
             "<banners id='banners'></banners>"
@@ -2425,12 +2461,239 @@ class GameState:
         )
         return xml.replace("'", '"')
 
+    # --- License & Registration: plate styles, stock plates and custom numbers ------------
+
+    @staticmethod
+    def _plate_pattern(fmt: str) -> str:
+        return {
+            "usa": "01ABC23", "japan": "01_AB_23", "euro8": "01_AB_C23",
+            "euro9": "01_ABC_23", "euro10": "01A_BC_23",
+        }.get(fmt, "01ABC23")
+
+    @classmethod
+    def format_plate_number(cls, fmt: str, value: int) -> str:
+        """Build a plate number from an index using the style's own layout (mock generator)."""
+        pattern = cls._plate_pattern(fmt)
+        digits = "0123456789"
+        letters = "ABCDEFGHJKLMNPRSTUVWXYZ"
+        out: list[str] = []
+        v = int(value)
+        for ch in pattern:
+            if ch == "_":
+                out.append("_")
+            elif ch.isdigit():
+                out.append(digits[v % 10])
+                v //= 10
+            else:
+                out.append(letters[v % len(letters)])
+                v //= len(letters)
+        return "".join(out)
+
+    def default_plate_style_for_model(self, model_id: int) -> int:
+        """Stock plate style a new car comes with: the neighborhood of its cheapest dealership."""
+        model = self.models_by_id.get(int(model_id)) or {}
+        locs = sorted(int(x) for x in (model.get("locs") or []) if str(x).isdigit())
+        loc = locs[0] if locs else 100
+        for lid in sorted(LOCATION_PLATE_STYLE, reverse=True):
+            if loc >= lid:
+                return LOCATION_PLATE_STYLE[lid]
+        return 1
+
+    def _plate_number_free(self, style_id: int, number: str) -> bool:
+        num = number.upper()
+        if num in self.issued_plates.get(style_id, set()):
+            return False
+        for c in list(self.cars) + [car for car, _ in self.impounded.values()]:
+            if int(c.extra.get("plate_id", 0) or 0) == style_id and str(c.extra.get("plate_num", "")).upper() == num:
+                return False
+        return True
+
+    def generate_plate_number(self, style_id: int) -> str:
+        """Random stock number in the style's format, unique among issued plates (mock rule)."""
+        style = self.plate_styles.get(style_id) or self.plate_styles.get(1) or {"fmt": "usa"}
+        fmt = str(style.get("fmt", "usa"))
+        pattern = self._plate_pattern(fmt)
+        space = 1
+        for ch in pattern:
+            if ch == "_":
+                continue
+            space *= 10 if ch.isdigit() else 23
+        for _ in range(300):
+            num = self.format_plate_number(fmt, self._plate_rng.randrange(space))
+            if self._plate_number_free(style_id, num):
+                self.issued_plates.setdefault(style_id, set()).add(num)
+                return num
+        for value in range(space):
+            num = self.format_plate_number(fmt, value)
+            if self._plate_number_free(style_id, num):
+                self.issued_plates.setdefault(style_id, set()).add(num)
+                return num
+        return self.format_plate_number(fmt, 0)
+
+    def ensure_car_plate(self, car: Car) -> tuple[int, str]:
+        """Give a car its stock plate if it has none yet (new cars and pre-plate saves)."""
+        sid = int(car.extra.get("plate_id", 0) or 0)
+        if sid not in self.plate_styles:
+            sid = self.default_plate_style_for_model(car.model)
+            if sid not in self.plate_styles:
+                sid = next(iter(self.plate_styles), 1)
+            car.extra["plate_id"] = sid
+            car.extra["plate_num"] = ""
+        num = str(car.extra.get("plate_num", "") or "").upper()
+        if not num:
+            num = self.generate_plate_number(sid)
+            car.extra["plate_num"] = num
+        else:
+            self.issued_plates.setdefault(sid, set()).add(num)
+            car.extra["plate_num"] = num
+        return sid, num
+
+    def car_plate(self, car: Car) -> tuple[int, str]:
+        sid = int(car.extra.get("plate_id", 0) or 0)
+        num = str(car.extra.get("plate_num", "") or "")
+        if sid not in self.plate_styles or not num:
+            sid, num = self.ensure_car_plate(car)
+        return sid, num
+
+    def plates_catalog_inner(self) -> str:
+        """<plate> nodes for the login XML getlicenseplates dataset and the getlicenseplates action.
+
+        Attributes read by the stock client: i style id, c region (usa/japan/euro),
+        d name, m cash price, p point price, ms member only, ml shop location id (the
+        license shop lists only entries whose l == its locationID), vm/vp custom number price."""
+        out = []
+        for sid in sorted(self.plate_styles):
+            s = self.plate_styles[sid]
+            out.append(
+                f"<plate i='{sid}' c='{xml_escape(s['c'])}' d='{xml_escape(s['d'])}' "
+                f"m='{int(s['m'])}' p='{int(s['p'])}' ms='{int(s['ms'])}' ml='{int(s['ml'])}' "
+                f"mc='{int(s['mc'])}' vm='{int(s['vm'])}' vp='{int(s['vp'])}'/>"
+            )
+        return "".join(out).replace("'", '"')
+
+    def plates_catalog_xml(self) -> str:
+        return "<getlicenseplates>" + self.plates_catalog_inner() + "</getlicenseplates>"
+
+    def normalize_vanity_plate(self, style_id: int, raw: Any) -> tuple[str, int]:
+        """Validate a custom plate number for a style. Returns (normalized, error): error 0 = ok,
+        -2 = too many characters (client: "Too Many Characters"), -1 = not available
+        (bad characters or wrong layout for the style)."""
+        style = self.plate_styles.get(style_id) or {"fmt": "usa"}
+        fmt = str(style.get("fmt", "usa"))
+        text = str(raw or "").strip().upper().replace("-", "_").replace(" ", "_")
+        if not text or "__" in text or text.startswith("_") or text.endswith("_"):
+            return "", -1
+        if any(ch not in "ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789_" for ch in text):
+            return "", -1
+        pattern = self._plate_pattern(fmt)
+        if fmt == "usa":
+            if "_" in text:
+                return "", -1
+            if len(text) > len(pattern):
+                return "", -2
+            return text, 0
+        limits = [len(p) for p in pattern.split("_")]
+        chunks = text.split("_")
+        if len(chunks) != len(limits):
+            return "", -2 if len(text.replace("_", "")) > sum(limits) else -1
+        if any(len(c) > lim for c, lim in zip(chunks, limits)):
+            return "", -2
+        return text, 0
+
+    def buy_plate_locked(self, acid_raw: Any, pid_raw: Any, pt: str) -> tuple[str, list[tuple[str, Any]]]:
+        """buyplate: buy a plate style for the car; a fresh stock number is generated (no carry-over)."""
+        car = self.find_car(acid_raw)
+        acid = parse_int(acid_raw, -1)
+        sid = parse_int(pid_raw, -1)
+        style = self.plate_styles.get(sid)
+        if car is None:
+            return "buyplate", [("s", -5 if acid in self.impounded else -8)]
+        if style is None:
+            return "buyplate", [("s", 0)]
+        if str(car.extra.get("td", 0) or 0) not in ("", "0", "None"):
+            return "buyplate", [("s", -9)]
+        if pt not in ("m", "p"):
+            return "buyplate", [("s", 0)]
+        if int(style["ms"]) and not self.member:
+            return "buyplate", [("s", -6)]
+        if pt == "m":
+            if int(style["ml"]) > self.lid:
+                return "buyplate", [("s", -1)]
+            cost = int(style["m"])
+            if cost < 0:
+                return "buyplate", [("s", -2)]
+            if self.money < cost:
+                return "buyplate", [("s", -3)]
+            self.money -= cost
+            balance, pay = self.money, 2
+        else:
+            cost = int(style["p"])
+            if cost < 0:
+                return "buyplate", [("s", -2)]
+            if self.points < cost:
+                return "buyplate", [("s", -3)]
+            self.points -= cost
+            balance, pay = self.points, 1
+        old_sid, old_num = self.car_plate(car)
+        self.issued_plates.setdefault(old_sid, set()).discard(str(old_num).upper())
+        new_num = self.generate_plate_number(sid)
+        car.extra["plate_id"] = sid
+        car.extra["plate_num"] = new_num
+        log("HTTP buyplate car", car.i, "style", sid, style["d"], "pt", pt, "cost", cost, "balance", balance,
+            "new number", new_num, "(old", old_sid, old_num, ")")
+        return "buyplate", [("s", pay), ("b", balance), ("i", new_num)]
+
+    def buy_vanity_locked(self, acid_raw: Any, raw_pn: Any, pt: str) -> tuple[str, list[tuple[str, Any]]]:
+        """buyvanity: buy a custom number for the car's current plate style (unique per style)."""
+        car = self.find_car(acid_raw)
+        acid = parse_int(acid_raw, -1)
+        if car is None:
+            return "buyvanity", [("s", -4 if acid in self.impounded else -6)]
+        if str(car.extra.get("td", 0) or 0) not in ("", "0", "None"):
+            return "buyvanity", [("s", -7)]
+        if pt not in ("m", "p"):
+            return "buyvanity", [("s", 0)]
+        sid, _old_num = self.car_plate(car)
+        style = self.plate_styles.get(sid)
+        if style is None:
+            return "buyvanity", [("s", -1)]
+        number, err = self.normalize_vanity_plate(sid, raw_pn)
+        if err:
+            return "buyvanity", [("s", err)]
+        if not self._plate_number_free(sid, number):
+            return "buyvanity", [("s", -1)]
+        if pt == "m":
+            cost = int(style["vm"])
+            if cost < 0:
+                return "buyvanity", [("s", -1)]
+            if self.money < cost:
+                return "buyvanity", [("s", -3)]
+            self.money -= cost
+            balance, pay = self.money, 2
+        else:
+            cost = int(style["vp"])
+            if cost < 0:
+                return "buyvanity", [("s", -3)]
+            if self.points < cost:
+                return "buyvanity", [("s", -3)]
+            self.points -= cost
+            balance, pay = self.points, 1
+        old_num = str(car.extra.get("plate_num", "") or "").upper()
+        self.issued_plates.setdefault(sid, set()).discard(old_num)
+        self.issued_plates.setdefault(sid, set()).add(number)
+        car.extra["plate_id"] = sid
+        car.extra["plate_num"] = number
+        log("HTTP buyvanity car", car.i, "style", sid, style["d"], "number", number, "pt", pt,
+            "cost", cost, "balance", balance)
+        return "buyvanity", [("s", pay), ("b", balance)]
+
     def car_xml(self, car: Car, selected: bool | None = None, extra_attrs: dict[str, Any] | None = None) -> str:
         sel = car.sel if selected is None else (1 if selected else 0)
         engine = self.engine_for_car(car.i)
+        plate_id, plate_num = self.car_plate(car)
         attrs: dict[str, Any] = {
             "i": car.i, "sel": sel, "ci": car.model, "ii": 0, "lk": 0, "td": 0, "tdex": 0,
-            "tid": 0, "p": 0, "pp": 0, "rh": 0, "vw": 0, "pn": 1,
+            "tid": 0, "p": 0, "pp": 0, "rh": 0, "vw": 0, "pn": plate_num, "pi": plate_id,
             "ae": engine.aeid if engine else (car.ae or 1), "et": engine.et if engine else 1,
             "c": car.color, "c2": car.color, "cc": car.color, "n": car.name, "st": 1, "ty": 0,
             "li": 0, "fi": 0, "cp": 0, "mr": 0, "mn": 0, "pm": 0, "po": 0, "f": 0, "tm": 0,
@@ -3408,6 +3671,7 @@ class GameState:
                     car = Car(i=self.next_car_id, model=int(model["id"]), name=str(model["name"]), color=colour)
                     self.next_car_id += 1
                     self.new_engine_for_car(car)
+                    self.ensure_car_plate(car)
                     self.points -= cost_p
                     self.cars.append(car)
                     self.new_selected = car.i
@@ -3420,6 +3684,7 @@ class GameState:
                 car = Car(i=self.next_car_id, model=int(model["id"]), name=str(model["name"]), color=colour)
                 self.next_car_id += 1
                 self.new_engine_for_car(car)
+                self.ensure_car_plate(car)
                 self.money -= cost_m
                 self.cars.append(car)
                 xml = self.car_xml(car, selected=False)
@@ -3625,6 +3890,22 @@ class GameState:
             log("HTTP getallparts acid", p("acid"), "m", p("m"), "->", len(self.parts_catalog), "parts,",
                 len(self.owned_parts), "owned")
             return make_proplist([("d", parts_xml), ("d1", owned_xml)])
+
+        if action == "getlicenseplates":
+            with self.lock:
+                d = self.plates_catalog_xml()
+            log("HTTP getlicenseplates ->", len(self.plate_styles), "plate styles")
+            return make_proplist([("d", d)])
+
+        if action == "buyplate":
+            with self.lock:
+                _name, fields = self.buy_plate_locked(p("acid"), p("pid"), p("pt"))
+            return make_proplist(fields)
+
+        if action == "buyvanity":
+            with self.lock:
+                _name, fields = self.buy_vanity_locked(p("acid"), p("pn"), p("pt"))
+            return make_proplist(fields)
 
         if action == "practice":
             acid = p("acid")
@@ -4635,6 +4916,7 @@ def _account_to_dict(st: "GameState") -> dict[str, Any]:
         "next_part_ai": int(st.next_part_ai), "next_stock_ai": int(st.next_stock_ai),
         "dyno_pulls": int(st.dyno_pulls), "ct_key": str(st.ct_key),
         "ct_run": dict(st.ct_run) if isinstance(st.ct_run, dict) else None,
+        "issued_plates": {str(k): sorted(v) for k, v in sorted(st.issued_plates.items()) if v},
     }
 
 
@@ -4683,6 +4965,18 @@ def _restore_account(st: "GameState", data: dict[str, Any]) -> None:
     st.dyno_pulls = int(data.get("dyno_pulls", 0))
     st.ct_key = str(data.get("ct_key", ""))
     st.ct_run = dict(data["ct_run"]) if isinstance(data.get("ct_run"), dict) else None
+    st.issued_plates = {}
+    raw_issued = data.get("issued_plates") or {}
+    if isinstance(raw_issued, dict):
+        for k, vals in raw_issued.items():
+            try:
+                sid = int(k)
+            except (TypeError, ValueError):
+                continue
+            if isinstance(vals, list):
+                st.issued_plates[sid] = {str(v).upper() for v in vals if str(v)}
+    # Note: older saves without plate fields are backfilled lazily by car_plate()/ensure_car_plate()
+    # the first time a car is shown or edited, so the restored dict still round-trips exactly.
 
 
 def account_digest(st: "GameState") -> str:

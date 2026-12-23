@@ -1,0 +1,22 @@
+{
+  "_notes": [
+    "License plate catalogue for the License & Registration shop (stock plates.swf has styles 1-12).",
+    "Plate ids and regions come from the stock client's own plate artworks: 1 TORENO, 2 NEWBURGE, 3 CREEKSIDE, 4 VISTA HEIGHTS and 11 DIAMOND POINT (USA-style), 12 the 1320 LEGENDS event-style plate, 5-7 Japanese designs (Yokohama, Tama, Himeji) and 8-10 European designs (Germany, France, Netherlands).",
+    "ml is the License & Registration shop that sells the style (the client's ShopMenu only lists entries whose l equals the shop's locationID: 100 Toreno, 200 Newburge, 300 Creekside, 400 Vista Heights, 500 Diamond Point). Which import-style plate is sold in which town, all cash/point prices, member-only flags and custom-number (vanity) prices are editable MOCK placeholders, not recovered original server values.",
+    "fmt selects the generated number pattern and the accepted custom-number layout: usa = 01ABC23; japan = 01_AB_23; euro8 = 01_AB_C23; euro9 = 01_ABC_23; euro10 = 01A_BC_23."
+  ],
+  "styles": [
+    {"i": 1, "c": "usa", "d": "Toreno", "ml": 100, "m": 100, "p": 1, "ms": 0, "mc": 0, "vm": 250, "vp": 3, "fmt": "usa"},
+    {"i": 2, "c": "usa", "d": "Newburge", "ml": 200, "m": 250, "p": 2, "ms": 0, "mc": 0, "vm": 400, "vp": 4, "fmt": "usa"},
+    {"i": 3, "c": "usa", "d": "Creekside", "ml": 300, "m": 500, "p": 4, "ms": 0, "mc": 0, "vm": 600, "vp": 6, "fmt": "usa"},
+    {"i": 4, "c": "usa", "d": "Vista Heights", "ml": 400, "m": 1000, "p": 8, "ms": 0, "mc": 0, "vm": 900, "vp": 9, "fmt": "usa"},
+    {"i": 5, "c": "japan", "d": "Yokohama", "ml": 100, "m": 300, "p": 3, "ms": 0, "mc": 0, "vm": 500, "vp": 5, "fmt": "japan"},
+    {"i": 6, "c": "japan", "d": "Tama", "ml": 200, "m": 450, "p": 4, "ms": 0, "mc": 0, "vm": 600, "vp": 6, "fmt": "japan"},
+    {"i": 7, "c": "japan", "d": "Himeji", "ml": 300, "m": 700, "p": 6, "ms": 0, "mc": 0, "vm": 800, "vp": 8, "fmt": "japan"},
+    {"i": 8, "c": "euro", "d": "Germany", "ml": 200, "m": 600, "p": 5, "ms": 0, "mc": 0, "vm": 750, "vp": 8, "fmt": "euro8"},
+    {"i": 9, "c": "euro", "d": "France", "ml": 300, "m": 800, "p": 7, "ms": 0, "mc": 0, "vm": 900, "vp": 9, "fmt": "euro9"},
+    {"i": 10, "c": "euro", "d": "Netherlands", "ml": 400, "m": 1200, "p": 10, "ms": 0, "mc": 0, "vm": 1000, "vp": 10, "fmt": "euro10"},
+    {"i": 11, "c": "usa", "d": "Diamond Point", "ml": 500, "m": 2500, "p": 20, "ms": 0, "mc": 0, "vm": 2000, "vp": 20, "fmt": "usa"},
+    {"i": 12, "c": "usa", "d": "1320 Legends", "ml": 500, "m": 5000, "p": 40, "ms": 0, "mc": 0, "vm": 2500, "vp": 25, "fmt": "usa"}
+  ]
+}
