@@ -645,6 +645,7 @@ class GameState:
                 "id": pid, "cat": cid, "ptype": ptype, "name": str(p["name"]),
                 "cash": int(p.get("cash", 0)), "points": int(p.get("points", 0)),
                 "lid": int(p.get("lid", 100)), "brand": int(p.get("brand", 66)),
+                "bn": str(p.get("bn", "")), "mn": str(p.get("mn", p["name"])),
                 "di": int(p.get("di", 0)), "ps": p.get("ps", 0), "cc": str(p.get("cc", "0")),
                 "effects": eff, "desc": str(p.get("desc", "") or ""),
                 "stock": bool(p.get("stock", False)), "ei": int(p.get("ei", 0) or 0),
@@ -1336,9 +1337,39 @@ class GameState:
             out.append(
                 f'<p i="{p["id"]}" pi="{p["cat"]}" t="{p["ptype"]}" n="{xml_escape(p["name"])}" p="{p["cash"]}" '
                 f'pp="{p["points"]}" l="{p["lid"]}" b="{p["brand"]}" di="{di}" pdi="{di}" '
-                f'ps="{p.get("ps", 0)}" cc="{p.get("cc", "0")}" pvid="0" mo="0"/>'
+                f'ps="{p.get("ps", 0)}" cc="{p.get("cc", "0")}" pvid="0" mo="0" '
+                f'bn="{xml_escape(p.get("bn", ""))}" mn="{xml_escape(p.get("mn", p["name"]))}"/>'
             )
         return "<parts>" + "".join(out) + "</parts>"
+
+    def wheels_tires_catalog_xml(self) -> str:
+        """getallwheelstires reply d: the Tires & Wheels shop catalog (categories 13 and 14 only).
+
+        The stock Tires shop (DefineSprite_3813) builds its own wheelCatXML (Tires, Wheels) and
+        ShopMenu2CPR groups parts by the bn (brand name) and mn (model name) attributes, so the
+        catalog has to carry those names in addition to the usual part fields."""
+        out = []
+        for p in self.parts_catalog:
+            if p.get("stock") or int(p["cat"]) not in (13, 14):
+                continue
+            di = int(p.get("di", 0) or 0)
+            out.append(
+                f'<p i="{p["id"]}" pi="{p["cat"]}" t="{p["ptype"]}" n="{xml_escape(p["name"])}" p="{p["cash"]}" '
+                f'pp="{p["points"]}" l="{p["lid"]}" b="{p["brand"]}" di="{di}" pdi="{di}" '
+                f'ps="{p.get("ps", 0)}" cc="{p.get("cc", "0")}" pvid="0" mo="0" '
+                f'bn="{xml_escape(p.get("bn", p["name"]))}" mn="{xml_escape(p.get("mn", p["name"]))}"/>'
+            )
+        return "<parts>" + "".join(out) + "</parts>"
+
+    def wheels_tires_owned_xml(self) -> str:
+        """getallwheelstires reply d1: the player's owned, uninstalled wheels and tires."""
+        nodes = []
+        for o in self.owned_parts:
+            p = self.parts_by_id.get(o.part_id)
+            if not p or p.get("stock") or int(p["cat"]) not in (13, 14) or o.installed:
+                continue
+            nodes.append(f'<p i="{o.part_id}" t="{o.ptype}"/>')
+        return "<owned>" + "".join(nodes) + "</owned>"
 
     def owned_uninstalled_xml(self, only_type: str | None = None) -> str:
         # getallparts reply field d1: parts the player already owns (the shop
@@ -3576,6 +3607,16 @@ class GameState:
                 d = self.part_categories_xml()
             log("HTTP getallcats ->", len(self.groups), "groups,", len(self.part_cats), "categories")
             return make_proplist([("d", d)])
+
+        if action == "getallwheelstires":
+            # Tires shop (Toreno Tires and the other town wheel/tire stores): the stock
+            # ShopMenu2CPR groups the reply d catalog by bn (brand) and mn (model), and d1
+            # lists the player's owned, uninstalled wheels/tires.
+            with self.lock:
+                parts_xml = self.wheels_tires_catalog_xml()
+                owned_xml = self.wheels_tires_owned_xml()
+            log("HTTP getallwheelstires acid", p("acid"), "m", p("m"), "->", parts_xml.count("<p "), "wheel/tire parts")
+            return make_proplist([("d", parts_xml), ("d1", owned_xml)])
 
         if action == "getallparts":
             with self.lock:
