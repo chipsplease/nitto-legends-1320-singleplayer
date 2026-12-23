@@ -327,5 +327,146 @@ _pid, _pnum = g3.car_plate(g3.cars[0])
 check(_pid in g3.plate_styles and re.fullmatch(r"\d{2}[A-Z]{3}\d{2}", _pnum) is not None and ' pi="' in g3.car_xml(g3.cars[0]),
       "old save without plate fields gets a stock plate lazily on first display")
 
+
+# ------------------------------------------------------------------ Repair Shop and wear
+gw = server.GameState()
+gw._plate_rng = _random.Random(31)
+zero_xml = gw.engine_xml(gw.cars[0])
+check(all(f'{a}="0.00"' in zero_xml for a in ("aj", "ak", "al", "am", "an", "ap", "av", "ax")),
+      "fresh engine XML carries zero wear in aj..an, ap, av, ax")
+check(call(gw, "getrepairparts", acid=1) == '"s",1,"d",\'<repair p="4" v="16"></repair>\'',
+      "no wear -> empty Repair Shop item list with root p=cylinders, v=valves")
+check(call(gw, "getrepairparts", acid=999) == '"s",0', "getrepairparts for an unknown/impounded car replies s=0")
+
+base_delta = gw.race_wear_delta(gw.cars[0])
+check(base_delta == {"piston": 0.6, "rod": 0.4, "valve": 0.35, "gasket": 0.45, "block": 0.3,
+                     "oil": 1.6, "oil_filter": 1.2, "coolant": 1.0},
+      f"stock naturally aspirated car wears the documented base amounts per race: {base_delta}")
+
+ok_w, _ = gw.dev_update({"wear": {"piston": 22.0, "rod": 6.5, "valve": 4.0, "gasket": 3.2, "block": 1.8,
+                                  "oil": 6.4, "oil_filter": 2.8, "coolant": 4.0}, "money": 1000, "points": 50})
+check(bool(ok_w), "dev_update wear patch accepted")
+wx = gw.engine_xml(gw.cars[0])
+check('aj="22.00"' in wx and 'ak="6.50"' in wx and 'ap="6.40"' in wx and 'av="2.80"' in wx and 'ax="4.00"' in wx,
+      "stored wear is sent to the stock RaceEngine in the engine XML damage attributes")
+r = call(gw, "getrepairparts", acid=1)
+it = {}
+for _m in re.finditer(r'<r ([^>]*)/>', prop(r, "d")):
+    _a = dict(re.findall(r'(\w+)="([^"]*)"', _m.group(1)))
+    it[int(_a["i"])] = _a
+check(set(it) == {1, 2, 3, 4, 5, 6, 7, 8}, f"all damaged engine parts and fluids listed: {sorted(it)}")
+check(it[1]["ci"] == "44" and it[2]["ci"] == "135" and it[3]["ci"] == "45" and it[4]["ci"] == "136" and it[5]["ci"] == "39",
+      "engine items use the stock ci codes: piston 44, rod 135, valve 45, gasket 136, block 39")
+check(it[6]["ci"] == "165" and it[7]["ci"] == "168" and it[8]["ci"] == "169",
+      "fluid items use the stock ci codes: oil 165, oil filter 168, coolant 169")
+check((it[1]["p"], it[1]["pp"]) == ("132", "6") and (it[6]["p"], it[6]["pp"]) == ("8", "1") and (it[4]["p"], it[4]["pp"]) == ("12", "1"),
+      f"repair prices scale with damage (ceil(base*damage/100), points=ceil(cash/25)): {it[1]} {it[6]}")
+
+# Repair a selection with cash: only the selected items are fixed and charged.
+money0, points0 = gw.money, gw.points
+r = call(gw, "repairparts", acid=1, aepids="1,6,8", pt="m")
+check(r == '"s",2', f"cash repair replies s=2: {r}")
+check(gw.money == money0 - (132 + 8 + 4) and gw.points == points0, f"cash repair charges 132+8+4: {gw.money}")
+wear_now = gw.car_wear_values(gw.cars[0])
+check(wear_now["piston"] == 0.0 and wear_now["oil"] == 0.0 and wear_now["coolant"] == 0.0
+      and wear_now["rod"] == 6.5 and wear_now["oil_filter"] == 2.8, "only the selected items are reset to zero")
+r = call(gw, "getrepairparts", acid=1)
+left = {int(m.group(1)) for m in re.finditer(r'<r i="(\d+)"', prop(r, "d"))}
+check(left == {2, 3, 4, 5, 7}, f"repaired items disappear from the list: {sorted(left)}")
+
+# Points payment + error codes.
+pts_before = gw.points
+r = call(gw, "repairparts", acid=1, aepids="2", pt="p")
+check(r == '"s",1' and gw.points == pts_before - 3 and gw.car_wear_values(gw.cars[0])["rod"] == 0.0,
+      f"points repair charges the points price and replies s=1: {r} points {gw.points}")
+check(call(gw, "repairparts", acid=1, aepids="3", pt="m") == '"s",2', "valve repair cash accepted")
+gw.money = 0
+r = call(gw, "repairparts", acid=1, aepids="4", pt="m")
+check(r == '"s",-1' and gw.car_wear_values(gw.cars[0])["gasket"] == 3.2, "not enough cash -> -1, nothing repaired")
+gw.points = 0
+r = call(gw, "repairparts", acid=1, aepids="4", pt="p")
+check(r == '"s",-2' and gw.car_wear_values(gw.cars[0])["gasket"] == 3.2, "not enough points -> -2, nothing repaired")
+check(call(gw, "repairparts", acid=1, aepids="3", pt="m") in ('"s",0', '"s",-1'),
+      "an item that is already healthy is rejected")
+check(call(gw, "repairparts", acid=1, aepids="", pt="m") == '"s",0', "empty selection -> 0")
+check(call(gw, "repairparts", acid=1, aepids="99", pt="m") == '"s",0', "unknown repair item -> 0")
+check(call(gw, "repairparts", acid=1, aepids="4,4", pt="m") == '"s",0', "duplicate repair ids -> 0")
+check(call(gw, "repairparts", acid=1, aepids="4", pt="x") == '"s",0', "bad payment type -> 0")
+check(call(gw, "repairparts", acid=999, aepids="4", pt="m") == '"s",-5', "repair for an unknown car -> -5 not yours")
+gw.cars[0].extra["td"] = 1
+check(call(gw, "repairparts", acid=1, aepids="4", pt="m") == '"s",-4', "test-drive (locked) car -> -4")
+gw.cars[0].extra["td"] = 0
+tmp_car = gw.cars[0]
+gw.cars.remove(tmp_car)
+gw.impounded[tmp_car.i] = (tmp_car, 0.0)
+check(call(gw, "repairparts", acid=tmp_car.i, aepids="4", pt="m") == '"s",-3', "impounded car -> -3")
+gw.impounded.clear()
+gw.cars.append(tmp_car)
+
+# Race wear: mock increment from stress plus any larger client RaceEngine telemetry.
+gr = server.GameState()
+gr._plate_rng = _random.Random(17)
+added = gr.apply_race_wear(gr.cars[0], gr.reported_wear({"pd": 1.75, "vd": 0.1, "od": 0.4, "fd": 2.2, "cd": 0}))
+wn = gr.car_wear_values(gr.cars[0])
+check(wn["piston"] == 1.75 and wn["rod"] == 0.4 and wn["valve"] == 0.35 and wn["gasket"] == 0.45
+      and wn["block"] == 0.3, f"client-reported piston wear 1.75 replaces the smaller mock 0.6; others keep the mock value: {wn}")
+check(wn["oil"] == 1.6 and wn["oil_filter"] == 2.2 and wn["coolant"] == 1.0,
+      "reported oil filter wear 2.2 wins over mock 1.2; smaller reported oil/coolant values keep the mock increment")
+check(added["piston"] == 1.75 and added["oil_filter"] == 2.2, f"apply_race_wear returns the added amounts: {added}")
+
+# Stress scaling: a boosted, high-torque build wears parts faster than stock.
+gb = server.GameState()
+gb._plate_rng = _random.Random(18)
+gb.lid = 500
+gb.money = 200000
+gb.points = 1000
+gb.dev_update({"add_cars": [{"model": 90, "select": True}]})
+gb.money = 500000
+gb.points = 50000
+# Install the strongest turbo system and engine parts for a stressed profile.
+for pid in (8702, 8602, 6102, 6202, 4402, 11802, 3402, 11901, 13301, 3601, 2702):
+    gb.handle_http("buypart" if pid in (8702, 8602, 6102, 6202, 2702) else "ebep", {"acid": ["2"], "pid": [str(pid)], "pt": ["p"], "pvid": [""], "c": [""]})
+    if pid not in (8702, 8602, 6102, 6202, 2702):
+        gb.handle_http("installpart", {"acpid": [str(gb.owned_parts[-1].ai)], "pid": [str(pid)], "acid": ["2"]})
+# Install the turbo system through the garage wizard (uses the owned parts).
+airs = [str(o.ai) for o in gb.owned_parts if o.part_id in (8702, 8602, 6102, 6202) and not o.installed]
+gb.handle_http("systemswap", {"acid": ["2"], "etid": ["2"], "aepids": [",".join(airs)]})
+stress_car = gb.find_car(2)
+delta = gb.race_wear_delta(stress_car)
+check(delta["piston"] > base_delta["piston"] and delta["oil"] > base_delta["oil"],
+      f"boosted/tuned car wears faster than stock: {delta['piston']} vs {base_delta['piston']}")
+# Wear caps at 100 and is persisted with the account.
+gb.dev_update({"wear": {"piston": 99.5}, "car": 2})
+gb.apply_race_wear(stress_car, {"pd": 10.0})
+check(gb.car_wear_values(stress_car)["piston"] == 100.0, "wear is capped at 100%")
+saved_wear = server._account_to_dict(gb)
+g2w = server.GameState()
+server._restore_account(g2w, saved_wear)
+check(g2w.car_wear_values(g2w.find_car(2))["piston"] == 100.0, "wear survives save/restore")
+
+# A completed tournament round (ctst) applies the race's wear to the entered car.
+gt = server.GameState()
+gt._plate_rng = _random.Random(77)
+gt.ct_key = "333"
+check(call(gt, "ctjt", ctid=1) == '"s",1', "tournament entry joined")
+r = call(gt, "ctct", k="333", bt="12.5", acid=1)
+check(r.startswith('"s",1'), f"ctct accepted an entry run: {r[:60]}")
+call(gt, "ctrt", caid=5001)
+r = call(gt, "ctst", et="12.55", rt="0.4", ts="101.2", pd="1.50", vd="0.25", rd="0.20", hd="0.10", bd="0.05",
+         od="0.7", fd="0.3", cd="0.2")
+check('"s",1' in r, f"ctst round scored: {r[:80]}")
+tw = gt.car_wear_values(gt.cars[0])
+check(tw["piston"] == 1.5 and tw["valve"] == 0.35 and tw["rod"] == 0.4 and tw["gasket"] == 0.45 and tw["block"] == 0.3,
+      f"ctst uses the larger of client-reported and mock wear for engine parts: {tw}")
+check(tw["oil"] == 1.6 and tw["oil_filter"] == 1.2 and tw["coolant"] == 1.0,
+      "ctst applies at least the mock fluid wear for the run")
+check(call(gt, "getrepairparts", acid=1).startswith('"s",1,"d",\'<repair p="4" v="16"><r '),
+      "the damaged car now has Repair Shop items")
+
+# Client telemetry key mapping helper.
+rep = server.GameState.reported_wear({"pd": 2.0, "vd": 1.0, "rd": 0.5, "hd": 0.25, "bd": 0.1, "od": 3.0, "fd": 2.0, "cd": 1.5})
+check(rep == {"piston": 2.0, "valve": 1.0, "rod": 0.5, "gasket": 0.25, "block": 0.1, "oil": 3.0, "oil_filter": 2.0, "coolant": 1.5},
+      f"RD/ctst telemetry mapping: {rep}")
+
 print(f"test_shops: {len(FAILS)} failure(s)")
 sys.exit(1 if FAILS else 0)

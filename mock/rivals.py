@@ -2964,7 +2964,18 @@ class RivalsClient:
             return
         race["human_et"] = et
         race["human_ts"] = ts
-        self.log("RIVALS RD(human) -> et", et, "ts", ts, "rt", race.get("human_rt"))
+        # RD^et^ts^pD^vD^rD^hD^eD^oD^fD^cD^... : the stock RaceEngine's own damage telemetry
+        # (piston, valve, rod, head gasket, block, oil, oil filter, coolant percentages).
+        wear: dict[str, float] = {}
+        for idx, key in enumerate(("pd", "vd", "rd", "hd", "bd", "od", "fd", "cd")):
+            try:
+                val = float(fields[3 + idx]) if len(fields) > 3 + idx else 0.0
+            except (TypeError, ValueError):
+                val = 0.0
+            if val > 0 and val == val:      # skip NaN
+                wear[key] = val
+        race["human_wear"] = wear
+        self.log("RIVALS RD(human) -> et", et, "ts", ts, "rt", race.get("human_rt"), "reported wear", wear)
         self.finish_race(race)
 
     def _remove_human_car_locked(self, car_id: int) -> None:
@@ -3074,6 +3085,11 @@ class RivalsClient:
                     self._remove_human_car_locked(human_car_id)
                     pink_note = f"lost car #{human_car_id}"
             money_after = state.money
+            # Persist this race's wear on the car the player drove (if it is still in the garage).
+            wear_car = next((c for c in state.cars if int(c.i) == human_car_id), None)
+            if wear_car is not None:
+                added_wear = state.apply_race_wear(wear_car, race.get("human_wear"))
+                self.log("RIVALS wear car", human_car_id, "added", added_wear, "now", state.car_wear_values(wear_car))
         m1 = -m2
         wid = human_uid_i if win else bot_uid
         d = (

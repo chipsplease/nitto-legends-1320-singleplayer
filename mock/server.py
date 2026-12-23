@@ -224,6 +224,32 @@ def load_plates() -> dict[str, Any]:
     return DEFAULT_PLATES
 
 
+# --- Repair Shop and wear (Milestone 40, mock rules) -------------------------------------
+# Every car keeps its wear in car.extra["wear"] as percentages 0..100. Engine parts use the
+# same units the stock RaceEngine reports (pd/vd/rd/hd/bd) and puts in the engine XML
+# (aj piston, ak rod, al valve, am gasket, an block); fluids/oil filter/coolant map to
+# ap / av / ax. A part is fully broken at 100 (pistons/rods: 100 = all cylinders broken).
+WEAR_KEYS = ("piston", "rod", "valve", "gasket", "block", "oil", "oil_filter", "coolant")
+# Mock per-race wear at zero stress (percent): a stock naturally aspirated pass.
+WEAR_RACE_BASE = {
+    "piston": 0.60, "rod": 0.40, "valve": 0.35, "gasket": 0.45, "block": 0.30,
+    "oil": 1.60, "oil_filter": 1.20, "coolant": 1.00,
+}
+# Repair Shop catalogue: (item id sent back as aepids, wear key, client ci, label, cash price at 100% wear)
+REPAIR_ITEMS = (
+    (1, "piston", 44, "Pistons", 600),
+    (2, "rod", 135, "Connecting Rods", 800),
+    (3, "valve", 45, "Valves", 500),
+    (4, "gasket", 136, "Head Gasket", 350),
+    (5, "block", 39, "Engine Block", 1100),
+    (6, "oil", 165, "Oil Flush", 120),
+    (7, "oil_filter", 168, "Oil Filter", 60),
+    (8, "coolant", 169, "Coolant", 90),
+)
+REPAIR_BY_KEY = {key: (rid, ci, label, base) for rid, key, ci, label, base in REPAIR_ITEMS}
+REPAIR_BY_ID = {rid: (key, ci, label, base) for rid, key, ci, label, base in REPAIR_ITEMS}
+
+
 def render_tournament_key_png(code: str) -> bytes:
     """Small PNG shown inside the Enter Tournament dialog's codeContainer clip.
 
@@ -2343,6 +2369,17 @@ class GameState:
                     res = self.system_swap_locked(car, et, ais)
                     if 's="1"' not in res:
                         return False, f"system patch failed: {res}"
+                if isinstance(payload.get("wear"), dict):
+                    target = next((c for c in self.cars if c.sel), self.cars[0] if self.cars else None)
+                    if payload.get("car") is not None:
+                        target = self.find_car(payload.get("car"))
+                        if target is None:
+                            return False, f"unknown car {payload.get('car')}"
+                    if target is not None:
+                        w = target.extra.setdefault("wear", {})
+                        for k, v in payload["wear"].items():
+                            if k in WEAR_KEYS:
+                                w[k] = max(0.0, min(100.0, float(v)))
                 paints = payload.get("paint")
                 for paint in ([paints] if isinstance(paints, dict) else list(paints or [])):
                     hx = norm_hex(paint.get("color"))
@@ -2460,6 +2497,137 @@ class GameState:
             "</idMap>"
         )
         return xml.replace("'", '"')
+
+    # --- Repair Shop and wear ---------------------------------------------------------------
+
+    def car_wear_values(self, car: Car | None) -> dict[str, float]:
+        """Current wear percentages for a car (0..100); never mutates the saved car."""
+        raw = (car.extra.get("wear") if car is not None else None) or {}
+        out: dict[str, float] = {}
+        for k in WEAR_KEYS:
+            try:
+                v = float(raw.get(k, 0.0) or 0.0)
+            except (TypeError, ValueError):
+                v = 0.0
+            out[k] = max(0.0, min(100.0, v))
+        return out
+
+    def race_wear_delta(self, car: Car) -> dict[str, float]:
+        """Mock wear added by one completed race run, scaled by the car's stress:
+        boost pressure, compression and parts torque gain (hpi)."""
+        prof = self.vehicle_profile(car)
+        et = int(prof.get("et", 1) or 1)
+        boost = max(0, int(prof.get("boost_setting", 0) or 0)) if et in (2, 3) else 0
+        comp = max(0.0, float(prof.get("compression", 0.0) or 0.0))
+        hpi = max(0.0, float(prof.get("hpi", 0.0) or 0.0))
+        load = min(3.0, 1.0 + 0.04 * boost + 0.6 * comp + 0.8 * hpi)
+        return {k: round(v * load, 3) for k, v in WEAR_RACE_BASE.items()}
+
+    @staticmethod
+    def reported_wear(values: dict[str, Any]) -> dict[str, float]:
+        """Client RaceEngine telemetry keys (pd/vd/rd/hd/bd/od/fd/cd) mapped to wear keys."""
+        mapping = {"piston": "pd", "valve": "vd", "rod": "rd", "gasket": "hd", "block": "bd",
+                   "oil": "od", "oil_filter": "fd", "coolant": "cd"}
+        out: dict[str, float] = {}
+        for key, src in mapping.items():
+            try:
+                v = float(values.get(src, 0) or 0)
+            except (TypeError, ValueError):
+                v = 0.0
+            if v > 0 and math.isfinite(v):
+                out[key] = min(100.0, v)
+        return out
+
+    def apply_race_wear(self, car: Car, reported: dict[str, float] | None = None) -> dict[str, float]:
+        """Add one race's mock wear to a car. If the stock RaceEngine reported more wear for
+        a part than the mock increment, its larger value is used. Caller holds self.lock."""
+        delta = self.race_wear_delta(car)
+        wear = car.extra.setdefault("wear", {})
+        added: dict[str, float] = {}
+        for k in WEAR_KEYS:
+            cur = self.car_wear_values(car)[k]
+            inc = float(delta.get(k, 0.0))
+            if reported and k in reported:
+                inc = max(inc, float(reported[k]))
+            new = min(100.0, round(cur + inc, 2))
+            wear[k] = new
+            added[k] = round(new - cur, 3)
+        return added
+
+    @staticmethod
+    def repair_price(base: int, damage: float) -> tuple[int, int]:
+        """Repair cost for a part at the given damage %: cash scales with wear; points = ceil(cash / 25)."""
+        cash = max(1, int(math.ceil(base * max(0.0, damage) / 100.0)))
+        return cash, max(1, int(math.ceil(cash / 25.0)))
+
+    def repair_items_for_car(self, car: Car) -> list[dict[str, Any]]:
+        wear = self.car_wear_values(car)
+        items: list[dict[str, Any]] = []
+        for rid, key, ci, label, base in REPAIR_ITEMS:
+            dmg = wear.get(key, 0.0)
+            if dmg <= 0.005:
+                continue
+            cash, pts = self.repair_price(base, dmg)
+            items.append({"i": rid, "key": key, "ci": ci, "d": round(dmg, 2), "p": cash,
+                          "pp": pts, "n": label})
+        return items
+
+    def repair_xml(self, car: Car) -> str:
+        """getrepairparts reply d: stock Repair Shop menu XML (root p=cylinders, v=valves)."""
+        prof = self.vehicle_profile(car)
+        cyl = int(prof.get("cyl", 4) or 4)
+        nodes = []
+        for it in self.repair_items_for_car(car):
+            nodes.append(
+                f'<r i="{it["i"]}" ci="{it["ci"]}" d="{it["d"]:.2f}" p="{it["p"]}" pp="{it["pp"]}" '
+                f'n="{xml_escape(it["n"])}"/>'
+            )
+        return f'<repair p="{cyl}" v="{cyl * 4}">' + "".join(nodes) + "</repair>"
+
+    def repair_parts_locked(self, acid_raw: Any, aepids_raw: Any, pt: str) -> tuple[int, int]:
+        """repairparts: repair the selected items (aepids) with cash (s=2) or points (s=1).
+        Returns (result code, amount charged); error codes follow the stock client:
+        0 error, -1 not enough cash, -2 not enough points, -3 impounded, -4 locked, -5 not yours."""
+        car = self.find_car(acid_raw)
+        acid = parse_int(acid_raw, -1)
+        if car is None:
+            return (-3 if acid in self.impounded else -5), 0
+        if str(car.extra.get("td", 0) or 0) not in ("", "0", "None"):
+            return -4, 0
+        ids: list[int] = []
+        for tok in str(aepids_raw or "").replace(" ", "").split(","):
+            if tok:
+                ids.append(parse_int(tok, -1))
+        available = {it["i"]: it for it in self.repair_items_for_car(car)}
+        chosen: list[dict[str, Any]] = []
+        for rid in ids:
+            if rid not in available or any(c["i"] == rid for c in chosen):
+                return 0, 0
+            chosen.append(available[rid])
+        if not chosen:
+            return 0, 0
+        cash = sum(int(it["p"]) for it in chosen)
+        points = sum(int(it["pp"]) for it in chosen)
+        if pt == "m":
+            if self.money < cash:
+                return -1, 0
+            self.money -= cash
+            pay, charged = 2, cash
+        elif pt == "p":
+            if self.points < points:
+                return -2, 0
+            self.points -= points
+            pay, charged = 1, points
+        else:
+            return 0, 0
+        wear = car.extra.setdefault("wear", {})
+        labels = []
+        for it in chosen:
+            wear[it["key"]] = 0.0
+            labels.append(it["key"])
+        log("HTTP repairparts car", car.i, "items", labels, "pt", pt, "charged", charged,
+            "money", self.money, "points", self.points)
+        return pay, charged
 
     # --- License & Registration: plate styles, stock plates and custom numbers ------------
 
@@ -2972,6 +3140,7 @@ class GameState:
             "airhpi": airhpi,
             "compression": compression,
             "durability": durability,
+            "wear": self.car_wear_values(car),
         }
 
     def torque_values(self, car: Car | None = None) -> list[float]:
@@ -3089,6 +3258,7 @@ class GameState:
         """Engine setup XML for RaceEngine.startRace() (practice, dyno) / getOneCarEngineCB()."""
         prof = self.vehicle_profile(car)
         d = prof["durability"]
+        wear = prof["wear"]
         gears = prof["gears"]
         attrs = {
             # RaceEngine.startRace attrs (root element must be named n2)
@@ -3104,8 +3274,10 @@ class GameState:
             "aa": str(prof["cyl"]), "ab": str(prof["cyl"] * 4), "ac": f"{prof['compression']:.3f}", "ad": str(prof["chip"]),
             "ae": f"{d['piston']:.0f}", "af": f"{d['rod']:.0f}", "ag": f"{d['valve']:.0f}",
             "ah": f"{d['gasket']:.0f}", "ai": f"{d['block']:.0f}",
-            "aj": "0", "ak": "0", "al": "0", "am": "0", "an": "0",
-            "ao": "100", "ap": "0", "at": "100", "au": "100", "av": "0", "aw": "100", "ax": "0",
+            "aj": f"{wear['piston']:.2f}", "ak": f"{wear['rod']:.2f}", "al": f"{wear['valve']:.2f}",
+            "am": f"{wear['gasket']:.2f}", "an": f"{wear['block']:.2f}",
+            "ao": "100", "ap": f"{wear['oil']:.2f}", "at": "100", "au": "100",
+            "av": f"{wear['oil_filter']:.2f}", "aw": "100", "ax": f"{wear['coolant']:.2f}",
             "aq": "0", "ar": "1" if prof["stick"] > 0 else "0", "as": "0",
             # Flash gauge fields read by getOneCarEngineCB()
             "es": "1", "sl": str(prof["shift_rpm"]), "sg": "0", "rc": "1", "tmp": "0",
@@ -3906,6 +4078,24 @@ class GameState:
             with self.lock:
                 _name, fields = self.buy_vanity_locked(p("acid"), p("pn"), p("pt"))
             return make_proplist(fields)
+
+        if action == "getrepairparts":
+            with self.lock:
+                car = self.find_car(p("acid"))
+                if car is None:
+                    log("HTTP getrepairparts acid", p("acid"), "-> car not found")
+                    return make_proplist([("s", 0)])
+                d = self.repair_xml(car)
+                wear = self.car_wear_values(car)
+            log("HTTP getrepairparts acid", p("acid"), "->", d.count("<r "), "item(s)")
+            return make_proplist([("s", 1), ("d", d)])
+
+        if action == "repairparts":
+            with self.lock:
+                code, charged = self.repair_parts_locked(p("acid"), p("aepids"), p("pt"))
+            if code not in (1, 2):
+                log("HTTP repairparts acid", p("acid"), "pt", p("pt"), "->", code)
+            return make_proplist([("s", code)])
 
         if action == "practice":
             acid = p("acid")
@@ -4708,6 +4898,14 @@ class GameState:
                 player_total = float(outcome.get("player_total", rt + et - bt_player))
                 opp_total = float(outcome.get("opponent_total", racer["rt"] + racer["et"] - racer["bt"]))
                 run["opponent"] = None
+                # Stock RaceEngine telemetry (pd/vd/rd/hd/bd/od/fd/cd) plus the mock per-race wear.
+                wear_car = self.find_car(run.get("acid")) if run.get("acid") else None
+                if wear_car is not None:
+                    added = self.apply_race_wear(wear_car, self.reported_wear({
+                        "pd": p("pd"), "vd": p("vd"), "rd": p("rd"), "hd": p("hd"), "bd": p("bd"),
+                        "od": p("od"), "fd": p("fd"), "cd": p("cd"),
+                    }))
+                    log("HTTP ctst wear car", wear_car.i, "added", added, "now", self.car_wear_values(wear_car))
                 if win:
                     self.wins = max(0, int(getattr(self, "wins", 0))) + 1
                     run["rounds_won"] = int(run.get("rounds_won", 0)) + 1
