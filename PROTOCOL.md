@@ -2714,6 +2714,35 @@ User report (2026-12-22): every bot in the Rivals Strip lobby was in the queue a
 
 ---
 
+## 5al. Town shops: Tires & Wheels, License & Registration, Repair Shop and wear (Milestone 40, mock, live-verified)
+
+### Tires & Wheels
+
+- **`getallwheelstires`** (HTTP): params `acid`, `m`. Reply `"d",<parts XML>,"d1",<owned XML>`.
+  - `d` = `<parts>` with the 14 non-stock parts in categories 13 (Tires) and 14 (Wheels): `i pi t n p pp l b di pdi ps cc pvid mo bn mn`. `bn` is the brand name and `mn` the model name; `ShopMenu2CPR` (DefineSprite_3813) builds Tires/Wheels -> brand -> model -> part menus from them and only shows entries with `l <= locationID`.
+  - `d1` = `<owned><p i="<part id>" t="c"/></owned>` for uninstalled wheels/tires the player owns.
+- Buying uses the existing `buypart` (`acid`, `pid`, `pt`, `pvid`, `c`); wheels and tires install on the selected car and the replaced part of the same category becomes a spare. Effects: wheel `weight_lb`/`grip_add`, tire `grip_add`/`stick_add` in `parts.json`.
+
+### License & Registration
+
+- **Catalogue:** `mock/plates.json` -> 12 styles. Login XML dataset `<getlicenseplates id="getlicenseplates">` and HTTP **`getlicenseplates`** reply `"d",'<getlicenseplates><plate i c d m p ms ml mc vm vp/>...</getlicenseplates>'`.
+  - `i` style id (1-12, matches `plates.swf` `plate_<id>`), `c` region (`usa`, `japan`, `euro`, read by `classes.Drawing.plateView`), `d` name, `m` cash price, `p` point price, `ms` member-only, `ml` shop location id, `mc` unused, `vm`/`vp` custom-number cash/points price.
+  - The client's license shop (`DefineSprite_3836`) turns each plate node into a `<p i di=id pi=100 n=d p=m pp=p ms=ms l=ml vm=vm vp=vp>` catalogue entry, so only styles whose `ml` equals the shop `locationID` appear in that town.
+- **Garage/car XML:** every car node now carries `pi` (plate style id) and `pn` (plate number string, e.g. `81XUP94` or `T7_KT_42`). Stock plates are `<2 digits><3 letters><2 digits>` for USA styles, `01_AB_23` for Japan, `01_AB_C23` / `01_ABC_23` / `01A_BC_23` for euro styles 8/9/10. A car's `plate_id`/`plate_num` live in the save under `cars[].extra`.
+- **`buyplate`** (acid, pid=plate style id, pt=m|p) -> reply `s` (2 cash, 1 points, 0 error, -1 not qualified by home tier, -2 bad price/SC gate, -3 insufficient funds, -5 impounded, -6 member only, -8 not yours, -9 test-drive), `b` new balance, `i` the new plate number. The style replaces the old one; a fresh stock number is generated and the old number is released. The server prices the style from `plates.json`.
+- **`buyvanity`** (acid, pn=custom number, pt=m|p) -> reply `s` (2/1 success, 0 error, -1 not available/uniqueness/layout, -2 too many characters, -3 insufficient funds, -4 impounded, -5 locked, -6 not yours, -7 test drive), `b` new balance. Price comes from the car's current style (`vm`/`vp`); separators `_` or `-`; chunks are validated against the style layout; numbers are unique per style among the account's issued plates (`issued_plates` in the save).
+- **Old saves:** cars without plate fields get a stock plate lazily through `car_plate()`/`ensure_car_plate()` the first time they are shown, bought or saved; `_restore_account` itself does not modify car dicts.
+
+### Repair Shop and wear
+
+- **State:** `car.extra["wear"]` = `{piston, rod, valve, gasket, block, oil, oil_filter, coolant}` in percent 0-100. Engine XML `aj` piston, `ak` rod, `al` valve, `am` gasket, `an` block, `ap` oil, `av` oil filter, `ax` coolant (durabilities `ao/at/au/aw` remain 100). `apply_race_wear(car, reported)` adds the mock per-race delta (`race_wear_delta`, base piston 0.6 / rod 0.4 / valve 0.35 / gasket 0.45 / block 0.30 / oil 1.6 / oil filter 1.2 / coolant 1.0, scaled by `1 + 0.04*boost + 0.6*compression + 0.8*hpi`, max 3x) or uses a larger reported value from the stock RaceEngine (`pd/vd/rd/hd/bd/od/fd/cd`), capped at 100.
+- **Telemetry:** `ctst` params `pd vd rd hd bd od fd cd` (piston, valve, rod, head gasket, engine block, oil, oil filter, coolant damage percentages from RaceEngine) are applied to the car in `run["acid"]`; Rivals `RD` fields 3-10 after `et` and `ts` use the same order and are applied to the raced human car in `RivalsClient.finish_race` (after settlement; skipped when the car was lost as a pink-slip).
+- **`getrepairparts`** (acid): reply `"s",1,"d",'<repair p="cylinders" v="valves">...'` where each child is `<r i="item id" ci="stock part-category code" d="damage %" p="cash" pp="points" n="label"/>`, listing only worn items (damage > 0.005%). `ci` codes follow `classes.Repair.formatDamageItem`: 44 piston, 135 connecting rod, 45 valve, 136 head gasket, 39 engine block, plus 165 oil flush, 168 oil filter, 169 coolant. Prices: `cash = ceil(base * damage / 100)` (bases 600 / 800 / 500 / 350 / 1100 / 120 / 60 / 90), `points = ceil(cash / 25)`; item ids are 1-8 in the same order. Unknown/impounded car -> `"s",0`.
+- **`repairparts`** (acid, aepids="1,6,...", pt=m|p): reply `"s",code` with 2 cash, 1 points, 0 bad selection/error, -1 cash, -2 points, -3 impounded, -4 locked/test drive, -5 not yours. Only the selected worn items are reset to zero; the server recomputes the charge.
+- **Dev patch:** admin `POST /state {"wear": {...}, "car": id}` sets wear on the selected (or named) car.
+
+---
+
 ## 6. Secondary observations
 
 - Anti-cheat probes in `simINet.x32` are called with strings from `_global.cp`, `_global.cw`, `_global.cwc` (supplied by the login reply, then encrypted in memory) and their results are submitted with race results.
