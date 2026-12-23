@@ -2387,17 +2387,23 @@ class GameState:
                     res = self.system_swap_locked(car, et, ais)
                     if 's="1"' not in res:
                         return False, f"system patch failed: {res}"
-                if isinstance(payload.get("wear"), dict):
+                if isinstance(payload.get("wear"), dict) or "nitrous" in payload:
                     target = next((c for c in self.cars if c.sel), self.cars[0] if self.cars else None)
                     if payload.get("car") is not None:
                         target = self.find_car(payload.get("car"))
                         if target is None:
                             return False, f"unknown car {payload.get('car')}"
                     if target is not None:
-                        w = target.extra.setdefault("wear", {})
-                        for k, v in payload["wear"].items():
-                            if k in WEAR_KEYS:
-                                w[k] = max(0.0, min(100.0, float(v)))
+                        if isinstance(payload.get("wear"), dict):
+                            w = target.extra.setdefault("wear", {})
+                            for k, v in payload["wear"].items():
+                                if k in WEAR_KEYS:
+                                    w[k] = max(0.0, min(100.0, float(v)))
+                        if "nitrous" in payload:
+                            nst = self.car_nitrous_state(target)
+                            if nst["installed"]:
+                                target.extra["nitrous"] = round(
+                                    max(0.0, min(float(nst["tank"]), float(payload["nitrous"]))), 3)
                 paints = payload.get("paint")
                 for paint in ([paints] if isinstance(paints, dict) else list(paints or [])):
                     hx = norm_hex(paint.get("color"))

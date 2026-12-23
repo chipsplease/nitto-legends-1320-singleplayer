@@ -658,6 +658,12 @@ gno = server.GameState()
 check(gno.car_nitrous_state(gno.cars[0])["installed"] is False and gno.apply_reported_nitrous(gno.cars[0], 0.0) == 0.0,
       "a car without nitrous ignores nitrous reports")
 
+# Dev patch: set stored nitrous directly for screen tests.
+gnit.dev_update({"nitrous": 4.0, "car": 1})
+check(ncar.extra.get("nitrous") == 4.0 and gnit.car_nitrous_state(ncar)["pct"] == 40.0,
+      "dev_update nitrous patch sets stored fuel (clamped to tank)")
+gno.dev_update({"nitrous": 5.0, "car": 1})
+check(gno.cars[0].extra.get("nitrous") is None, "dev_update nitrous patch does nothing on a car without a nitrous system")
 # Human Rivals race path: RD field 11 (nR) saves remaining nitrous and adds wear for the fuel sprayed.
 gnit.dev_update({"wear": {k: 0.0 for k in server.WEAR_KEYS}, "car": 1})
 ncar.extra["nitrous"] = 6.0
