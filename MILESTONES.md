@@ -1441,6 +1441,42 @@ Teammate request (2026-12-23): "Can you add nitrous part. Do research how it wor
 
 ---
 
+## Rivals human finish-screen result hold (Milestone 43, mock, live-verified)
+
+Bug report (2026-12-23): "When the human player challenges a bot and they race it does not show the victory screen. It jumps into the next queue race in the lobby."
+
+### Cause
+
+- The log for the race the owner had just played (08:44:42) showed the race itself settling correctly: `RIVALS RD(human) -> et 13.863 ts 97.35 rt 1.255`, `RIVALS queue after human race -> BurnoutBeau is spectating ...`, `RIVALS RW -> WIN vs BurnoutBeau mode heads_up bet 0.0 ... -> money 2149`. In the same second came `RIVALS bot-race hold -> off`, `RIVALS host race #448 spectated start: 1 viewer(s) in room 1` and `RRA RevvinRhett vs NitroNora`.
+- `finish_race` sends `RW` and clears `self.pending`; `_human_race_pending()` became false immediately, so the always-on director's next poll treated the winning human as an idle spectator and announced the next queued lobby bot race. The stock client's Rivals race room (`DefineSprite_2688` `onRaceResults`) calls `container.showFinish()` right away for a human racer, and an incoming `RRA` reaches `chatRIVNRaceCB` -> `showChallengerNew2`, which replaces the finish/victory container with the next race's announce. Bot spectator races never had this because their display keeps a 12 s post-RW hold (`BOT_RACE_RETURN_HOLD_S`).
+- A second race in the same log (08:58:19 after the fix) confirmed the same good settlement flow with the hold in place.
+
+### Fix (`mock/rivals.py`)
+
+- `RivalsClient` gains `human_result_until` (a `time.monotonic()` deadline) and `_human_race_pending()` is now true while either a race is genuinely pending (`pending` present and not finished) or the post-result deadline has not passed. `finish_race` sets `human_result_until = now + BOT_RACE_RETURN_HOLD_S` (12 s) just before sending `RW`, then clears `pending`; the hold is continuous because the deadline is set before `pending` is cleared.
+- The existing room-busy checks then cover the result screen with no new timer thread: `_watcher_ok` excludes the client, the director `_run` sees a pending human and holds the sim bot-race clock instead of hosting queued events, `_host_spectated`/`_run_joiner` stop streaming bot messages, `send_bot_race` refuses lobby messages, and the client watcher `_sync_bot_hold` keeps leasing the sim hold so no new bot race settles behind the finish screen.
+- The hold ends naturally when the deadline passes; the next queued bot race is then announced normally (the director also picks up a bot race settled after the release). Leaving the room (`RL`, `LRC`, `JRC`, `close`, `bind` via `_stop_bot_activity`/`on_rl`) clears the hold immediately, and an accepted new human challenge (`RRQ`) clears `human_result_until` under `send_lock` together with setting the new `pending`, so there is no gap in which a lobby RRA could slip through. Rejected challenges leave the result screen untouched.
+- Log line added: `RIVALS result hold -> human finish screen kept for 12.0 s before next bot race`.
+
+### Tests
+
+- `tools/test_rivals.py`: after a human `RD` the finish screen keeps `_human_race_pending()` true with `pending is None`, and `send_bot_race` refuses an RRA during the result hold; a new `RRQ` accepted during the hold clears `human_result_until` and takes ownership (also checked on the Street Credit rig's rematch after the first win).
+- `tools/test_rivals_spectators.py`: compressed hold (0.4 s via `BOT_RACE_RETURN_HOLD_S`) in the real PlayerSim + director scenario. After human `RD`/`RW`: no `RRA` is sent during the hold; a bot race made due while the hold is active does not settle and the client watcher's lease is present; once the 12 s window equivalent ends the client lease is released and the due bot race settles as race #2, then the director sends exactly the next race's `RRA` after the deadline. Re-ran three consecutive passes. All **26/26 suites pass** after the change.
+
+### Live verification (2026-12-23 08:57-08:58)
+
+- Saves archived before restart as `work/saves/archive/accounts_before_rivals_result_hold_20261223_085637.json` and `playersim_before_rivals_result_hold_20261223_085637.json`. Stack restarted on the fix (game pid 8696); home stayed Creekside, money `$2,149`, 120 points, car #1 Sentra with the nitrous kit.
+- The owner raced BurnoutBeau heads-up friendly in the live client. Log: `08:58:19 RIVALS RD(human) -> et 14.906 ts 80.06 rt 1.171 ... nitrous left None`; `08:58:19 RIVALS result hold -> human finish screen kept for 12.0 s before next bot race`; `08:58:19 RIVALS queue after human race -> BurnoutBeau now in the race queue [5003, 5004, 5006, 5007, 5032, 5033]`; `08:58:19 RIVALS RW -> WIN vs BurnoutBeau mode heads_up bet 0.0 human rt/et 1.171 14.906 -> money 2149 m_delta 0 | sc 1 -> 2 h_delta 1 ...`. Saved account money stayed `$2,149`, SC `1 -> 2`.
+- Capture `work/captures/m43_result_hold.png` (taken 08:58:28, while the race was still held) shows the stock **WINNER** screen for **Friendly Race**, Street Credit `+1`, BurnoutBeau RT 0.773 / ET 15.623 / TS 89 vs Tester RT 1.171 / ET 14.906 / TS 80.06 ("Winner by: +0.319"), with both cars and the lobby panels visible underneath.
+- The next lobby bot race was not announced until `08:58:31 RIVALS bot-race hold -> off`, `08:58:31 RIVALS host race #464 spectated start: 1 viewer(s) in room 1`, `08:58:31 RIVALS host race #464 -> RRA BurnoutBeau vs BurnoutBrody heads-up friendly sc 0/0`: exactly 12 s after the human `RW`, not in the same second as before.
+
+### Limits
+
+- This is a mock pacing/result-window rule (the same 12 s `BOT_RACE_RETURN_HOLD_S` used for spectated bot races), not a recovered original-server timing value. The victory screen stays until the hold ends and the next bot race starts (or the player leaves/challenges again); it is not a permanent screen waiting for a button click.
+- The hold only pauses lobby bot-race announcements and the simulator's next bot-race clock. Rivals history/chat/timers remain memory-only and reset on mock restart, as before.
+
+---
+
 ## What was resolved
 
 ### Crypto (`mock/crypto.py`, from NittoV2 / simINet.x32)
