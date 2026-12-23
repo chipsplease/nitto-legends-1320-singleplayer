@@ -295,11 +295,43 @@ try:
           f"human RO receives the stage countdown: {ro_reply}")
     c.on_command("RR", ["RR", "0", "md5"])
     time.sleep(0.14)
+    # The human finish/victory screen must stay up before any lobby bot race is shown.
+    saved_return_hold = rivals.BOT_RACE_RETURN_HOLD_S
+    rivals.BOT_RACE_RETURN_HOLD_S = 0.4
     sink_rw = len(sink)
     c.on_command("RD", ["RD", "12.500", "90.00"])
     human_rw = msg(sink, "RW", sink_rw)
     check(human_rw is not None and f'wid="1"' in str(human_rw.get("d")),
           f"human RD posts RW with the human as winner: {human_rw}")
+    hold_deadline = c.human_result_until
+    check(c.pending is None and c._human_race_pending() and hold_deadline - time.monotonic() > 0.2
+          and not msgs(sink, "RRA", sink_rw),
+          f"after human RD/RW the finish screen holds the room: pending=None but still busy, deadline in {hold_deadline - time.monotonic():.2f} s, no RRA sent over the result")
+    check(wait_for(lambda: simd.summary(advance=False)["bot_race_held"] is True, 0.5),
+          f"the client watcher keeps the sim bot-race clock held during the human finish screen: {simd.summary(advance=False).get('bot_race_held')}")
+    with simd.lock:
+        simd.bot_race_at = clock2[0] - 0.1
+    held_tick = simd.tick()
+    check(held_tick is False and simd.bot_race_seq == 1 and not msgs(sink, "RRA", sink_rw),
+          f"a bot race due during the result hold does not settle and no RRA replaces the victory screen: tick={held_tick} seq={simd.bot_race_seq} RRA={len(msgs(sink, 'RRA', sink_rw))}")
+    check(wait_for(lambda: not c._human_race_pending(), 1.2) and not msgs(sink, "RRA", sink_rw),
+          f"the result hold lasts its full window and still sends no bot RRA during it: remaining={c.human_result_until - time.monotonic():.2f}")
+    client_hold = "rivals-" + c._bot_hold_client_id
+    check(wait_for(lambda: client_hold not in list(simd.bot_holds.keys()), 1.0),
+          f"the client watcher releases its finish-screen lease once the window ends: holds={list(simd.bot_holds.keys())} token={c.bot_hold_token}")
+    check(wait_for(lambda: simd.bot_race_seq == 2, 1.0),
+          f"the waiting bot race settles only after the result hold releases: seq={simd.bot_race_seq}")
+    ev2 = simd.bot_race_event(1).get("event")
+    check(ev2 is not None and int(ev2.get("seq", 0)) == 2 and time.monotonic() >= hold_deadline,
+          f"the settled event is the next bot race #2 and happened after the finish-screen deadline: {ev2 and ev2.get('seq')}")
+    check(wait_for(lambda: len(msgs(sink, "RRA", sink_rw)) >= 1, 1.5),
+          f"after the result hold the waiting bot race is announced to the client: {logs_d[-4:]} logs={logs_c[-4:]}")
+    after_hold_rras = msgs(sink, "RRA", sink_rw)
+    rra2_el = ET.fromstring(str(after_hold_rras[0]["d"])) if after_hold_rras else None
+    check(rra2_el is not None and (int(rra2_el.attrib["r1id"]), int(rra2_el.attrib["r2id"]))
+          == (int(ev2["r1"]["id"]), int(ev2["r2"]["id"])) and time.monotonic() >= hold_deadline,
+          f"the post-hold RRA is the next queued bot race ({ev2['r1']['id']} vs {ev2['r2']['id']}) and goes out only after the deadline: {after_hold_rras[:1]}")
+    rivals.BOT_RACE_RETURN_HOLD_S = saved_return_hold
     new_q = list(simd.rivals_queue_ids)
     check(tid in new_q and new_q != pre_q and new_q[0] != tid
           and len(new_q) == len(pre_q) and c.pending is None,

@@ -312,7 +312,28 @@ try:
           f"RD posts RW with human winner, telemetry and zero fun-race payout: {rx}")
     check(getattr(g, "wins", -1) == 1 and getattr(g, "losses", -1) == 0,
           f"a settled human Rivals win increments the local account profile W/L tracker to 1-0: {getattr(g,'wins',None)}-{getattr(g,'losses',None)}")
+    before_hold_probe = len(sink)
+    refused_rra = c.send_bot_race([("ac", "RRA"), ("d", "<race/>")])
+    check(c._human_race_pending() and c.pending is None
+          and c.human_result_until > time.monotonic() and not refused_rra
+          and len(sink) == before_hold_probe,
+          "after RD the human finish screen holds the room: a lobby RRA is refused during the result window")
     c.close()
+
+    # A new challenge during the result window takes over immediately and clears the hold.
+    g_hold = fresh_game()
+    c_hold, sink_hold, _ = make_client(g_hold)
+    c_hold.on_command("JRC", ["JRC", "5", "1", "", "0"])
+    c_hold.on_command("RRQ", ["RRQ", "2", "5004", "90004", "0", "-1"])
+    c_hold.accept_challenge(c_hold.pending); c_hold.close_timers()
+    c_hold.on_command("RIVRT", ["RIVRT", "0.5", ""]); c_hold.on_command("RD", ["RD", "12.800", "90.00"])
+    held_after_rw = c_hold._human_race_pending() and c_hold.pending is None
+    c_hold.on_command("RRQ", ["RRQ", "2", "5004", "90004", "0", "-1"])
+    retry = msg(sink_hold, "RRQ")
+    check(held_after_rw and retry is not None and str(retry.get("s")) == "0"
+          and c_hold.pending is not None and c_hold.human_result_until == 0.0,
+          f"an accepted rematch during the human result hold clears the hold and owns the room: {retry}")
+    c_hold.close()
 
     # -------------------------------------- opponent creep into pre-stage / stage
     # Creep profile in real seconds: parked at -13, rolls forward, enters pre-stage (-3 < d < 0)
@@ -484,7 +505,8 @@ try:
     g2.sc = 2140
     set_bot_sc(5004, 850)
     c2.on_command("RRQ", ["RRQ", "2", "5004", "90004", "0", "-1"])
-    check(str((msg(sink2, "RRQ") or {}).get("s")) == "0", "street cred rig second challenge accepted")
+    check(str((msg(sink2, "RRQ") or {}).get("s")) == "0" and c2.human_result_until == 0.0,
+          "street cred rig second challenge accepted during the result hold and clears it")
     c2.accept_challenge(c2.pending); c2.close_timers()
     # 0.5 + 17.0 = 17.5 is slower than NitroNora's 0.775 + 15.752 = 16.527, so the Pro human loses.
     c2.on_command("RIVRT", ["RIVRT", "0.5", ""]); c2.on_command("RD", ["RD", "17.000", "70.00"])

@@ -1495,6 +1495,10 @@ class RivalsClient:
         # to attach a client that enters while a race is live (Milestone 33).
         self.room_ready = False
         self.pending: dict[str, Any] | None = None
+        # Post-race result screen grace window (monotonic deadline). Until it passes the
+        # stock finish/victory screen owns the room: no lobby RRA may replace it, and the
+        # director/client watcher keeps the sim's bot-race clock on hold.
+        self.human_result_until = 0.0
         self.timers: list[threading.Timer] = []
         self.threads: list[threading.Thread] = []
         self.closed = False
@@ -1574,6 +1578,7 @@ class RivalsClient:
     def _stop_bot_activity(self) -> None:
         self._stop_bot_watch()
         self._stop_bot_display()
+        self.human_result_until = 0.0
 
     def _ensure_bot_watch(self) -> None:
         """Start polling the player-sim for bot races while this client sits in room 1."""
@@ -1618,8 +1623,11 @@ class RivalsClient:
             self._sim_hold(0.0)
 
     def _human_race_pending(self) -> bool:
+        """True while the human owns the room: an active race or its result screen."""
         p = self.pending
-        return bool(p is not None and not p.get("finished"))
+        if p is not None and not p.get("finished"):
+            return True
+        return time.monotonic() < float(self.human_result_until or 0.0)
 
     def _sync_bot_hold(self, now_m: float) -> None:
         """Hold the sim's bot-race clock while a display or a human race needs the room.
@@ -2669,6 +2677,7 @@ class RivalsClient:
         self._stop_bot_display()
         with self.send_lock:
             self.pending = race
+            self.human_result_until = 0.0
         # Success is silent on the client (s=0 hits the default no-op); errors use negative codes.
         self.send([("ac", "RRQ"), ("s", 0)])
         status = "spectating" if bot.get("spectating") else "queued"
@@ -3113,7 +3122,14 @@ class RivalsClient:
             f'ts1="{bot_ts_shown:.2f}" ts2="{float(ts):.2f}" '
             f'c1="{int(bot_sc_delta)}" c2="{int(human_sc_delta)}" m1="{int(m1)}" m2="{int(m2)}" h1="0" h2="0"/>'
         )
+        # Keep the stock human finish/victory screen on the client before any lobby bot
+        # race may be announced. The director and the client watcher both treat
+        # _human_race_pending() as room-busy, so this holds the next RRA and the sim's
+        # bot-race clock for the same post-result window as a spectated bot race.
+        result_hold_s = max(0.0, float(BOT_RACE_RETURN_HOLD_S))
+        self.human_result_until = time.monotonic() + result_hold_s
         self.send([("ac", "RW"), ("d", d)])
+        self.log("RIVALS result hold -> human finish screen kept for %.1f s before next bot race" % result_hold_s)
         bot_wallet_note = ""
         if "opponent_wallet_after" in outcome:
             bot_wallet_note = (f"bot wallet {outcome.get('opponent_wallet_before')} -> "
@@ -3150,6 +3166,7 @@ class RivalsClient:
         if self.pending:
             self.pending["finished"] = True
         self.pending = None
+        self.human_result_until = 0.0
         self.send([("ac", "RL"), ("s", 1)])
         self.log("RIVALS RL -> left rivals queue/race")
 
