@@ -10,23 +10,12 @@ The original server software and databases were never available. The mock speaks
 
 ## TL;DR
 
-Clone the repo, extract the 1.003 client from [archive.org/details/nitto-1320-legends](https://archive.org/details/nitto-1320-legends) into `devclient/`, and start the stack:
+1. Clone the repo: `git clone https://github.com/chipsplease/nitto-legends-1320-singleplayer.git`, then enter the folder: `cd nitto-legends-1320-singleplayer`.
+2. Download `1320LegendsALLVERSIONS.zip` (about 625 MB) from [archive.org/details/nitto-1320-legends](https://archive.org/details/nitto-1320-legends).
+3. Extract `1320Legends01003.zip` from that archive into the `devclient/` folder, so `devclient/NittoLegendsBeta.exe` exists.
+4. Start the simulator, dashboard, game mock and the stock client (logs in as Tester): `python tools/devrun.py start`.
 
-```powershell
-git clone https://github.com/chipsplease/nitto-legends-1320-singleplayer.git
-cd nitto-legends-1320-singleplayer
-
-# Download the all-versions archive (about 625 MB) and extract the 1.003 client into devclient/
-New-Item -ItemType Directory -Force in | Out-Null
-Invoke-WebRequest https://archive.org/download/nitto-1320-legends/1320LegendsALLVERSIONS.zip -OutFile in/1320LegendsALLVERSIONS.zip
-Expand-Archive in/1320LegendsALLVERSIONS.zip -DestinationPath in
-Expand-Archive in/1320Legends01003.zip -DestinationPath devclient
-
-# Start the simulator, dashboard, game mock and the stock client (logs in as Tester)
-python tools/devrun.py start
-```
-
-The client is not shipped in this repo; after extraction `devclient/NittoLegendsBeta.exe` exists. Both `in/` and `devclient/` are gitignored, so the checkout stays clean. See [Quick start](#quick-start) for running without the client and for the other dev commands.
+The client is not shipped in this repo, and `devclient/` is gitignored. See [Quick start](#quick-start) for running without the client and for the other dev commands.
 
 ## At a glance
 
