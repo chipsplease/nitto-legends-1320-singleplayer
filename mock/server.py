@@ -61,6 +61,7 @@ import nitrous as nitrous_mod  # noqa: E402
 import plates as plates_mod  # noqa: E402
 import streetcred  # noqa: E402
 import teams as simteams_mod  # noqa: E402
+import usedcars as usedcars_mod  # noqa: E402
 
 LOG_PATH = HERE / "server.log"
 LOG_LOCK = threading.Lock()
@@ -192,8 +193,10 @@ def load_newplayer() -> dict[str, Any]:
 
 
 # The client's Create an Account dialog (dialogCreateAccountContent frame 9) loads
-# "<mainURL>newuserform.swf"; the original file is not in the archive, so the mock serves this
-# rebuilt Step 2 form (built by tools/build_newuserform.py) from the same HTTP port.
+# "<mainURL>newuserform.swf". The original Step 2 form is not in the all-versions ZIP; the Nev-l
+# cache supplies an older original form (with a tampered splash and car photo) that
+# tools/build_newuserform.py adapts for 1.003 (art/layout kept, hack text and added car photo
+# removed, scripts wired to the mock's createaccount action). Served from the same HTTP port.
 NEWUSERFORM_PATH = HERE / "newuserform.swf"
 
 
@@ -407,6 +410,62 @@ class EmbeddedPlayerSim:
     def grant_bot_wallets(self, amount: float) -> dict[str, Any]:
         return self._sim.grant_bot_wallets(amount)
 
+    # Milestone 48: Used Cars relay (the simulator owns bot listings and bot-owned market state).
+    def usedcar_browse(self, model: int = 0, engine: int = 0, page: int = 1) -> dict[str, Any]:
+        return self._sim.usedcar_browse(model, engine, page)
+
+    def usedcar_get(self, listing_id: int) -> dict[str, Any] | None:
+        return self._sim.usedcar_get(listing_id)
+
+    def usedcar_car_xml(self, aci: int) -> str | None:
+        return self._sim.usedcar_car_xml(aci)
+
+    def usedcar_history(self, seller_kind: str, seller_id: Any) -> list[dict[str, Any]]:
+        return self._sim.usedcar_history(seller_kind, seller_id)
+
+    def usedcar_create(self, payload: dict[str, Any]) -> dict[str, Any]:
+        return self._sim.usedcar_create_account(payload)
+
+    def usedcar_buy(self, listing_id: int, buyer_kind: str, buyer_id: str, buyer_name: str,
+                    password: str = "") -> dict[str, Any]:
+        return self._sim.usedcar_buy(listing_id, buyer_kind, buyer_id, buyer_name, password)
+
+    def usedcar_cancel(self, listing_id: int, seller_kind: str, seller_id: Any) -> dict[str, Any]:
+        return self._sim.usedcar_cancel(listing_id, seller_kind, seller_id)
+
+    def usedcar_settle(self, listing_ids: list[int]) -> dict[str, Any]:
+        return self._sim.usedcar_settle(listing_ids)
+
+    def usedcar_trades(self, account_id: Any) -> list[dict[str, Any]]:
+        return self._sim.usedcar_trades_for_account(account_id)
+
+    def usedcar_trade_outgoing(self, account_id: Any) -> list[dict[str, Any]]:
+        return self._sim.usedcar_trade_outgoing(account_id)
+
+    def usedcar_trade_pending(self, listing_id: int, account_id: Any) -> list[dict[str, Any]]:
+        return self._sim.usedcar_trade_pending(listing_id, account_id)
+
+    def usedcar_trade_find(self, offer_listing_id: int, target_listing_id: int,
+                           pending_only: bool = True) -> dict[str, Any] | None:
+        return self._sim.usedcar_trade_find(offer_listing_id, target_listing_id, pending_only)
+
+    def usedcar_trade_request(self, offer_listing_id: int, target_listing_id: int, offerer_id: Any,
+                              offerer_name: str, password: str = "") -> dict[str, Any]:
+        return self._sim.usedcar_trade_request(offer_listing_id, target_listing_id, offerer_id,
+                                               offerer_name, password)
+
+    def usedcar_trade_respond(self, offer_listing_id: int, target_listing_id: int, accept: bool,
+                              actor_id: Any, actor_name: str = "") -> dict[str, Any]:
+        return self._sim.usedcar_trade_respond(offer_listing_id, target_listing_id, accept,
+                                               actor_id, actor_name)
+
+    def usedcar_trade_cancel(self, offer_listing_id: int, target_listing_id: int,
+                             offerer_id: Any) -> dict[str, Any]:
+        return self._sim.usedcar_trade_cancel(offer_listing_id, target_listing_id, offerer_id)
+
+    def usedcar_trade_ack(self, trade_id: int, side: str = "both") -> dict[str, Any]:
+        return self._sim.usedcar_trade_ack(trade_id, side)
+
     def upcoming_bot_races(self, limit: int = 4) -> dict[str, Any]:
         return self._sim.upcoming_bot_races(limit)
 
@@ -508,6 +567,90 @@ class HttpPlayerSimClient:
     def grant_bot_wallets(self, amount: float) -> dict[str, Any]:
         return self._ok_json("POST", "/players/grant", {"amount": float(amount)})
 
+    def usedcar_browse(self, model: int = 0, engine: int = 0, page: int = 1) -> dict[str, Any]:
+        return self._ok_json("GET", f"/usedcars?model={int(model)}&engine={int(engine)}&page={int(page)}")
+
+    def usedcar_get(self, listing_id: int) -> dict[str, Any] | None:
+        data = self._request("GET", f"/usedcars/listing/{int(listing_id)}")
+        rec = data.get("listing") if isinstance(data, dict) else None
+        return rec if isinstance(rec, dict) else None
+
+    def usedcar_car_xml(self, aci: int) -> str | None:
+        data = self._request("GET", f"/usedcars/car/{int(aci)}")
+        xml = data.get("car_xml") if isinstance(data, dict) else None
+        return str(xml) if xml else None
+
+    def usedcar_history(self, seller_kind: str, seller_id: Any) -> list[dict[str, Any]]:
+        query = urllib.parse.urlencode({"seller_kind": str(seller_kind), "seller_id": str(seller_id)})
+        data = self._ok_json("GET", "/usedcars/history?" + query)
+        return [dict(x) for x in (data.get("listings") or []) if isinstance(x, dict)]
+
+    def usedcar_create(self, payload: dict[str, Any]) -> dict[str, Any]:
+        return self._request("POST", "/usedcars/list", payload)
+
+    def usedcar_buy(self, listing_id: int, buyer_kind: str, buyer_id: str, buyer_name: str,
+                    password: str = "") -> dict[str, Any]:
+        return self._request("POST", "/usedcars/buy", {
+            "listing_id": int(listing_id), "buyer_kind": str(buyer_kind), "buyer_id": str(buyer_id),
+            "buyer_name": str(buyer_name), "password": str(password or ""),
+        })
+
+    def usedcar_cancel(self, listing_id: int, seller_kind: str, seller_id: Any) -> dict[str, Any]:
+        return self._request("POST", "/usedcars/cancel", {
+            "listing_id": int(listing_id), "seller_kind": str(seller_kind), "seller_id": str(seller_id),
+        })
+
+    def usedcar_settle(self, listing_ids: list[int]) -> dict[str, Any]:
+        return self._request("POST", "/usedcars/settle", {"listing_ids": [int(x) for x in listing_ids]})
+
+    def usedcar_trades(self, account_id: Any) -> list[dict[str, Any]]:
+        query = urllib.parse.urlencode({"account": str(account_id)})
+        data = self._request("GET", "/usedcars/trades?" + query)
+        return [dict(x) for x in (data.get("trades") or []) if isinstance(x, dict)] if data.get("ok") else []
+
+    def usedcar_trade_outgoing(self, account_id: Any) -> list[dict[str, Any]]:
+        query = urllib.parse.urlencode({"account": str(account_id)})
+        data = self._ok_json("GET", "/usedcars/trades/outgoing?" + query)
+        return [dict(x) for x in (data.get("trades") or []) if isinstance(x, dict)]
+
+    def usedcar_trade_pending(self, listing_id: int, account_id: Any) -> list[dict[str, Any]]:
+        query = urllib.parse.urlencode({"listing_id": str(int(listing_id)), "account": str(account_id)})
+        data = self._ok_json("GET", "/usedcars/trades/pending?" + query)
+        return [dict(x) for x in (data.get("trades") or []) if isinstance(x, dict)]
+
+    def usedcar_trade_find(self, offer_listing_id: int, target_listing_id: int,
+                           pending_only: bool = True) -> dict[str, Any] | None:
+        query = urllib.parse.urlencode({"offer_listing_id": str(int(offer_listing_id)),
+                                        "target_listing_id": str(int(target_listing_id)),
+                                        "pending_only": "1" if pending_only else "0"})
+        data = self._request("GET", "/usedcars/trades/find?" + query)
+        tr = data.get("trade") if isinstance(data, dict) else None
+        return tr if isinstance(tr, dict) else None
+
+    def usedcar_trade_request(self, offer_listing_id: int, target_listing_id: int, offerer_id: Any,
+                              offerer_name: str, password: str = "") -> dict[str, Any]:
+        return self._request("POST", "/usedcars/trade/request", {
+            "offer_listing_id": int(offer_listing_id), "target_listing_id": int(target_listing_id),
+            "offerer_id": str(offerer_id), "offerer_name": str(offerer_name), "password": str(password or ""),
+        })
+
+    def usedcar_trade_respond(self, offer_listing_id: int, target_listing_id: int, accept: bool,
+                              actor_id: Any, actor_name: str = "") -> dict[str, Any]:
+        return self._request("POST", "/usedcars/trade/respond", {
+            "offer_listing_id": int(offer_listing_id), "target_listing_id": int(target_listing_id),
+            "accept": bool(accept), "actor_id": str(actor_id), "actor_name": str(actor_name),
+        })
+
+    def usedcar_trade_cancel(self, offer_listing_id: int, target_listing_id: int,
+                             offerer_id: Any) -> dict[str, Any]:
+        return self._request("POST", "/usedcars/trade/cancel", {
+            "offer_listing_id": int(offer_listing_id), "target_listing_id": int(target_listing_id),
+            "offerer_id": str(offerer_id),
+        })
+
+    def usedcar_trade_ack(self, trade_id: int, side: str = "both") -> dict[str, Any]:
+        return self._request("POST", "/usedcars/trade/ack", {"trade_id": int(trade_id), "side": str(side)})
+
     def upcoming_bot_races(self, limit: int = 4) -> dict[str, Any]:
         return self._ok_json("GET", f"/rivals/upcoming?limit={int(limit)}")
 
@@ -598,6 +741,10 @@ class GameState:
         # consumed by the multipart POST to /AccountUpload.aspx).
         self._pending_team_upload: dict[str, Any] | None = None
         self.world = load_world()
+        self.usedcar_cfg = usedcars_mod.config_from_world(self.world)
+        self.usedcar_credited: set[int] = set()
+        self.usedcar_trades_done: set[int] = set()
+        self._usedcar_sync_at = 0.0
         self.locations: list[dict[str, Any]] = sorted(self.world["locations"], key=lambda l: int(l["lid"]))
         imp = self.world.get("impound", {})
         self.impound_release_fee = int(imp.get("release_fee", 100))
@@ -2182,6 +2329,8 @@ class GameState:
         car = self.find_car(acid)
         if car is None:
             return -2, 0
+        if car.extra.get("classified_locked"):
+            return -3, 0
         if len(self.cars) <= 1:
             return -1, 0
         price = self.car_sell_price(car)
@@ -2518,10 +2667,15 @@ class GameState:
             # the same values for any code that walks into it).
             f"<gears id='gears' p='{int(self.gear_cfg.get('cash', 125))}' pp='{int(self.gear_cfg.get('points', 23))}'><gear i='0' n='Custom Gear Ratio' p='{int(self.gear_cfg.get('cash', 125))}' pp='{int(self.gear_cfg.get('points', 23))}' c='0' mr='0' mn='0' pm='0' po='0' ty='0' li='0' fi='0' ci='0' cp='0' f='0' st='0' tm='0'/></gears>"
             "<broadcast id='broadcast'><b i='5' m='Welcome to Nitto 1320 Legends!'/></broadcast>"
-            "<cars id='cars'><car i='1' n='Compact' m='0' p='0' c='0' st='0' ty='0' li='0' fi='0' ci='0' cp='0' mr='0' mn='0' pm='0' po='0' f='0' tm='0'>"
-            "<parts/><decals/></car></cars>"
+            # Lookup.carModelName / the Used Cars car dropdown read <car id c l>: one
+            # entry per dealer model so names resolve instead of showing "unknown".
+            "<cars id='cars'>" + "".join(
+                f"<car id='{int(m['id'])}' c='{xml_escape(m.get('name', 'Model'))}' "
+                f"l='{min(int(v) for v in m.get('locs', [100]))}'/>"
+                for m in self.models
+            ) + "</cars>"
             f"<impound id='impound' p='{self.impound_release_fee}' pd='{self.impound_daily_fee}'/>"
-            "<usedcar id='usedcar'></usedcar>"
+            f"{self.usedcar_config_xml()}"
             "<specialEvent></specialEvent>"
             "<testdrivecar id='testdrivecar' acid='0'/>"
             "<intro id='intro'>"
@@ -2535,6 +2689,615 @@ class GameState:
             "</idMap>"
         )
         return xml.replace("'", '"')
+
+    # --- Used Cars (classifieds, Milestone 48) ---------------------------------
+
+    def usedcar_config_xml(self) -> str:
+        """The <usedcar> node in the login reply; the sell dialogs read these fee numbers."""
+        cfg = self.usedcar_cfg
+        return (
+            f"<usedcar id='usedcar' p='{int(cfg['listing_fee'])}' mp='{int(cfg['member_listing_fee'])}' "
+            f"c='{float(cfg['sale_fee']):.4f}' mc='{float(cfg['member_sale_fee']):.4f}' "
+            f"t='{int(cfg['trade_fee'])}' mt='{int(cfg['member_trade_fee'])}'/>"
+        )
+
+    @staticmethod
+    def _usedcar_expiry_text(ts: Any) -> str:
+        try:
+            return time.strftime("%b %d, %Y", time.localtime(float(ts)))
+        except (TypeError, ValueError, OSError):
+            return ""
+
+    def _find_account_state(self, accounts: list[Any] | None, aid: Any) -> "GameState | None":
+        target = str(aid if aid is not None else "").strip()
+        for st in (accounts or [self]):
+            if str(getattr(st, "aid", "")).strip() == target:
+                return st
+        if target and target == str(getattr(self, "aid", "")).strip():
+            return self
+        return None
+
+    def usedcar_catalog_view(self) -> dict[str, Any]:
+        """Part catalog in the shape sim.usedcars reads (part ids, systems, trade-in rate)."""
+        return {
+            "loaded": True, "parts": self.parts_by_id, "categories": self.part_cats_by_id,
+            "systems": self.systems,
+            "systems_of_cat": {c: et for et, cats in self.systems.items() for c in cats},
+            "trade_in_rate": float(self.pricing.get("trade_in_rate", 0.5)),
+        }
+
+    def installed_parts_payload(self, car: Car) -> list[dict[str, Any]]:
+        """Installed non-stock parts on a car (car parts + engine internals) for a Used Cars listing."""
+        out: list[dict[str, Any]] = []
+        for owned in self.installed_parts(car.i):
+            part = self.parts_by_id.get(owned.part_id)
+            if not part or part.get("stock"):
+                continue
+            out.append({"part_id": int(owned.part_id), "ptype": str(owned.ptype or "c"),
+                        "color": str(owned.color or "0")})
+        return out
+
+    def _install_listed_parts_locked(self, car: Car, parts: Any) -> int:
+        """Fit the parts that were installed on a used car onto a newly created stock car.
+
+        Used when a listing whose actual car is not in this process's garage is bought
+        (a bot's listing, a traded-in bot car or a remote account car).  Installed parts
+        become real owned, installed parts of the buyer's account, so they show in the
+        garage, can be uninstalled/traded in and count in the engine/dyno maths.
+        """
+        catalog = self.usedcar_catalog_view()
+        items = usedcars_mod.normalize_listing_parts(parts, catalog)
+        if not items:
+            return 0
+        engine = self.engine_for_car(car.i)
+        sys_type = usedcars_mod.parts_system(items, catalog)
+        if engine is not None and sys_type in (2, 3):
+            engine.et = sys_type
+            engine.boost = -1
+        installed = 0
+        for item in items:
+            pid = int(item.get("part_id", 0) or 0)
+            part = self.parts_by_id.get(pid)
+            if part is None or part.get("stock"):
+                continue
+            ptype = str(item.get("ptype") or part.get("ptype") or "c")
+            if ptype == "e":
+                if engine is None:
+                    continue
+                # Replace the factory stock internal in this category (it is discarded).
+                for stock in list(self.engine_installed_parts(engine.aeid, include_stock=True)):
+                    sp = self.parts_by_id.get(stock.part_id)
+                    if sp and int(sp["cat"]) == int(part["cat"]):
+                        self.owned_parts.remove(stock)
+                self.owned_parts.append(OwnedPart(
+                    ai=self.next_part_ai, part_id=pid, ptype="e", installed=True, engine_id=engine.aeid))
+                self.next_part_ai += 1
+                installed += 1
+                continue
+            color = str(item.get("color") or "0")
+            if len(color) != 6 or any(ch not in "0123456789ABCDEF" for ch in color):
+                color = "0"
+            self.owned_parts.append(OwnedPart(
+                ai=self.next_part_ai, part_id=pid, ptype="c", installed=True,
+                car_id=car.i, color=color))
+            self.next_part_ai += 1
+            installed += 1
+            if int(part.get("cat", 0)) == nitrous_mod.NITROUS_TANK_CAT:
+                tank = float((part.get("effects") or {}).get("nitrous_tank", 0.0) or 0.0)
+                if tank > 0:
+                    car.extra["nitrous"] = tank
+                    car.extra["nitrous_bottle"] = pid
+        return installed
+
+    def _remove_car_assets_locked(self, car: Car) -> None:
+        """Remove one car and everything bolted to it from this account (no money moves)."""
+        eng = self.engine_for_car(car.i)
+        self.owned_parts = [
+            o for o in self.owned_parts
+            if not ((o.ptype == "c" and o.installed and o.car_id == car.i)
+                    or (o.ptype == "e" and eng is not None and o.installed and o.engine_id == eng.aeid))
+        ]
+        self.engines = [e for e in self.engines if e.car_id != car.i]
+        self.engines_by_id = {e.aeid: e for e in self.engines}
+        if car in self.cars:
+            self.cars.remove(car)
+        if self.cars and not any(c.sel for c in self.cars):
+            self.cars[0].sel = 1
+
+    def _sync_usedcars(self, accounts: list[Any] | None = None, force: bool = False) -> bool:
+        """Reconcile this account's listed cars and sale proceeds with the Used Cars market.
+
+        Bot purchases and six-day expiries happen in the simulator, so every request
+        may settle them here: sold cars leave the garage, expired/retracted listings
+        unlock, and net sale proceeds are paid into the wallet once.
+        """
+        if not hasattr(self.sim, "usedcar_history"):
+            return False
+        now = time.time()
+        if not force and now - float(getattr(self, "_usedcar_sync_at", 0.0) or 0.0) < 1.0:
+            return False
+        self._usedcar_sync_at = now
+        try:
+            hist = self.sim.usedcar_history("account", str(self.aid))
+        except Exception as exc:
+            log("HTTP usedcars sync unavailable:", exc)
+            return False
+        trades: list[dict[str, Any]] = []
+        if hasattr(self.sim, "usedcar_trades"):
+            try:
+                trades = self.sim.usedcar_trades(str(self.aid)) or []
+            except Exception as exc:
+                log("HTTP usedcars trade sync unavailable:", exc)
+                trades = []
+        changed = False
+        by_id: dict[int, dict[str, Any]] = {}
+        for rec in hist or []:
+            if not isinstance(rec, dict):
+                continue
+            try:
+                by_id[int(rec.get("id"))] = rec
+            except (TypeError, ValueError):
+                continue
+        credited = self.usedcar_credited if isinstance(self.usedcar_credited, set) else set()
+        self.usedcar_credited = credited
+        for car in list(self.cars):
+            raw_id = car.extra.get("classified_id")
+            if raw_id is None:
+                continue
+            try:
+                lid = int(raw_id)
+            except (TypeError, ValueError):
+                car.extra.pop("classified_locked", None)
+                car.extra.pop("classified_id", None)
+                changed = True
+                continue
+            rec = by_id.get(lid)
+            if rec is None:
+                # The simulator no longer knows this listing (fresh market save): unlock the car.
+                car.extra.pop("classified_locked", None)
+                car.extra.pop("classified_id", None)
+                changed = True
+                continue
+            status = str(rec.get("status") or "")
+            if status in ("sold", "traded"):
+                self._remove_car_assets_locked(car)
+                log("HTTP usedcar account %s: listing #%d %s, car %d removed from garage"
+                    % (self.aid, lid, status, car.i))
+                changed = True
+            elif status in ("expired", "retracted") and car.extra.get("classified_locked"):
+                car.extra.pop("classified_locked", None)
+                car.extra.pop("classified_id", None)
+                log("HTTP usedcar account %s: listing #%d %s, car %d unlocked" % (self.aid, lid, status, car.i))
+                changed = True
+        to_settle: list[int] = []
+        for rec in by_id.values():
+            status = str(rec.get("status") or "")
+            if status not in ("sold", "traded"):
+                continue
+            try:
+                lid = int(rec.get("id") or 0)
+            except (TypeError, ValueError):
+                continue
+            if lid <= 0 or lid in credited:
+                continue
+            if rec.get("payout_settled"):
+                credited.add(lid)
+                continue
+            proceeds = int(rec.get("proceeds") or 0)
+            if proceeds > 0:
+                self.money += proceeds
+                log("HTTP usedcar payout account %s: listing #%d net $%d; money %d"
+                    % (self.aid, lid, proceeds, self.money))
+            credited.add(lid)
+            to_settle.append(lid)
+            changed = True
+        if to_settle:
+            try:
+                self.sim.usedcar_settle(to_settle)
+            except Exception as exc:
+                log("HTTP usedcars settle unavailable:", exc)
+        # Trade offers accepted by a bot listing owner: the offered car left this account's
+        # garage above; hand over the bot's listed car once and acknowledge the trade.
+        done = self.usedcar_trades_done if isinstance(self.usedcar_trades_done, set) else set()
+        self.usedcar_trades_done = done
+        for tr in trades:
+            if not isinstance(tr, dict) or str(tr.get("status")) != "traded":
+                continue
+            try:
+                tid = int(tr.get("id") or 0)
+            except (TypeError, ValueError):
+                continue
+            if tid <= 0 or tid in done:
+                continue
+            side = ""
+            snap: dict[str, Any] | None = None
+            if str(tr.get("offerer_kind")) == "account" and str(tr.get("offerer_id")) == str(self.aid) \
+                    and not tr.get("delivered_offerer"):
+                side = "offerer"
+                snap = tr.get("target_snapshot") if isinstance(tr.get("target_snapshot"), dict) else {}
+            elif str(tr.get("target_kind")) == "account" and str(tr.get("target_id")) == str(self.aid) \
+                    and not tr.get("delivered_target"):
+                side = "target"
+                snap = tr.get("offer_snapshot") if isinstance(tr.get("offer_snapshot"), dict) else {}
+            if not side or not snap:
+                continue
+            model = parse_int(snap.get("model"), 0)
+            if model > 0:
+                # The traded-in car arrives with the parts that were installed on it.
+                car = self._add_stock_used_car_locked(model, str(snap.get("model_name") or ""),
+                                                       str(snap.get("color") or "E0E0E0"),
+                                                       parts=snap.get("parts"))
+                log("HTTP usedcar trade #%d: account %s received a %s (car %d) in trade"
+                    % (tid, self.aid, car.name, car.i))
+            done.add(tid)
+            changed = True
+            try:
+                self.sim.usedcar_trade_ack(tid, side)
+            except Exception as exc:
+                log("HTTP usedcars trade ack unavailable:", exc)
+        return changed
+
+    def usedcar_list_xml(self, data: dict[str, Any]) -> str:
+        items: list[str] = []
+        for lst in data.get("listings") or []:
+            if not isinstance(lst, dict):
+                continue
+            items.append(
+                f'<i i="{int(lst.get("id", 0) or 0)}" p="{int(lst.get("price", 0) or 0)}" '
+                f'ci="{int(lst.get("model", 0) or 0)}" eti="{int(lst.get("engine_type", 1) or 1)}" '
+                f'u="{xml_escape(lst.get("seller_name", ""))}" hp="{int(lst.get("hp", 0) or 0)}" '
+                f'tq="{int(lst.get("tq", 0) or 0)}" t="{1 if lst.get("trades") else 0}" '
+                f'pv="{1 if lst.get("private") else 0}" s="1"/>'
+            )
+        return f'<listings p="{int(data.get("pages") or 1)}">' + "".join(items) + "</listings>"
+
+    def usedcar_history_xml(self, listings: list[dict[str, Any]]) -> str:
+        items: list[str] = []
+        for lst in listings or []:
+            if not isinstance(lst, dict):
+                continue
+            lid = int(lst.get("id", 0) or 0)
+            status = int(usedcars_mod.status_code(lst.get("status")) or 1)
+            when = lst.get("expires_at") if status == 1 else (lst.get("closed_at") or lst.get("expires_at"))
+            ex = self._usedcar_expiry_text(when or time.time())
+            items.append(
+                f'<i i="{lid}" s="{status}" p="{int(lst.get("price", 0) or 0)}" '
+                f'ci="{int(lst.get("model", 0) or 0)}" eti="{int(lst.get("engine_type", 1) or 1)}" '
+                f'ex="{xml_escape(ex)}" pv="{1 if lst.get("private") else 0}" '
+                f't="{1 if lst.get("trades") else 0}" pt="0"/>'
+            )
+        return "<listings>" + "".join(items) + "</listings>"
+
+    def usedcar_detail_xml(self, lst: dict[str, Any], pending_trades: int = 0) -> str:
+        lid = int(lst.get("id", 0) or 0)
+        status = int(usedcars_mod.status_code(lst.get("status")) or 0)
+        when = lst.get("expires_at") if status == 1 else (lst.get("closed_at") or lst.get("expires_at"))
+        ex = self._usedcar_expiry_text(when or time.time())
+        buyer = str(lst.get("buyer_name") or "") if status in (3, 4) else ""
+        attrs = {
+            "i": lid, "ci": int(lst.get("model", 0) or 0), "eti": int(lst.get("engine_type", 1) or 1),
+            "p": int(lst.get("price", 0) or 0), "u": xml_escape(lst.get("seller_name", "")),
+            "hp": int(lst.get("hp", 0) or 0), "tq": int(lst.get("tq", 0) or 0), "s": status,
+            "t": 1 if lst.get("trades") else 0, "pv": 1 if lst.get("private") else 0,
+            "ex": xml_escape(ex), "pt": int(pending_trades or 0), "bu": xml_escape(buyer),
+        }
+        attr_text = " ".join(f'{k}="{v}"' for k, v in attrs.items())
+        car_xml = str(lst.get("car_xml") or "<car></car>")
+        return f"<listing {attr_text}>{car_xml}<damage p=\"0\" v=\"0\"/></listing>"
+
+    def usedcar_trade_child_xml(self, tag: str, snap: dict[str, Any]) -> str:
+        return (
+            f'<{tag} i="{int(snap.get("id", 0) or 0)}" aci="{int(snap.get("aci", 0) or 0)}" '
+            f'ci="{int(snap.get("model", 0) or 0)}" eti="{int(snap.get("engine_type", 1) or 1)}" '
+            f'p="{int(snap.get("price", 0) or 0)}" u="{xml_escape(snap.get("seller_name", ""))}" if="0"/>'
+        )
+
+    def usedcar_trade_node_xml(self, trade: dict[str, Any], incoming_pending: bool = False) -> str:
+        offer = trade.get("offer_snapshot") if isinstance(trade.get("offer_snapshot"), dict) else {}
+        target = trade.get("target_snapshot") if isinstance(trade.get("target_snapshot"), dict) else {}
+        if incoming_pending:
+            # Incoming offers on my listing: child 0 is my listing (target), child 1 is the offer.
+            head = '<t s="Pending">' + self.usedcar_trade_child_xml("m", target) \
+                + self.usedcar_trade_child_xml("o", offer)
+        else:
+            # Offers I sent: child 0 is my listing (offer), child 1 is the listing I want.
+            code = int(usedcars_mod.trade_status_code(trade.get("status")) or 0)
+            head = f'<t s="{code}">' + self.usedcar_trade_child_xml("m", offer) \
+                + self.usedcar_trade_child_xml("o", target)
+        return head + "</t>"
+
+    def usedcar_trades_xml(self, trades: list[dict[str, Any]], incoming_pending: bool = False) -> str:
+        nodes = "".join(self.usedcar_trade_node_xml(tr, incoming_pending)
+                        for tr in (trades or []) if isinstance(tr, dict))
+        return "<trades>" + nodes + "</trades>"
+
+    def respond_usedcar_trade_locked(self, cid1_raw: Any, cid2_raw: Any, accept: Any,
+                                     accounts: list[Any] | None = None) -> tuple[int, str, int, int]:
+        """respondtrade: decline or accept an incoming offer on one of my listings (accept swaps cars + fee)."""
+        try:
+            cid1 = int(cid1_raw)
+            cid2 = int(cid2_raw)
+        except (TypeError, ValueError):
+            return 0, "Trade offer cannot be found.", 0, self.money
+        want_accept = bool(parse_int(accept, 0))
+        if not hasattr(self.sim, "usedcar_trade_respond"):
+            return 0, "The Used Cars service is unavailable. Try again shortly.", 0, self.money
+        if not want_accept:
+            try:
+                res = self.sim.usedcar_trade_respond(cid1, cid2, False, str(self.aid), str(self.username))
+            except Exception as exc:
+                log("HTTP respondtrade -> player sim unavailable:", exc)
+                return 0, "The Used Cars service is unavailable. Try again shortly.", 0, self.money
+            if not res or not res.get("ok"):
+                return 0, str((res or {}).get("error") or "Trade offer cannot be found."), 0, self.money
+            return 1, "", 0, self.money
+        try:
+            trade = self.sim.usedcar_trade_find(cid1, cid2, True)
+        except Exception as exc:
+            log("HTTP respondtrade -> player sim unavailable:", exc)
+            return 0, "The Used Cars service is unavailable. Try again shortly.", 0, self.money
+        if not trade:
+            return 0, "Trade offer cannot be found.", 0, self.money
+        offerer = self._find_account_state(accounts, trade.get("offerer_id"))
+        if offerer is None or offerer is self:
+            return 0, "The other racer is not available to complete this trade.", 0, self.money
+        offer_car = next((c for c in offerer.cars
+                          if str(c.extra.get("classified_id") or "") == str(cid1)), None)
+        target_car = next((c for c in self.cars
+                           if str(c.extra.get("classified_id") or "") == str(cid2)), None)
+        if offer_car is None or target_car is None:
+            return 0, "One of the cars in this trade is no longer available.", 0, self.money
+        fee = usedcars_mod.trade_fee(self.usedcar_cfg, self.member)
+        if self.money < fee:
+            return 0, f"You need ${fee} to cover the secure trade fee.", 0, self.money
+        try:
+            res = self.sim.usedcar_trade_respond(cid1, cid2, True, str(self.aid), str(self.username))
+        except Exception as exc:
+            log("HTTP respondtrade -> player sim unavailable:", exc)
+            return 0, "The Used Cars service is unavailable. Try again shortly.", 0, self.money
+        if not res or not res.get("ok") or not res.get("accepted"):
+            return 0, str((res or {}).get("error") or "Trade offer cannot be found."), 0, self.money
+        tr = res.get("trade") if isinstance(res.get("trade"), dict) else trade
+        tid = parse_int(tr.get("id"), 0)
+        self.money -= fee
+        with offerer.lock:
+            # The car I offered to trade away goes to the offerer; their car comes to me.
+            self._transfer_listed_car_locked(offerer, offer_car, self)
+            self._transfer_listed_car_locked(self, target_car, offerer)
+        if tid > 0:
+            self.usedcar_trades_done.add(tid)
+            offerer.usedcar_trades_done.add(tid)
+            try:
+                self.sim.usedcar_trade_ack(tid, "both")
+            except Exception as exc:
+                log("HTTP respondtrade ack unavailable:", exc)
+        log("HTTP respondtrade accepted: account %s traded %s (#%d) to account %s for %s (#%d); fee $%d money %d"
+            % (self.aid, target_car.name, cid2, offerer.aid, offer_car.name, cid1, fee, self.money))
+        self._sync_usedcars(accounts, force=True)
+        return 1, "", 1, self.money
+
+    def list_used_car_locked(self, acid: Any, price_raw: Any, pw: str, trades_raw: Any) -> tuple[int, str, int, int]:
+        """putcaronclassified: lock an owned car, charge the listing fee and create the listing."""
+        car = self.find_car(acid)
+        if car is None:
+            return 0, "This car is invalid.", 0, self.money
+        if any(c.i == car.i for _c, _since in self.impounded.values()):
+            return 0, "Impounded cars cannot be listed for sale.", 0, self.money
+        if car.extra.get("classified_locked"):
+            return 0, "This car is already listed for sale.", 0, self.money
+        if len(self.cars) <= 1:
+            return 0, "You must keep at least one car in your garage.", 0, self.money
+        try:
+            price = int(str(price_raw if price_raw is not None else "").strip() or "0")
+        except (TypeError, ValueError):
+            price = 0
+        if price < 1 or price > 99_999_999:
+            return 0, "Enter a valid price between $1 and $99,999,999.", 0, self.money
+        password = str(pw or "")
+        if password and len(password) < 5:
+            return 0, "Private listing passwords must be at least 5 characters long.", 0, self.money
+        trade_flag = str(trades_raw if trades_raw is not None else "0").strip().lower() in ("1", "true", "yes", "on")
+        fee = usedcars_mod.listing_fee(self.usedcar_cfg, self.member)
+        if self.money < fee:
+            return 0, f"You need ${fee} to cover the non-refundable listing fee.", 0, self.money
+        model = self.models_by_id.get(int(car.model), {})
+        model_name = str(car.name or model.get("name") or f"Model {car.model}")
+        # Installed parts are part of the deal: the buyer gets them and they are listed.
+        installed_parts = self.installed_parts_payload(car)
+        eng = self.engine_for_car(car.i)
+        et = int(eng.et) if (eng is not None and int(eng.et) in (1, 2, 3)) else \
+            usedcars_mod.engine_type_for_parts(self.models_by_id, car.model, installed_parts, self.usedcar_catalog_view())
+        hp, tq = usedcars_mod.model_power(self.models_by_id, car.model)
+        payload = {
+            "seller_kind": "account", "seller_id": str(self.aid), "seller_name": str(self.username),
+            "model": int(car.model), "model_name": model_name, "color": str(car.color), "price": int(price),
+            "private": bool(password), "password": password, "trades": bool(trade_flag),
+            "car_xml": self.car_xml(car, selected=False, listing=True), "parts": installed_parts,
+            "engine_type": int(et), "hp": int(hp), "tq": int(tq),
+            "source_car_id": int(car.i), "fee_paid": int(fee),
+        }
+        try:
+            res = self.sim.usedcar_create(payload)
+        except Exception as exc:
+            log("HTTP putcaronclassified -> player sim unavailable:", exc)
+            return 0, "The Used Cars service is unavailable. Try again shortly.", 0, self.money
+        if not res or not res.get("ok"):
+            return 0, str((res or {}).get("error") or "Could not list this car."), 0, self.money
+        listing = res.get("listing") or {}
+        try:
+            lid = int(listing.get("id") or 0)
+        except (TypeError, ValueError):
+            lid = 0
+        if lid <= 0:
+            return 0, "Could not list this car.", 0, self.money
+        self.money -= fee
+        car.extra["classified_locked"] = True
+        car.extra["classified_id"] = lid
+        log("HTTP putcaronclassified account %s car %d (%s) listing #%d price $%d fee $%d private %s trades %s"
+            % (self.aid, car.i, model_name, lid, price, fee, bool(password), trade_flag))
+        return 1, "", lid, self.money
+
+    def _add_stock_used_car_locked(self, model_id: int, name: str, color: str, parts: Any = None) -> Car:
+        """Add a used car to the garage; installed parts that came with the listing are fitted too."""
+        model = self.models_by_id.get(int(model_id), {})
+        car_name = str(name or model.get("name") or f"Model {model_id}")
+        colour = str(color or "E0E0E0").upper()
+        if len(colour) != 6 or any(ch not in "0123456789ABCDEF" for ch in colour):
+            colour = "E0E0E0"
+        car = Car(i=self.next_car_id, model=int(model_id), name=car_name, color=colour)
+        self.next_car_id += 1
+        if not self.cars:
+            car.sel = 1
+        self.new_engine_for_car(car)
+        self.ensure_car_plate(car)
+        self.cars.append(car)
+        if parts:
+            added = self._install_listed_parts_locked(car, parts)
+            if added:
+                log("HTTP used car %d (%s) came with %d installed part(s)" % (car.i, car.name, added))
+        return car
+
+    def _transfer_listed_car_locked(self, seller: "GameState", car: Car, buyer: "GameState") -> None:
+        """Move a sold account car (and everything fitted to it) from seller to buyer."""
+        old_car_id = car.i
+        eng = seller.engine_for_car(old_car_id)
+        car_parts = [o for o in seller.owned_parts if o.ptype == "c" and o.installed and o.car_id == old_car_id]
+        eng_parts = ([o for o in seller.owned_parts
+                      if o.ptype == "e" and o.installed and eng is not None and o.engine_id == eng.aeid]
+                     if eng is not None else [])
+        moved_parts = car_parts + eng_parts
+        seller.owned_parts = [o for o in seller.owned_parts if o not in moved_parts]
+        if eng is not None:
+            seller.engines = [e for e in seller.engines if e.aeid != eng.aeid]
+            seller.engines_by_id = {e.aeid: e for e in seller.engines}
+        if car in seller.cars:
+            seller.cars.remove(car)
+        if seller.cars and not any(c.sel for c in seller.cars):
+            seller.cars[0].sel = 1
+        new_car_id = buyer.next_car_id
+        buyer.next_car_id += 1
+        car.i = new_car_id
+        car.sel = 1 if not buyer.cars else 0
+        car.extra.pop("classified_locked", None)
+        car.extra.pop("classified_id", None)
+        for part in car_parts:
+            part.car_id = new_car_id
+            buyer.owned_parts.append(part)
+        if eng is not None:
+            eng.car_id = new_car_id
+            eng.aeid = buyer.next_engine_id
+            buyer.next_engine_id += 1
+            car.ae = eng.aeid
+            for part in eng_parts:
+                part.engine_id = eng.aeid
+                buyer.owned_parts.append(part)
+            buyer.engines.append(eng)
+            buyer.engines_by_id[eng.aeid] = eng
+        buyer.cars.append(car)
+
+    def buy_used_car_locked(self, cid_raw: Any, pw: str, accounts: list[Any] | None = None) -> tuple[int, str, int]:
+        """buyfromclassified: buy an active listing, paying the seller through the market."""
+        try:
+            cid = int(cid_raw)
+        except (TypeError, ValueError):
+            return 0, "This listing is invalid.", self.money
+        if cid <= 0:
+            return 0, "This listing is invalid.", self.money
+        if not hasattr(self.sim, "usedcar_buy"):
+            return 0, "The Used Cars service is unavailable. Try again shortly.", self.money
+        try:
+            listing = self.sim.usedcar_get(cid)
+        except Exception as exc:
+            log("HTTP buyfromclassified -> player sim unavailable:", exc)
+            return 0, "The Used Cars service is unavailable. Try again shortly.", self.money
+        if not listing:
+            return 0, "This listing is invalid.", self.money
+        status = str(listing.get("status") or "")
+        if status == "expired":
+            return 0, "This listing has expired.", self.money
+        if status != "listed":
+            return 0, "This car is no longer available.", self.money
+        if str(listing.get("seller_kind")) == "account" and str(listing.get("seller_id")) == str(self.aid):
+            return 0, "You cannot buy your own listing.", self.money
+        try:
+            price = int(listing.get("price", 0) or 0)
+        except (TypeError, ValueError):
+            price = 0
+        if price <= 0:
+            return 0, "This listing is invalid.", self.money
+        if self.money < price:
+            return 0, "You do not have enough money to buy this car.", self.money
+        if len(self.cars) >= self.parking_spaces():
+            return 0, "Your garage is full. You need an empty parking space to buy another car.", self.money
+        password = str(pw or "")
+        if listing.get("private") and not password:
+            return 0, "This is a private listing. Enter the password to buy it.", self.money
+        try:
+            res = self.sim.usedcar_buy(cid, "account", str(self.aid), str(self.username), password)
+        except Exception as exc:
+            log("HTTP buyfromclassified -> player sim unavailable:", exc)
+            return 0, "The Used Cars service is unavailable. Try again shortly.", self.money
+        if not res or not res.get("ok"):
+            return 0, str((res or {}).get("error") or "This car is no longer available."), self.money
+        sold = res.get("listing") if isinstance(res.get("listing"), dict) else listing
+        seller_kind = str(sold.get("seller_kind") or listing.get("seller_kind") or "")
+        seller_id = str(sold.get("seller_id") or listing.get("seller_id") or "")
+        moved = False
+        if seller_kind == "account" and seller_id != str(self.aid):
+            seller = self._find_account_state(accounts, seller_id)
+            if seller is not None and seller is not self:
+                with seller.lock:
+                    listed_car = next((c for c in seller.cars
+                                       if str(c.extra.get("classified_id") or "") == str(cid)), None)
+                    if listed_car is not None:
+                        self._transfer_listed_car_locked(seller, listed_car, self)
+                        moved = True
+        if not moved:
+            snap_parts = sold.get("parts") if isinstance(sold.get("parts"), list) else listing.get("parts")
+            self._add_stock_used_car_locked(int(sold.get("model") or listing.get("model") or 0),
+                                            str(sold.get("model_name") or listing.get("model_name") or ""),
+                                            str(sold.get("color") or listing.get("color") or "E0E0E0"),
+                                            parts=snap_parts)
+        self.money -= price
+        log("HTTP buyfromclassified account %s bought listing #%d (%s from %s) for $%d; money %d"
+            % (self.aid, cid, sold.get("model_name"), sold.get("seller_name"), price, self.money))
+        # Credit a local account seller right away when there is one; bot sellers were paid inside the sim.
+        if seller_kind == "account" and seller_id != str(self.aid):
+            seller = self._find_account_state(accounts, seller_id)
+            if seller is not None and seller is not self:
+                with seller.lock:
+                    seller._sync_usedcars(accounts, force=True)
+        self._sync_usedcars(accounts, force=True)
+        return 1, "", self.money
+
+    def cancel_used_car_locked(self, cid_raw: Any) -> tuple[int, str, int, int]:
+        """cancelclassified: retract an active listing and unlock the car in the garage."""
+        try:
+            cid = int(cid_raw)
+        except (TypeError, ValueError):
+            return 0, "Listing is invalid.", 0, self.money
+        if cid <= 0:
+            return 0, "Listing is invalid.", 0, self.money
+        if not hasattr(self.sim, "usedcar_cancel"):
+            return 0, "The Used Cars service is unavailable. Try again shortly.", 0, self.money
+        local_car = next((c for c in self.cars if str(c.extra.get("classified_id") or "") == str(cid)), None)
+        try:
+            res = self.sim.usedcar_cancel(cid, "account", str(self.aid))
+        except Exception as exc:
+            log("HTTP cancelclassified -> player sim unavailable:", exc)
+            return 0, "The Used Cars service is unavailable. Try again shortly.", 0, self.money
+        if not res or not res.get("ok"):
+            return 0, str((res or {}).get("error") or "Listing is invalid."), 0, self.money
+        rec = res.get("listing") if isinstance(res.get("listing"), dict) else {}
+        if str(rec.get("status") or "") in ("sold", "traded"):
+            return 0, "This listing is no longer active.", 0, self.money
+        if local_car is None:
+            return 0, "This car is no longer in your garage.", 0, self.money
+        local_car.extra.pop("classified_locked", None)
+        local_car.extra.pop("classified_id", None)
+        acid = int(local_car.i)
+        log("HTTP cancelclassified account %s listing #%d retracted; car %d unlocked" % (self.aid, cid, acid))
+        return 1, "", acid, self.money
 
     # --- Repair Shop and wear ---------------------------------------------------------------
 
@@ -2971,12 +3734,17 @@ class GameState:
             "cost", cost, "balance", balance)
         return "buyvanity", [("s", pay), ("b", balance)]
 
-    def car_xml(self, car: Car, selected: bool | None = None, extra_attrs: dict[str, Any] | None = None) -> str:
+    def car_xml(self, car: Car, selected: bool | None = None, extra_attrs: dict[str, Any] | None = None,
+                listing: bool = False) -> str:
+        """Garage/race <car> node. With listing=True the children are only installed parts
+        (or the no-parts marker): the Used Cars "Installed Parts" popup reads n from every
+        child and shows undefined for the garage <parts/> / <decals/> placeholders."""
         sel = car.sel if selected is None else (1 if selected else 0)
         engine = self.engine_for_car(car.i)
         plate_id, plate_num = self.car_plate(car)
         attrs: dict[str, Any] = {
-            "i": car.i, "sel": sel, "ci": car.model, "ii": 0, "lk": 0, "td": 0, "tdex": 0,
+            "i": car.i, "sel": sel, "ci": car.model, "ii": 0,
+            "lk": 1 if car.extra.get("classified_locked") else 0, "td": 0, "tdex": 0,
             "tid": 0, "p": 0, "pp": 0, "rh": 0, "vw": 0, "pn": plate_num, "pi": plate_id,
             "ae": engine.aeid if engine else (car.ae or 1), "et": engine.et if engine else 1,
             "c": car.color, "c2": car.color, "cc": car.color, "n": car.name, "st": 1, "ty": 0,
@@ -2992,7 +3760,10 @@ class GameState:
             part = self.parts_by_id.get(owned.part_id)
             if part:
                 installed.append(self.car_part_node_xml(owned, part))
-        inner = "".join(installed) + "<decals/>" if installed else "<parts/><decals/>"
+        if listing:
+            inner = "".join(installed) if installed else usedcars_mod.LISTING_NO_PARTS_NODE
+        else:
+            inner = "".join(installed) + "<decals/>" if installed else "<parts/><decals/>"
         return f"<car {attr_text}>{inner}</car>"
 
     def garage_inner(self) -> str:
@@ -3417,13 +4188,20 @@ class GameState:
             text = str(raw if raw is not None else "").strip()
             if not text or text == "0":
                 return "<car></car>"
-            car = self.find_car(text)
-            if car is not None:
-                return self.car_xml(car, selected=True)
             try:
                 car_lookup = int(text)
             except ValueError:
                 car_lookup = None
+            if car_lookup is not None and car_lookup > usedcars_mod.ACI_BASE:
+                # Used Cars listing snapshot (trade offer detail draws both listed cars).
+                try:
+                    snap = self.sim.usedcar_car_xml(car_lookup)
+                except Exception:
+                    snap = None
+                return snap or "<car></car>"
+            car = self.find_car(text)
+            if car is not None:
+                return self.car_xml(car, selected=True)
             racer = None
             if car_lookup is not None:
                 # Prefer the live sim record so a bot's newly bought model and colour
@@ -3826,6 +4604,7 @@ class GameState:
                 "wins": max(0, parse_int(getattr(st, "wins", 0), 0)),
                 "losses": max(0, parse_int(getattr(st, "losses", 0), 0)),
                 "car_models": models, "lid": parse_int(getattr(st, "lid", 100), 100) or 100,
+                "member": bool(getattr(st, "member", False)),
                 "ti": max(0, parse_int(getattr(st, "team_id", 0), 0)),
                 "tn": str(getattr(st, "team_name", "") or ""),
             })
@@ -3878,6 +4657,16 @@ class GameState:
             vals = params.get(name)
             return vals[0] if vals else default
 
+        # Used Cars: settle this account's bot-bought listings, expiries and proceeds.
+        if hasattr(self.sim, "usedcar_history"):
+            try:
+                self._sync_usedcars(accounts, force=action in (
+                    "login", "getallcars", "listclassified", "getclassifieddetail", "classifiedhistory",
+                    "putcaronclassified", "buyfromclassified", "cancelclassified", "gettotalnewmail",
+                    "getpendingtrades", "getoutgoingtradehistory", "requesttrade", "respondtrade", "canceltrade"))
+            except Exception as exc:
+                log("HTTP usedcars sync skipped:", repr(exc))
+
         if action == "login":
             log("HTTP login", {k: p(k) for k in ("u", "p", "fbl", "dt", "md5", "cna", "mid", "nid", "prid")})
             dbg = HERE / "debug_reply.txt"
@@ -3909,6 +4698,128 @@ class GameState:
             # In-game Create an Account (Step 2 form -> mock/newuserform.swf). New-account logic is
             # global (the store creates and registers a fresh account state), not tied to this state.
             return STORE.create_account_reply(params)
+
+        if action == "listclassified":
+            cid = parse_int(p("cid"), 0)
+            et = parse_int(p("et"), 0)
+            pg = parse_int(p("p"), 1)
+            try:
+                data = self.sim.usedcar_browse(cid, et, pg)
+            except Exception as exc:
+                log("HTTP listclassified -> player sim unavailable:", exc)
+                data = {"pages": 1, "listings": []}
+            log("HTTP listclassified cid", cid, "et", et, "page", pg, "->",
+                len(data.get("listings") or []), "of", data.get("total", 0), "listing(s),",
+                data.get("pages", 1), "page(s)")
+            return make_proplist([("d", self.usedcar_list_xml(data))])
+
+        if action == "getclassifieddetail":
+            cid = parse_int(p("cid"), 0)
+            try:
+                listing = self.sim.usedcar_get(cid) if cid > 0 else None
+            except Exception as exc:
+                log("HTTP getclassifieddetail -> player sim unavailable:", exc)
+                listing = None
+                d = '<n2 e="The Used Cars service is unavailable. Try again shortly."/>'
+                return make_proplist([("s", 0), ("d", d)])
+            if not listing:
+                d = f'<n2 e="{xml_escape("This listing is invalid.")}"/>'
+                return make_proplist([("s", 0), ("d", d)])
+            log("HTTP getclassifieddetail cid", cid, "->", listing.get("seller_name"), listing.get("model_name"),
+                "$" + format(int(listing.get("price", 0) or 0), ","), listing.get("status"))
+            return make_proplist([("s", 1), ("d", self.usedcar_detail_xml(listing))])
+
+        if action == "putcaronclassified":
+            with self.lock:
+                s, err, lid, money = self.list_used_car_locked(p("acid"), p("p"), p("pw"), p("t"))
+            if s == 1:
+                return make_proplist([("s", 1), ("d", f'<n2 e="" i="{int(lid)}" ub="{int(money)}"/>')])
+            log("HTTP putcaronclassified rejected:", err)
+            return make_proplist([("s", 0), ("d", f'<n2 e="{xml_escape(err)}"/>')])
+
+        if action == "buyfromclassified":
+            with self.lock:
+                s, err, money = self.buy_used_car_locked(p("cid"), p("p"), accounts)
+            if s == 1:
+                return make_proplist([("s", 1), ("d", f'<n2 e="" ub="{int(money)}"/>')])
+            log("HTTP buyfromclassified rejected:", err)
+            return make_proplist([("s", 0), ("d", f'<n2 e="{xml_escape(err)}"/>')])
+
+        if action == "cancelclassified":
+            with self.lock:
+                s, err, acid, money = self.cancel_used_car_locked(p("cid"))
+            if s == 1:
+                return make_proplist([("s", 1), ("d", f'<n2 e="" i="{int(acid)}"/>')])
+            log("HTTP cancelclassified rejected:", err)
+            return make_proplist([("s", 0), ("d", f'<n2 e="{xml_escape(err)}"/>')])
+
+        if action == "classifiedhistory":
+            try:
+                hist = self.sim.usedcar_history("account", str(self.aid))
+            except Exception as exc:
+                log("HTTP classifiedhistory -> player sim unavailable:", exc)
+                hist = []
+            log("HTTP classifiedhistory account", self.aid, "->", len(hist), "listing(s)")
+            return make_proplist([("d", self.usedcar_history_xml(hist))])
+
+        if action == "getpendingtrades":
+            cid = parse_int(p("cid"), 0)
+            try:
+                trades = self.sim.usedcar_trade_pending(cid, self.aid) if cid > 0 else []
+            except Exception as exc:
+                log("HTTP getpendingtrades -> player sim unavailable:", exc)
+                trades = []
+            log("HTTP getpendingtrades account", self.aid, "listing", cid, "->", len(trades), "offer(s)")
+            return make_proplist([("s", 1), ("d", self.usedcar_trades_xml(trades, incoming_pending=True))])
+
+        if action == "getoutgoingtradehistory":
+            try:
+                trades = self.sim.usedcar_trade_outgoing(self.aid)
+            except Exception as exc:
+                log("HTTP getoutgoingtradehistory -> player sim unavailable:", exc)
+                trades = []
+            log("HTTP getoutgoingtradehistory account", self.aid, "->", len(trades), "offer(s)")
+            return make_proplist([("s", 1), ("d", self.usedcar_trades_xml(trades, incoming_pending=False))])
+
+        if action == "requesttrade":
+            cid1 = parse_int(p("cid1"), 0)
+            cid2 = parse_int(p("cid2"), 0)
+            try:
+                res = self.sim.usedcar_trade_request(cid1, cid2, str(self.aid), str(self.username), p("p"))
+            except Exception as exc:
+                log("HTTP requesttrade -> player sim unavailable:", exc)
+                res = {"ok": False, "error": "The Used Cars service is unavailable. Try again shortly."}
+            if res and res.get("ok"):
+                trade = res.get("trade") or {}
+                log("HTTP requesttrade account", self.aid, "offers listing", cid1, "for", cid2,
+                    "-> trade #", trade.get("id"), "target", trade.get("target_kind"), trade.get("target_name"))
+                return make_proplist([("s", 1), ("d", '<n2 e=""/>')])
+            err = str((res or {}).get("error") or "Trade offer cannot be sent.")
+            log("HTTP requesttrade rejected:", err)
+            return make_proplist([("s", 0), ("d", f'<n2 e="{xml_escape(err)}"/>')])
+
+        if action == "respondtrade":
+            with self.lock:
+                s, err, accepted, money = self.respond_usedcar_trade_locked(p("cid1"), p("cid2"), p("a", "0"), accounts)
+            if s == 1:
+                return make_proplist([("s", 1), ("d", f'<n2 e="" a="{int(accepted)}" ub="{int(money)}"/>')])
+            log("HTTP respondtrade rejected:", err)
+            return make_proplist([("s", 0), ("d", f'<n2 e="{xml_escape(err)}"/>')])
+
+        if action == "canceltrade":
+            cid1 = parse_int(p("cid1"), 0)
+            cid2 = parse_int(p("cid2"), 0)
+            try:
+                res = self.sim.usedcar_trade_cancel(cid1, cid2, self.aid)
+            except Exception as exc:
+                log("HTTP canceltrade -> player sim unavailable:", exc)
+                res = {"ok": False, "error": "The Used Cars service is unavailable. Try again shortly."}
+            if res and res.get("ok"):
+                log("HTTP canceltrade account", self.aid, "withdrew offer", cid1, "->", cid2)
+                return make_proplist([("s", 1), ("d", '<n2 e=""/>')])
+            err = str((res or {}).get("error") or "Trade offer cannot be found.")
+            log("HTTP canceltrade rejected:", err)
+            return make_proplist([("s", 0), ("d", f'<n2 e="{xml_escape(err)}"/>')])
 
         if action == "getallcars":
             with self.lock:
@@ -5133,8 +6044,9 @@ class AccountStore:
         """Validate a Step 2 form post and create + register the new account.
 
         Status codes (sent to newuserform.swf createAccountCB): 1 ok; -2 Racer Name taken;
-        -3 invalid Racer Name / password; -4 starter car pick invalid. Email, zip/postal code,
-        birth year, gender and captcha are not collected or required.
+        -3 invalid Racer Name / password; -4 starter car pick invalid. The adapted original form
+        shows Email, Zip/Postal Code, Birth Year, Male/Female, Color Code and Code visually, but
+        they are optional and ignored; nothing extra is collected or required.
         """
         def q(key: str, default: str = "") -> str:
             vals = params.get(key)
@@ -5239,6 +6151,8 @@ def _account_to_dict(st: "GameState") -> dict[str, Any]:
         "dyno_pulls": int(st.dyno_pulls), "ct_key": str(st.ct_key),
         "ct_run": dict(st.ct_run) if isinstance(st.ct_run, dict) else None,
         "issued_plates": {str(k): sorted(v) for k, v in sorted(st.issued_plates.items()) if v},
+        "usedcar_credited": sorted(int(x) for x in getattr(st, "usedcar_credited", set())),
+        "usedcar_trades_done": sorted(int(x) for x in getattr(st, "usedcar_trades_done", set())),
     }
 
 
@@ -5297,6 +6211,18 @@ def _restore_account(st: "GameState", data: dict[str, Any]) -> None:
                 continue
             if isinstance(vals, list):
                 st.issued_plates[sid] = {str(v).upper() for v in vals if str(v)}
+    st.usedcar_credited = set()
+    for v in (data.get("usedcar_credited") or []):
+        try:
+            st.usedcar_credited.add(int(v))
+        except (TypeError, ValueError):
+            continue
+    st.usedcar_trades_done = set()
+    for v in (data.get("usedcar_trades_done") or []):
+        try:
+            st.usedcar_trades_done.add(int(v))
+        except (TypeError, ValueError):
+            continue
     # Note: older saves without plate fields are backfilled lazily by car_plate()/ensure_car_plate()
     # the first time a car is shown or edited, so the restored dict still round-trips exactly.
 
@@ -5502,7 +6428,8 @@ class GameHTTPHandler(http.server.BaseHTTPRequestHandler):
                 return
             if path_l.endswith("newuserform.swf"):
                 # Create an Account dialog, Step 2 form: the client loads <mainURL>newuserform.swf
-                # into the dialog's loadin clip. Rebuilt and served by the mock (not archived).
+                # into the dialog's loadin clip. Served from mock/newuserform.swf (adapted original,
+                # built by tools/build_newuserform.py).
                 log("HTTP STATIC", split.path)
                 if not self._serve_static("newuserform.swf", "application/x-shockwave-flash"):
                     self.send_response(404)

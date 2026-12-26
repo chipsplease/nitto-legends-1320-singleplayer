@@ -1,0 +1,25 @@
+clickc 540 430
+wait 1000
+shotc work/captures/m52_30_picked.png
+clickc 505 301
+wait 1500
+clickc 480 430
+wait 800
+clickc 505 301
+wait 1500
+clickc 485 390
+wait 800
+clickc 505 301
+wait 1800
+clickc 555 200
+wait 1000
+clickc 408 405
+wait 500
+type 1500
+wait 800
+clickc 397 457
+wait 1500
+shotc work/captures/m52_31_money_confirm.png
+clickc 505 301
+wait 900
+shotc work/captures/m52_32_after.png

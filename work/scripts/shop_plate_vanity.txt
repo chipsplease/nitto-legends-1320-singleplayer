@@ -1,0 +1,11 @@
+# Type a custom Yokohama number T7 / KT / 42 and buy it
+setfield 127 262 T7
+wait 400
+setfield 96 306 KT
+wait 400
+setfield 181 307 42
+wait 600
+shotc work/captures/shop_plate_live_7_typed.png
+clickc 591 566
+wait 2500
+shotc work/captures/shop_plate_live_8_bought.png

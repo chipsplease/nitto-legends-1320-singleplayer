@@ -113,9 +113,9 @@ for t in legacy["teams"].values():
         t.pop(key, None)
 migrated, changed = teams.ensure(legacy, sim.racers, clock[0])
 check(changed and migrated["version"] == teams.TEAMS_VERSION == 2, "v1 teams block migrates to version 2")
-check([t["id"] for t in teams.views(migrated)] == [2, 4, 9, 10, 11, 12]
+check([t["id"] for t in teams.views(migrated)] == [2, 4, 9, 10, 11, 12, 13, 14, 15, 16]
       and all(t["origin"] == "seed" for t in teams.views(migrated)),
-      "v1 migration keeps all six existing teams and marks them as seeded")
+      "v1 migration keeps all ten existing teams and marks them as seeded")
 check(isinstance(migrated.get("chat"), dict) and isinstance(migrated.get("rivals"), dict)
       and isinstance(migrated.get("elections"), dict) and migrated.get("news") == [],
       "v1 migration adds neutral team play sections")
@@ -190,8 +190,9 @@ check(sim.team_action("rivals_race", {"team1": 2, "team2": 999}).get("code") == 
 # Manual creation of a human team with no bots -> cannot field 2 bot racers.
 solo = copy.deepcopy(team_block(sim))
 teams.create_team(solo, sim.racers, "Solo Humans", "77", creator_name="Solo", kind="human", now=clock[0], creator_sc=100)
-check(teams.start_team_rivals(solo, sim.racers, 13, 2, now=clock[0])[0] == -2,
-      "Team Rivals refuses a team with fewer than 2 bot racers (-2)")
+solo_tid = max(int(k) for k in solo["teams"])
+check(solo_tid == 17 and teams.start_team_rivals(solo, sim.racers, solo_tid, 2, now=clock[0])[0] == -2,
+      f"Team Rivals refuses a team with fewer than 2 bot racers (-2): new human team id {solo_tid}")
 # wallets and SC are untouched by friendly team races.
 wallet_sig = [(r["id"], r["wallet"], r["sc"]) for r in sim.racers]
 sim.team_action("rivals_race", {"team1": 11, "team2": 12, "mode": "heads_up"})
@@ -207,8 +208,8 @@ check(ra["summary"] == rb["summary"] and ra["score"] == rb["score"] and ra["matc
 # =========================================================================== cycle simulation
 clock = [T0]
 sim = new_sim(tmp, "autocycle.json", clock)
-check(len(sim.team_views()) == 6 and not any(t["badges"] for t in sim.team_views()),
-      "fresh simulator starts with six clean seeded teams")
+check(len(sim.team_views()) == 10 and not any(t["badges"] for t in sim.team_views()),
+      "fresh simulator starts with ten clean seeded teams")
 tick_after(sim, clock, 360)
 block = team_block(sim)
 tp = sim.team_play()
@@ -222,20 +223,22 @@ auto_teams = [find_team(views, tid) for tid in auto_ids]
 check(all(t["origin"] != "human" for t in auto_teams)
       and sum(t["wins"] for t in views) == 1 and sum(t["losses"] for t in views) == 1,
       "automatic Team Rivals race updates exactly one winner and one loser")
-check(stats["chat_messages"] >= 6 and stats["chat_rooms"] == 6
+check(stats["chat_messages"] >= 10 and stats["chat_rooms"] == 10
       and all(len(c["messages"]) >= 1 for c in tp["chat_rooms"]),
       "cycle chatter posts at least one bot message in every team chat room")
 check(all(m["kind"] == "bot" for c in tp["chat_rooms"] for m in c["messages"])
       and all(str(m["aid"]) in all_memberships(views) for c in tp["chat_rooms"] for m in c["messages"]),
       "cycle chatter messages come from current team members")
 check(len(tp["elections"]["active"]) == 1 and stats["active_elections"] == 1
-      and tp["elections"]["active"][0]["team_id"] == 11,
-      "cycle 1 opens the scheduled automatic election for Midnight Motors (id 11)")
+      and find_team(views, tp["elections"]["active"][0]["team_id"])["origin"] == "seed",
+      f"cycle 1 opens one scheduled automatic election in a seeded bot team (id {tp['elections']['active'][0]['team_id'] if tp['elections']['active'] else None})")
 e1 = tp["elections"]["active"][0]
-check(len(e1["candidates"]) == e1["eligible"] == 5 and e1["votes_cast"] == 0
+elec_tid = int(e1["team_id"])
+elec_n = len(find_team(views, elec_tid)["members"])
+check(len(e1["candidates"]) == e1["eligible"] == elec_n == 10 and e1["votes_cast"] == 0
       and e1["closes_in"] > 0 and all(c["votes"] == 0 for c in e1["candidates"]),
       "automatic election lists every team member as a candidate with no votes at the bell")
-check(stats["bot_founded_teams"] == 0 and len(sim.team_views()) == 6,
+check(stats["bot_founded_teams"] == 0 and len(sim.team_views()) == 10,
       "no bot-founded team appears before cycle 2")
 counts_before = (len(team_block(sim)["rivals"]["races"]), tp["stats"]["chat_messages"],
                  len(tp["elections"]["history"]), len(team_block(sim)["rivals"]["races"][0]["matches"]))
@@ -250,10 +253,10 @@ tp = sim.team_play()
 check(len(tp["elections"]["active"]) == 0 and len(tp["elections"]["history"]) == 1,
       "team election closes once every member has voted")
 hist = tp["elections"]["history"][0]
-check(hist["team_id"] == 11 and hist["status"] == "decided" and hist["votes_cast"] == hist["eligible"] == 5
-      and hist["winner_aid"] and hist["winner_name"] and sum(c["votes"] for c in hist["candidates"]) == 5,
+check(hist["team_id"] == elec_tid and hist["status"] == "decided" and hist["votes_cast"] == hist["eligible"] == elec_n == 10
+      and hist["winner_aid"] and hist["winner_name"] and sum(c["votes"] for c in hist["candidates"]) == 10,
       "closed election records every vote and a winner")
-t11 = find_team(sim.team_views(), 11)
+t11 = find_team(sim.team_views(), elec_tid)
 leader11 = next(m for m in t11["members"] if m["tr"] == 1)
 check(str(leader11["i"]) == hist["winner_aid"] and sum(1 for m in t11["members"] if m["tr"] == 1) == 1,
       "election winner is the single team leader after the result")
@@ -261,7 +264,7 @@ cvote = {b["key"]: b for b in t11["badges"]}.get("crew_vote")
 check(cvote and cvote["kind"] == "trophy" and cvote["n"] == 1, "holding an election awards the Crew Vote trophy")
 if hist["leader_changed"]:
     old = next((m for m in t11["members"] if str(m["i"]) == hist["previous_leader_aid"]), None)
-    old_backup = team_block(sim)["teams"]["11"]["members"].get(hist["previous_leader_aid"])
+    old_backup = team_block(sim)["teams"][str(elec_tid)]["members"].get(hist["previous_leader_aid"])
     check(old_backup is not None and int(old_backup.get("tr", 0)) == teams.ROLE_DEALER,
           "replaced leader becomes a dealer")
     check(any(h["t"] == 6 and h["u"] == hist["winner_name"] for h in t11["history"]),
@@ -273,12 +276,12 @@ tick_after(sim, clock, 230)
 tp = sim.team_play()
 views = sim.team_views()
 stats = tp["stats"]
-check(stats["bot_founded_teams"] == 1 and len(views) == 7 and stats["rivals_races"] == 2,
+check(stats["bot_founded_teams"] == 1 and len(views) == 11 and stats["rivals_races"] == 2,
       "cycle 2 founds the first new bot team and runs the second Team Rivals race")
-new_team = find_team(views, 13)
+new_team = find_team(views, 17)
 check(new_team["origin"] == "bot" and new_team["name"] in teams.BOT_TEAM_NAMES and new_team["founded_cycle"] == 2
-      and new_team["avatar"] == 13 and new_team["funds"] == 0 and new_team["wins"] + new_team["losses"] <= 1,
-      "new bot-founded team has id 13, a mock name, cycle 2, default crest id, no funds and a clean W-L (or its first race)")
+      and new_team["avatar"] == 17 and new_team["funds"] == 0 and new_team["wins"] + new_team["losses"] <= 1,
+      "new bot-founded team has id 17, a mock name, cycle 2, default crest id, no funds and a clean W-L (or its first race)")
 roles = sorted(m["tr"] for m in new_team["members"])
 check(len(new_team["members"]) in (3, 4) and roles.count(1) == 1 and roles.count(2) <= 1
       and roles.count(4) >= 1 and all(m["kind"] == "bot" for m in new_team["members"]),
@@ -286,15 +289,15 @@ check(len(new_team["members"]) in (3, 4) and roles.count(1) == 1 and roles.count
 nb = {b["key"]: b for b in new_team["badges"]}
 check(nb.get("founder", {}).get("n") == 1, "a newly founded team earns the Founding Crew badge")
 memberships = all_memberships(views)
-check(set(memberships) == {str(r["id"]) for r in sim.racers} and len(memberships) == 39,
-      "all 39 simulated racers still belong to exactly one team after founding")
+check(set(memberships) == {str(r["id"]) for r in sim.racers} and len(memberships) == 100,
+      "all 100 simulated racers still belong to exactly one team after founding")
 for t in views:
     leaders = [m for m in t["members"] if m["tr"] == 1]
     check(len(leaders) == 1 and len(t["members"]) >= 2,
           f"team {t['name']} keeps exactly one leader and at least two members")
 founded_news = [n for n in tp["news"] if n["kind"] == "bot_team_founded"]
 check(len(founded_news) == 1 and new_team["name"] in founded_news[0]["text"]
-      and founded_news[0]["team_id"] == 13, "bot team founding is announced in team news")
+      and founded_news[0]["team_id"] == 17, "bot team founding is announced in team news")
 check(any(b["key"] == "founder" for b in tp["badges"]) and any(t["name"] == new_team["name"] for t in views),
       "badge rollup and team views include the new bot-founded team")
 # The human-created team on a separate simulator must not be raided by bot founding.
@@ -321,9 +324,9 @@ check(sim.team_play()["stats"]["bot_founded_teams"] == 1, "cycle 4 is still insi
 tick_after(sim, clock, 360)
 tp = sim.team_play()
 views = sim.team_views()
-check(tp["stats"]["bot_founded_teams"] == 2 and find_team(views, 14)["origin"] == "bot"
-      and find_team(views, 14)["founded_cycle"] == 5,
-      "cycle 5 founds the second new bot team (id 14) after the 3-cycle cooldown")
+check(tp["stats"]["bot_founded_teams"] == 2 and find_team(views, 18)["origin"] == "bot"
+      and find_team(views, 18)["founded_cycle"] == 5,
+      "cycle 5 founds the second new bot team (id 18) after the 3-cycle cooldown")
 check(len({t["name"] for t in views}) == len(views), "bot-founded team names are unique")
 check(all_memberships(views) and all(len([m for m in t["members"] if m["tr"] == 1]) == 1 for t in views),
       "rosters stay valid after two bot-founded teams")
@@ -335,11 +338,11 @@ for _ in range(40):
 tp_c = sim_c.team_play()
 views_c = sim_c.team_views()
 check(tp_c["stats"]["bot_founded_teams"] == teams.BOT_TEAM_MAX_FOUNDED
-      and len(views_c) == 6 + teams.BOT_TEAM_MAX_FOUNDED
-      and len(all_memberships(views_c)) == 39,
+      and len(views_c) == 10 + teams.BOT_TEAM_MAX_FOUNDED
+      and len(all_memberships(views_c)) == 100,
       "bot-founded teams stop at the configured cap with all racers still on one team each")
 bot_ids = sorted(t["id"] for t in views_c if t["origin"] == "bot")
-check(bot_ids == list(range(13, 13 + teams.BOT_TEAM_MAX_FOUNDED))
+check(bot_ids == list(range(17, 17 + teams.BOT_TEAM_MAX_FOUNDED))
       and len({t["id"] for t in views_c}) == len(views_c)
       and len({t["name"] for t in views_c}) == len(views_c),
       "bot-founded teams get sequential unique ids and names after the initial six")
@@ -429,18 +432,18 @@ check(len(active) == 1 and active[0]["id"] == eid and active[0]["votes_cast"] ==
       "no bot votes are cast in the first two seconds of an election")
 tick_after(sim, clock, 125.0)
 tp = sim.team_play()
-check(len(tp["elections"]["active"]) == 1 and tp["elections"]["active"][0]["votes_cast"] == 7
-      and tp["elections"]["active"][0]["eligible"] == 8,
+check(len(tp["elections"]["active"]) == 1 and tp["elections"]["active"][0]["votes_cast"] == 10
+      and tp["elections"]["active"][0]["eligible"] == 11,
       "bots have all voted after ~2 minutes but a human non-voter keeps the election open")
 ev = sim.team_action("election_vote", {"tid": 4, "actor": "1", "candidate": "5003"})
 check(ev.get("ok") and ev.get("code") == 1 and ev.get("elections_closed"),
-      "the human vote is accepted and closes the election once all 8 members have voted")
+      "the human vote is accepted and closes the election once all 11 members have voted")
 tp = sim.team_play()
 hist = tp["elections"]["history"][0]
 check(len(tp["elections"]["active"]) == 0 and hist["id"] == eid and hist["status"] == "decided"
-      and hist["votes_cast"] == 8 and hist["eligible"] == 8 and len(hist["votes"]) == 8
+      and hist["votes_cast"] == 11 and hist["eligible"] == 11 and len(hist["votes"]) == 11
       and any(v["voter"] == "1" and v["candidate"] == "5003" for v in hist["votes"]),
-      "election history records all 8 votes including the human vote")
+      "election history records all 11 votes including the human vote")
 t4 = find_team(sim.team_views(), 4)
 leaders = [m for m in t4["members"] if m["tr"] == 1]
 check(len(leaders) == 1 and str(leaders[0]["i"]) == hist["winner_aid"],
@@ -455,8 +458,8 @@ check(team_block(sim)["elections"]["active"].get("4", {}).get("id") == eid2,
       "open election with a silent human member waits for its deadline")
 tick_after(sim, clock, teams.ELECTION_SECONDS)
 closed2 = sim.team_play()["elections"]["history"][0]
-check(closed2["id"] == eid2 and closed2["votes_cast"] == 7 and closed2["eligible"] == 8,
-      "deadline closes the election using the 7 votes cast (bots) and ignores the silent member")
+check(closed2["id"] == eid2 and closed2["votes_cast"] == 10 and closed2["eligible"] == 11,
+      "deadline closes the election using the 10 votes cast (bots) and ignores the silent member")
 check(any(b["key"] == "crew_vote" and b["n"] == 2 for b in find_team(sim.team_views(), 4)["badges"]),
       "a second election increments the Crew Vote trophy count")
 # Tie-break: two equal votes, higher SC wins; crafted via direct pure-function calls.
@@ -537,7 +540,7 @@ clock = [T0]
 sim = new_sim(tmp, "avatar.json", clock)
 cr = sim.team_action("create", {"name": "Crest Crew", "aid": "1", "creator_name": "Tester", "kind": "human", "creator_sc": 100})
 tid = (cr.get("team") or {}).get("id")
-check(cr.get("ok") and tid == 13, "human leader creates team 13 for avatar tests")
+check(cr.get("ok") and tid == 17, "human leader creates team 17 for avatar tests")
 check(sim.team_avatar_bytes(tid) is None, "new team has no uploaded custom crest yet")
 check(sim.team_action("avatar_check", {"tid": tid, "actor": "1"}).get("code") == 1
       and sim.team_action("avatar_check", {"tid": tid, "actor": "2"}).get("code") == -1
@@ -569,53 +572,53 @@ g.aid, g.username, g.guid, g.sc, g.money = "1", "Tester", "GUID-AVATAR", 100, 50
 g.team_id = 0
 res_create = g.team_command("TC", ["TC", "Upload Crew"], accounts=[g])
 ctid = dict(res_create[1]).get("id")
-check(res_create[0] == "TCRT" and dict(res_create[1]).get("s") == 1 and ctid == 13 and g.team_id == 13,
-      "stock TC socket command creates team 13 in the embedded simulator")
-reply = g.handle_http("uploadrequest", {"t": ["teamavatars"], "fn": ["mycrest.jpg"], "id": ["13"], "aid": ["1"], "sk": [g.guid]})
-check(prop(reply, "s") == "1" and isinstance(g._pending_team_upload, dict) and g._pending_team_upload.get("tid") == 13,
+check(res_create[0] == "TCRT" and dict(res_create[1]).get("s") == 1 and ctid == 17 and g.team_id == 17,
+      "stock TC socket command creates team 17 in the embedded simulator")
+reply = g.handle_http("uploadrequest", {"t": ["teamavatars"], "fn": ["mycrest.jpg"], "id": ["17"], "aid": ["1"], "sk": [g.guid]})
+check(prop(reply, "s") == "1" and isinstance(g._pending_team_upload, dict) and g._pending_team_upload.get("tid") == 17,
       "uploadrequest approves the team leader and arms the pending crest upload")
-reply_bad_type = g.handle_http("uploadrequest", {"t": ["avatars"], "fn": ["x.jpg"], "id": ["13"]})
+reply_bad_type = g.handle_http("uploadrequest", {"t": ["avatars"], "fn": ["x.jpg"], "id": ["17"]})
 check(prop(reply_bad_type, "s") == "0", "uploadrequest rejects unsupported avatar types")
 g2 = server.GameState(sim=g.sim)
 g2.aid, g2.username, g2.guid = "2", "NotLeader", "GUID-OTHER"
-g2.team_id = 13
-reply_other = g2.handle_http("uploadrequest", {"t": ["teamavatars"], "fn": ["x.jpg"], "id": ["13"]})
+g2.team_id = 17
+reply_other = g2.handle_http("uploadrequest", {"t": ["teamavatars"], "fn": ["x.jpg"], "id": ["17"]})
 check(prop(reply_other, "s") == "-1" and g2._pending_team_upload is None,
       "uploadrequest refuses an account that is not the team leader (-1)")
 boundary = "----NittoAvatarBoundary"
 multipart = (f"--{boundary}\r\nContent-Disposition: form-data; name=\"Filedata\"; filename=\"mycrest.jpg\"\r\n"
              f"Content-Type: image/jpeg\r\n\r\n").encode("latin-1") + fake_jpeg(900) + f"\r\n--{boundary}--\r\n".encode("latin-1")
 status, info = g.accept_team_upload(multipart, f"multipart/form-data; boundary={boundary}")
-check(status == 200 and info.get("ok") and info.get("tid") == 13 and info.get("bytes") == 900
+check(status == 200 and info.get("ok") and info.get("tid") == 17 and info.get("bytes") == 900
       and g._pending_team_upload is None,
       "AccountUpload.aspx multipart file is stored for the pending team upload")
-check(g.sim.team_avatar_bytes(13) == fake_jpeg(900), "mock GameState can read back the uploaded crest through the simulator")
+check(g.sim.team_avatar_bytes(17) == fake_jpeg(900), "mock GameState can read back the uploaded crest through the simulator")
 status2, _ = g.accept_team_upload(multipart, f"multipart/form-data; boundary={boundary}")
 check(status2 == 410, "a second POST without a new uploadrequest is refused (410)")
 # Error statuses mirror the stock AvatarUploadBox errors.
-g.handle_http("uploadrequest", {"t": ["teamavatars"], "fn": ["bad.jpg"], "id": ["13"]})
+g.handle_http("uploadrequest", {"t": ["teamavatars"], "fn": ["bad.jpg"], "id": ["17"]})
 status_bad, _ = g.accept_team_upload(b"--B\r\nContent-Disposition: form-data; name=\"Filedata\"; filename=\"bad.jpg\"\r\n\r\nnot a jpeg\r\n--B--\r\n",
                                      "multipart/form-data; boundary=B")
 check(status_bad == 408, "non-JPEG multipart upload returns HTTP 408")
-g.handle_http("uploadrequest", {"t": ["teamavatars"], "fn": ["huge.jpg"], "id": ["13"]})
+g.handle_http("uploadrequest", {"t": ["teamavatars"], "fn": ["huge.jpg"], "id": ["17"]})
 status_big, _ = g.accept_team_upload(b"\xff\xd8\xff" + b"0" * (teams.AVATAR_MAX_BYTES + 5) + b"\xff\xd9", "image/jpeg")
 check(status_big == 406, "oversized upload returns HTTP 406")
 # getteamavatarage reports the custom upload timestamp so cached crests refresh.
-ages = g.handle_http("getteamavatarage", {"tids": ["13,2"]})
-check("[2,1500000000]" in ages and "[13," in ages
-      and "[13,1500000000]" not in ages,
+ages = g.handle_http("getteamavatarage", {"tids": ["17,2"]})
+check("[2,1500000000]" in ages and "[17," in ages
+      and "[17,1500000000]" not in ages,
       "getteamavatarage returns the uploaded team's new timestamp and the fixed base for defaults")
-g.handle_http("uploadrequest", {"t": ["teamavatars"], "fn": ["again.jpg"], "id": ["13"]})
+g.handle_http("uploadrequest", {"t": ["teamavatars"], "fn": ["again.jpg"], "id": ["17"]})
 g.accept_team_upload(multipart, f"multipart/form-data; boundary={boundary}")
-check(g.sim.team_avatar_bytes(13) == fake_jpeg(900), "a second upload overwrites the stored crest")
+check(g.sim.team_avatar_bytes(17) == fake_jpeg(900), "a second upload overwrites the stored crest")
 
 # =========================================================================== persistence
 clock = [T0]
 sim = new_sim(tmp, "persist.json", clock)
 sim.team_action("create", {"name": "Persist Team", "aid": "1", "creator_name": "Tester", "kind": "human", "creator_sc": 100})
-sim.team_action("set_avatar", {"tid": 13, "actor": "1", "data_b64": base64.b64encode(fake_jpeg(640)).decode()})
-sim.team_action("chat", {"tid": 13, "aid": "1", "name": "Tester", "text": "saved message"})
-sim.team_action("election_start", {"tid": 13, "actor": "1"})
+sim.team_action("set_avatar", {"tid": 17, "actor": "1", "data_b64": base64.b64encode(fake_jpeg(640)).decode()})
+sim.team_action("chat", {"tid": 17, "aid": "1", "name": "Tester", "text": "saved message"})
+sim.team_action("election_start", {"tid": 17, "actor": "1"})
 tick_after(sim, clock, 360)
 tick_after(sim, clock, 360)
 before = sim.team_play()
@@ -627,10 +630,10 @@ check(data1["ledger"]["teams"]["version"] == 2 and "rivals" in data1["ledger"]["
 clock2 = [clock[0]]
 sim2 = playersim.PlayerSim(save_path=tmp / "persist.json", now_fn=lambda: clock2[0])
 check(sim2.loaded_from_save and sim2.ledger["teams"]["version"] == 2, "team play save reloads as version 2")
-check(find_team(sim2.team_views(), 13)["avatar_custom"] and sim2.team_avatar_bytes(13) == fake_jpeg(640),
+check(find_team(sim2.team_views(), 17)["avatar_custom"] and sim2.team_avatar_bytes(17) == fake_jpeg(640),
       "custom crest and team survive a save reload")
-check(find_team(sim2.team_views(), 13)["name"] == "Persist Team"
-      and any(m["text"] == "saved message" for m in team_block(sim2)["chat"]["rooms"].get("13", {}).get("messages", [])),
+check(find_team(sim2.team_views(), 17)["name"] == "Persist Team"
+      and any(m["text"] == "saved message" for m in team_block(sim2)["chat"]["rooms"].get("17", {}).get("messages", [])),
       "team chat messages survive a save reload")
 after = sim2.team_play()
 check(after["stats"]["rivals_races"] == before["stats"]["rivals_races"]
@@ -707,7 +710,7 @@ th_sim.start()
 try:
     with urllib.request.urlopen(sim_url + "/teams/play", timeout=5) as r:
         play_data = json.loads(r.read().decode("utf-8"))
-    check(play_data.get("ok") and play_data["stats"]["teams_total"] == 6, "GET /teams/play returns the team play summary")
+    check(play_data.get("ok") and play_data["stats"]["teams_total"] == 10, "GET /teams/play returns the team play summary")
     req = urllib.request.Request(sim_url + "/teams/action",
                                  data=json.dumps({"action": "rivals_race", "team1": 2, "team2": 9, "mode": "heads_up"}).encode(),
                                  headers={"Content-Type": "application/json"}, method="POST")

@@ -1,0 +1,27 @@
+movec 400 40 fg
+wait 100
+shotc work/captures/m49_fin_a1.png
+wait 250
+shotc work/captures/m49_fin_a2.png
+wait 250
+shotc work/captures/m49_fin_a3.png
+wait 250
+shotc work/captures/m49_fin_a4.png
+wait 250
+shotc work/captures/m49_fin_a5.png
+wait 9000
+shotc work/captures/m49_fin_a6.png
+wait 8000
+shotc work/captures/m49_fin_a7.png
+wait 700
+shotc work/captures/m49_fin_a8.png
+wait 700
+shotc work/captures/m49_fin_a9.png
+wait 700
+shotc work/captures/m49_fin_a10.png
+wait 700
+shotc work/captures/m49_fin_a11.png
+wait 700
+shotc work/captures/m49_fin_a12.png
+wait 700
+shotc work/captures/m49_fin_a13.png

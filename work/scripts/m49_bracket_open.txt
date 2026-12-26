@@ -1,0 +1,7 @@
+# Milestone 49: map -> Race Track -> Rivals Strip room list
+wait 800
+clickc 399 270
+wait 2500
+clickc 420 218
+wait 3500
+shotc work/captures/m49_rivals_list.png

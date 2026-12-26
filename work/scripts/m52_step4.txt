@@ -1,0 +1,6 @@
+clickc 485 390
+wait 800
+shotc work/captures/m52_06_h2h.png
+clickc 505 301
+wait 1500
+shotc work/captures/m52_07_bet.png

@@ -293,11 +293,12 @@ turbo_r = fresh_racer(5009, 0, 300)
 _, turbo_cands = candidate_costs(turbo_r, 300)
 turbo_cand = next(c for c in turbo_cands if c["kind"] == "kit" and c["system"] == 2)
 bought_kit = carparts._apply_candidate(turbo_r, turbo_cand, CATALOG, 300, "Creekside", 2010.0, 6)
+stock_5009 = fresh_racer(5009)
 check(turbo_r["car_system"] == 2 and turbo_r["car_system_name"] == "Turbo"
       and len(turbo_r["parts_fitted"]) == 4 and all(p["kit"] and p["town_name"] == "Creekside" for p in turbo_r["parts_fitted"])
       and len(bought_kit) == 4 and sum(p["price"] for p in bought_kit) == turbo_cand["cost"]
-      and turbo_r["hp"] > stock_r["hp"] * 1.4 and turbo_r["et"] < stock_r["et"] - 1.0,
-      f"complete turbo kit fits four parts, books four purchases and makes the car much faster: hp {turbo_r['hp']}, ET {turbo_r['et']}")
+      and turbo_r["hp"] > stock_5009["hp"] * 1.4 and turbo_r["et"] < stock_5009["et"] - 1.0,
+      f"complete turbo kit fits four parts, books four purchases and makes the car much faster: hp {stock_5009['hp']}->{turbo_r['hp']}, ET {stock_5009['et']}->{turbo_r['et']}")
 _, switch_cands = candidate_costs(turbo_r, 400)
 beast_turbo = find_part("Blowfish Beast 40 PSI Turbo")
 check(not any(c["kind"] == "kit" and c["system"] == 3 for c in switch_cands),
@@ -418,6 +419,12 @@ try:
     with sim.lock:
         sim.bot_race_at = clock[0] + 1_000_000.0
     plan1 = dict(sim.activities)
+    roster1_before = [dict(r) for r in sim.racers]
+    tour1_ids = {rid for rid, act in plan1.items() if act == "tournament"}
+    wins1 = {rid: int(economy.cycle_result(next(r for r in roster1_before if r["id"] == rid),
+                                           roster1_before, 1, sim.tournaments)["rounds_won"])
+             for rid in tour1_ids}
+    expected_slips1 = sum(wins1.values())
     clock[0] += 360.0
     check(sim.tick() is True and sim.economy_cycle == 1, "parts rig: first boundary settles")
     snap = sim.dashboard()
@@ -435,13 +442,12 @@ try:
         all(int(e["part_id"]) in stock[int(v["location_id"])] and int(e["town_id"]) == int(v["location_id"])
             for e in v["parts_history"]) for v in snap["racers"]),
         f"first boundary purchases all came from each bot's own town shop and are varied: {dict(part_names)}")
-    tour1_ids = {rid for rid, act in plan1.items() if act == "tournament"}
-    check(totals["timing_runs_total"] == len(tour1_ids) and snap["timing"]["times_total"] == len(tour1_ids)
-          and len(snap["recent_times"]) == len(tour1_ids) and len(snap["recent_part_history"]) == totals["parts_bought"]
-          and all(v["timing"]["runs"] == (1 if v["id"] in tour1_ids else 0) for v in snap["racers"])
+    check(totals["timing_runs_total"] == expected_slips1 and snap["timing"]["times_total"] == expected_slips1
+          and len(snap["recent_times"]) == min(70, expected_slips1) and len(snap["recent_part_history"]) == totals["parts_bought"]
+          and all(v["timing"]["runs"] == wins1.get(v["id"], 0) for v in snap["racers"])
           and all(v["car"]["hp"] >= v["car"]["stock_hp"] and v["car"]["et"] <= round(v["car"]["bt"] + v["car"]["et_offset"] + 1e-6, 3)
                   for v in snap["racers"]),
-          f"first boundary snapshot carries one tournament time slip per tournament bot ({len(tour1_ids)}), the parts purchase feed and per-bot car build stats")
+          f"first boundary snapshot carries one tournament time slip per won round ({expected_slips1} slips over {len(tour1_ids)} brackets, none for the {len(roster1_before) - len(tour1_ids)} team racers), the parts purchase feed and per-bot car build stats")
     # Save/load round-trip keeps fitted parts, history, stock base and timing.
     clock[0] += 2.0
     reloaded = playersim.PlayerSim(save_path=save_file, now_fn=lambda: clock[0])
@@ -614,7 +620,7 @@ check(sorted(p["part_id"] for p in n2o_r["parts_fitted"]) == sorted([BOTTLE10, J
 
 # Natural bot shopping path: a rich Creekside spender chooses the turbo kit + nitrous kit itself.
 shop_r = fresh_racer(5003, 100000, 300)
-shop_rng = random.Random("n2o-buy-0")
+shop_rng = random.Random("n2o-buy-1")
 shop_res = carparts.buy_parts_for_bot(shop_r, CATALOG, 300, "Creekside", 9000.0, 9, shop_rng, max_parts=2)
 shop_cats = [p["cat"] for p in shop_res["purchases"]]
 check(112 in shop_cats and 103 in shop_cats and shop_r["nitrous_tank"] > 0 and shop_r["nitrous_shot"] > 0
@@ -669,7 +675,14 @@ try:
               and ev["r1"]["nitrous_left"] == 0.0 and ev["r2"]["nitrous_left"] == 0.0
               and r1["nitrous_remaining"] == 0.0 and r2["nitrous_remaining"] == 0.0,
               f"an actual simulated Rivals race burns both bots' nitrous bottles: {ev['r1']['nitrous_used']} / {ev['r2']['nitrous_used']} lb")
-        ev2 = sim_n._run_bot_race_locked(clock_n[0] + 1.0, 2)
+        # Milestone 49 queue rule: while both 2-bot lobby racers are still on track no
+        # new race can start; once that race has finished (clock past its playback
+        # window) they are free and booked again, and run the next race with empty bottles.
+        ev_early = sim_n._run_bot_race_locked(clock_n[0] + 1.0, 2)
+        check(ev_early is None and sorted(sim_n.rivals_racing) == [5001, 5004],
+              "no new bot race can start while the previous race's two bots are still on track")
+        clock_n[0] += 30.0
+        ev2 = sim_n._run_bot_race_locked(clock_n[0], 2)
         check(ev2 is not None and ev2["r1"]["nitrous_used"] == 0.0 and ev2["r2"]["nitrous_used"] == 0.0,
               "the next race is run without nitrous while the bottles are empty")
 

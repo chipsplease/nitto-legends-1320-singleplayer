@@ -101,22 +101,25 @@ try:
     save_file = tmp / "playersim.json"
     sim = playersim.PlayerSim(save_path=save_file, now_fn=lambda: clock[0], buy_parts=False)
     fresh_rig(sim, clock)
-    cycle4_lobby = [5001, 5004, 5006, 5007, 5032, 5033, 5035, 5037, 5039]
-    queued0 = cycle4_lobby[:6]
-    spectators0 = cycle4_lobby[6:]
+    cycle4_lobby = [int(p["id"]) for p in sim.rivals_players()]
+    target0 = sim._rivals_queue_target(len(cycle4_lobby))
+    queued0 = cycle4_lobby[:target0]
+    spectators0 = cycle4_lobby[target0:]
     check(playersim.PlayerSim._rivals_queue_target(1) == 0
           and playersim.PlayerSim._rivals_queue_target(2) == 2
           and playersim.PlayerSim._rivals_queue_target(3) == 2
           and playersim.PlayerSim._rivals_queue_target(4) == 2
           and playersim.PlayerSim._rivals_queue_target(9) == 6
-          and playersim.PlayerSim._rivals_queue_target(10) == 8,
-          "queue target is even and always leaves at least one spectator for 3+ lobby bots")
+          and playersim.PlayerSim._rivals_queue_target(10) == 8
+          and playersim.PlayerSim._rivals_queue_target(20) == 14
+          and target0 == 14 and len(cycle4_lobby) == 20 and len(spectators0) == 6,
+          f"queue target is even and always leaves at least one spectator for 3+ lobby bots; the 20-bot lobby queues {target0} and keeps {len(spectators0)} spectators")
     lobby = sim.rivals_players()
     check([int(p["id"]) for p in lobby] == cycle4_lobby
           and [int(p["id"]) for p in lobby if p.get("in_queue")] == queued0
           and [int(p["id"]) for p in lobby if p.get("spectating")] == spectators0
           and all(p.get("in_queue") is (not p.get("spectating")) for p in lobby),
-          f"9-bot lobby splits into 6 queued racers and 3 idle spectators: {[(p['id'], p['in_queue']) for p in lobby]}")
+          f"20-bot lobby splits into 14 queued racers and 6 idle spectators: {[(p['id'], p['in_queue']) for p in lobby]}")
     summary = sim.summary(advance=False)
     check(summary.get("rivals_queued_ids") == queued0
           and summary.get("rivals_spectator_ids") == spectators0,
@@ -126,17 +129,30 @@ try:
     up0_ids = [int(r["r1"]["id"]) for r in up0.get("races") or []] + [int(r["r2"]["id"]) for r in up0.get("races") or []]
     check(up0.get("lobby_ids") == cycle4_lobby and up0.get("queued_ids") == queued0
           and up0.get("spectator_ids") == spectators0
-          and len(up0.get("races") or []) == 3 and set(up0_ids) == set(queued0)
+          and len(up0.get("races") or []) == 4 and len(set(up0_ids)) == 8
+          and set(up0_ids) <= set(queued0) and len(up0_ids) == len(set(up0_ids))
           and not (set(up0_ids) & set(spectators0)),
-          f"upcoming queue lists only the 6 queued racers (spectators absent from every row): {up0.get('races')}")
+          f"upcoming queue lists 4 booked races from the 14 queued racers (spectators absent from every row): {up0.get('races')}")
 
     clock[0] += 10.0
     with sim.lock:
         sim.bot_race_at = clock[0] - 0.1
     sim.tick()
     ev = sim.bot_race_event(0)["event"]
-    check(ev is not None and {int(ev["r1"]["id"]), int(ev["r2"]["id"])} <= set(queued0),
+    racing_pair = [int(ev["r1"]["id"]), int(ev["r2"]["id"])] if ev else []
+    check(ev is not None and set(racing_pair) <= set(queued0),
           f"the bot race draws only from the queued racers: {ev and (ev['r1']['id'], ev['r2']['id'])}")
+    # Milestone 49: after the race settles its two racers are on track (racing) and
+    # left out of every pending Next Match row; the other 4 queued bots are booked
+    # into 2 pending races, each bot in exactly one.
+    up_racing = sim.upcoming_bot_races(4)
+    up_racing_ids = [int(r["r1"]["id"]) for r in up_racing.get("races") or []] + [int(r["r2"]["id"]) for r in up_racing["races"]]
+    check(sorted(up_racing.get("racing_ids") or []) == sorted(racing_pair)
+          and len(up_racing.get("races") or []) == 4 and len(set(up_racing_ids)) == 8
+          and set(up_racing_ids) <= set(queued0) - set(racing_pair)
+          and len(up_racing_ids) == len(set(up_racing_ids))
+          and all(r["mode"] in ("heads_up", "bracket") for r in up_racing["races"]),
+          f"while race #1 is on track only the other queued bots are in pending Next Match rows (one race each, fixed mode; 6 bookings exist, the preview shows 4): {len(up_racing.get('races') or [])} races racing={up_racing.get('racing_ids')}")
 
     # Challenge a spectator, match finishes via /match with rivals_queue_after=True.
     spectator = next(p for p in sim.rivals_players() if p.get("spectating"))
@@ -147,24 +163,35 @@ try:
         "rivals_queue_after": True,
     })
     queue1 = list(sim.rivals_queue_ids)
-    expected_queue1 = queued0[1:] + [sid]
+    others = [x for x in queued0 if x not in racing_pair]
+    demoted_id = others[0]
+    expected_queue1 = others[1:] + racing_pair + [sid]
     expected_spectators1 = [x for x in cycle4_lobby if x not in expected_queue1]
+    expected_queued_lobby_order = [x for x in cycle4_lobby if x in set(expected_queue1)]
     check(res.get("rivals_in_queue") is True and sid in queue1
           and queue1 == expected_queue1
-          and 5001 not in queue1 and len(queue1) == 6,
-          f"after a human race the challenged spectator joins the queue and the oldest queued bot steps out to spectate: {queue1} (sid={sid})")
+          and demoted_id not in queue1 and len(queue1) == target0,
+          f"after a human race the challenged spectator joins the queue and the oldest FREE queued bot (never one still racing) steps out to spectate: {queue1} (sid={sid}, demoted={demoted_id}, racing={racing_pair})")
     after = {int(p["id"]): p for p in sim.rivals_players()}
     check(after[sid].get("in_queue") is True and after[sid].get("spectating") is False
-          and after[5001].get("in_queue") is False and after[5001].get("spectating") is True,
-          f"lobby statuses swap: {sid} queued, 5001 spectating")
+          and after[demoted_id].get("in_queue") is False and after[demoted_id].get("spectating") is True
+          and all(after[x].get("racing") is True for x in racing_pair),
+          f"lobby statuses swap: {sid} queued, {demoted_id} spectating, race #1 pair still racing: {[(x, after[x].get('in_queue'), after[x].get('racing')) for x in expected_queue1]}")
     up1 = sim.upcoming_bot_races(4)
     up1_ids = [int(r["r1"]["id"]) for r in up1.get("races") or []] + [int(r["r2"]["id"]) for r in up1.get("races") or []]
-    check(up1.get("queued_ids") == queue1 and up1.get("spectator_ids") == expected_spectators1
-          and sid in up1_ids and set(up1_ids) == set(queue1) and 5001 not in up1_ids,
-          f"the refreshed Next Match queue shows the newly queued bot and drops the new spectator: {up1.get('races')}")
+    free_after = set(expected_queue1) - set(racing_pair)
+    check(up1.get("queued_ids") == expected_queued_lobby_order and up1.get("spectator_ids") == expected_spectators1
+          and sid in (up1.get("queued_ids") or []) and len(up1_ids) == 8 and len(set(up1_ids)) == 8
+          and set(up1_ids) <= free_after and demoted_id not in up1_ids and demoted_id not in (up1.get("queued_ids") or [])
+          and not (set(up1_ids) & set(racing_pair))
+          and sorted(up1.get("racing_ids") or []) == sorted(racing_pair),
+          f"the refreshed Next Match queue lists the newly queued bot once, drops the new spectator and the pair still on track: {up1.get('races')}")
     saved = json.loads(save_file.read_text(encoding="utf-8"))
-    check(saved.get("rivals_queue") == {"cycle": 4, "queued": queue1},
-          f"the queue subset is persisted in the save file: {saved.get('rivals_queue')}")
+    rq = saved.get("rivals_queue") or {}
+    check(rq.get("cycle") == 4 and rq.get("queued") == queue1
+          and sorted(int(k) for k in (rq.get("racing") or {})) == sorted(racing_pair)
+          and isinstance(rq.get("booked"), list) and len(rq.get("booked")) == (target0 - 2) // 2,
+          f"the queue subset, racing pair and pending bookings are persisted in the save file: {rq}")
     # Restore validation: a fresh rig at the same lobby keeps the saved queue.
     clock_r = [clock[0]]
     restored = playersim.PlayerSim(now_fn=lambda: clock_r[0], buy_parts=False)
@@ -173,9 +200,12 @@ try:
         restored._restore_rivals_queue_locked(saved.get("rivals_queue"))
     rp = {int(p["id"]): p for p in restored.rivals_players()}
     check(restored.rivals_queue_ids == queue1 and rp[sid].get("in_queue") is True
-          and rp[5001].get("spectating") is True
-          and restored.upcoming_bot_races(4).get("queued_ids") == queue1,
-          f"restored queue keeps the promoted bot in the queue: {restored.rivals_queue_ids}")
+          and rp[demoted_id].get("spectating") is True
+          and sorted(restored.rivals_racing) == sorted(racing_pair)
+          and restored.upcoming_bot_races(4).get("queued_ids") == expected_queued_lobby_order
+          and [(int(x["r1"]["id"]), int(x["r2"]["id"])) for x in restored.upcoming_bot_races(4)["races"]]
+          == [(int(x["r1"]["id"]), int(x["r2"]["id"])) for x in up1["races"]],
+          f"restored queue keeps the promoted bot, the racing pair and the same pending bookings: {restored.rivals_queue_ids} racing={sorted(restored.rivals_racing)}")
     # A stale/old-cycle or corrupt queue is rebuilt for the current lobby.
     with sim.lock:
         sim.economy_cycle = 4
@@ -248,8 +278,8 @@ try:
     c.bind("MOCK-GUID-SPEC", g)
     c.on_command("JRC", ["JRC", "5", "1", "", "0"])
     c.on_command("GR", ["GR"])
-    check(wait_for(lambda: len(c.queue_sent) == 3, 1.0),
-          f"GR fills the Next Match queue with 3 queued pairs from the 6 queued bots: {[n['seq'] for n in c.queue_sent]}")
+    check(wait_for(lambda: len(c.queue_sent) == 4, 1.0),
+          f"GR fills the Next Match queue with 4 queued pairs (the client's Next Match limit) from the queued bots: {[n['seq'] for n in c.queue_sent]}")
 
     clock2[0] += 10.0
     with simd.lock:
@@ -278,9 +308,9 @@ try:
                               for m in [{str(k): v for k, v in f} for f in sink[sink_cut:]]), 2.0),
           f"human RRA for the challenged spectator arrives during/after the interrupted bot view: {logs_c[-4:]}")
     after_cut = [{str(k): v for k, v in f} for f in sink[sink_cut:]]
-    bot_after = [m for m in after_cut if m.get("ac") in ("RO", "I", "R4T", "RW")]
+    bot_after = [m for m in after_cut if m.get("ac") in ("RO", "I", "R4T", "RR", "HTRT", "RDONE", "RW")]
     check(not bot_after,
-          f"no leftover bot-race messages (RO/I/R4T/RW) are sent after the human challenge claims the client: {[m.get('ac') for m in after_cut]}")
+          f"no leftover bot-race messages (RO/I/R4T/RR/HTRT/RDONE/RW) are sent after the human challenge claims the client: {[m.get('ac') for m in after_cut]}")
     check(wait_for(lambda: director.summary().get("current") is None and not director.summary().get("spectating"), 1.5),
           f"the director aborts the interrupted bot race promptly: {director.summary()}")
     check(not any(m.get("ac") == "RW" and str(bot_pair[0]) in str(m.get("d")) and str(bot_pair[1]) in str(m.get("d"))
@@ -349,18 +379,43 @@ try:
     check(g.money == 25000 and len(g.cars) >= 2,
           f"the friendly human race left the human wallet/cars untouched (money={g.money})")
 
-    # ------------------------------------------------------------ queued bot also accepts
+    # ------------------------------------- queued and racing bots decline new challenges
+    # Milestone 49 (user-confirmed): a bot holding one booked pending race (queued)
+    # or racing right now cannot accept a new challenge until that race is finished;
+    # only idle spectators accept.
     g2 = fresh_game(adapter)
     human_car2 = str(max(int(c.i) for c in g2.cars))
-    queued_bot = next(p for p in simd.rivals_players() if p.get("in_queue"))
+    q_now = simd.rivals_players()
+    queued_bot = next(p for p in q_now if p.get("in_queue") and not p.get("racing"))
     sink_q: list[list[tuple[str, object]]] = []
-    cq = rivals.RivalsClient(lambda f: sink_q.append(list(f)), lambda *parts: None, svc)
+    logs_q: list[str] = []
+    cq = rivals.RivalsClient(lambda f: sink_q.append(list(f)), lambda *parts: logs_q.append(" ".join(str(p) for p in parts)), svc)
     cq.bind("MOCK-GUID-QUEUED", g2)
     cq.on_command("JRC", ["JRC", "5", "1", "", "0"])
     cq.on_command("RRQ", ["RRQ", human_car2, str(queued_bot["id"]), str(queued_bot["car_id"]), "0", "-1"])
     reply_q = msg(sink_q, "RRQ")
-    check(reply_q is not None and str(reply_q.get("s")) == "0" and cq.pending is not None,
-          f"a queued lobby bot also accepts a human challenge instead of rejecting it: {reply_q}")
+    check(reply_q is not None and str(reply_q.get("s")) == "-1" and cq.pending is None
+          and any("already queued for a race" in line for line in logs_q),
+          f"a queued lobby bot (booked into one pending race) declines a new challenge until it finishes that race: {reply_q} {logs_q[-2:]}")
+    racing_now = next((p for p in q_now if p.get("racing")), None)
+    check(racing_now is not None, f"rig: a bot from the settled bot race is still on track: {[(p['id'], p.get('racing'), p.get('racing_seq')) for p in q_now]}")
+    if racing_now is not None:
+        sink_q.clear()
+        cq.on_command("RRQ", ["RRQ", human_car2, str(racing_now["id"]), str(racing_now["car_id"]), "0", "-1"])
+        reply_r = msg(sink_q, "RRQ")
+        check(reply_r is not None and str(reply_r.get("s")) == "-1" and cq.pending is None
+              and any("is racing" in line for line in logs_q),
+              f"a bot that is racing right now declines a new challenge until its race finishes: {reply_r} {logs_q[-2:]}")
+    # The idle spectator is the one who accepts (same check as at the top of this test,
+    # here after the bot race has settled): the trio of states is exclusive.
+    states = {int(p["id"]): (bool(p.get("in_queue")), bool(p.get("racing")), bool(p.get("spectating")))
+              for p in q_now}
+    check(all(s == (True, False, False) or s == (True, True, False) or s == (False, False, True)
+              for s in states.values())
+          and any(s == (True, True, False) for s in states.values())
+          and any(s == (True, False, False) for s in states.values())
+          and any(s == (False, False, True) for s in states.values()),
+          f"lobby bots are in exactly one state: queued for one pending race, racing, or idle spectator: {states}")
     cq.close_timers()
     cq.close()
     c.close()
@@ -394,8 +449,8 @@ try:
                               for m in [{str(k): v for k, v in f} for f in sink_l[cut_l:]]), 2.0),
           f"human RRA arrives after interrupting the legacy bot display: {logs_l[-4:]}")
     legacy_after = [{str(k): v for k, v in f} for f in sink_l[cut_l:]]
-    check(not [m for m in legacy_after if m.get("ac") in ("RW", "R4T", "RO", "I")],
-          f"legacy bot display sends no further RO/I/R4T/RW after the human challenge: {[m.get('ac') for m in legacy_after]}")
+    check(not [m for m in legacy_after if m.get("ac") in ("RW", "R4T", "RO", "I", "RR", "HTRT", "RDONE")],
+          f"legacy bot display sends no further RO/I/R4T/RR/HTRT/RDONE/RW after the human challenge: {[m.get('ac') for m in legacy_after]}")
     cl.close_timers()
     cl.close()
     check(wait_for(lambda: svc.room_clients(svc.room(1)) == [], 1.0),

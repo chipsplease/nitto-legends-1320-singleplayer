@@ -1,0 +1,4 @@
+wait 6000
+shotc work/captures/m51_room_a.png
+wait 9000
+shotc work/captures/m51_room_b.png

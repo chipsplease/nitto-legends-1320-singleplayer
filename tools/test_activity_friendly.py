@@ -22,6 +22,7 @@ from __future__ import annotations
 import copy
 import json
 import random
+import re
 import shutil
 import sys
 import tempfile
@@ -85,13 +86,14 @@ try:
     lobby_ids = {int(p["id"]) for p in sim.rivals_players()}
     rivals_ids = {rid for rid, act in plan.items() if act == "rivals"}
     tour_ids = {rid for rid, act in plan.items() if act == "tournament"}
-    check(set(plan) == all_ids and len(plan) == 39
+    check(set(plan) == all_ids and len(plan) == 100
           and set(plan.values()) <= {"tournament", "rivals", "team_race"}
           and set(plan.values()) == {"tournament", "rivals", "team_race"}
+          and len(rivals_ids) == economy.LOBBY_BOT_LIMIT == 20
           and team_ids.isdisjoint(rivals_ids) and team_ids.isdisjoint(tour_ids)
           and rivals_ids.isdisjoint(tour_ids)
           and team_ids | rivals_ids | tour_ids == all_ids,
-          f"cycle 5 plan gives all 39 racers exactly one activity each: {len(tour_ids)} tournament, {len(rivals_ids)} rivals, {len(team_ids)} team_race, with no overlap")
+          f"cycle 5 plan gives all 100 racers exactly one activity each: {len(tour_ids)} tournament, {len(rivals_ids)} rivals (20-bot cap), {len(team_ids)} team_race, with no overlap")
     check(len(team_pair) == 2 and len(set(team_pair)) == 2 and set(team_pair) <= set(eligible)
           and tr.get("signed_up") is True and tr.get("mode") in ("heads_up", "bracket")
           and tr.get("cycle") == 5 and tr.get("seed") == "auto-5",
@@ -129,11 +131,25 @@ try:
                                                for m in races5[0]["matches"]),
           f"matches field racers from the two whole teams only: {sorted(match_ids)} within {sorted(cycle_plan_team)}")
     tpay = {int(e["bot_id"]) for e in sim.ledger["recent"] if e["kind"] == "tournament" and int(e["cycle"]) == 5}
-    tslips = {int(t["bot_id"]) for t in sim.ledger["times"] if int(t["cycle"]) == 5}
-    check(bool(tpay) and tpay <= cycle_plan_tour and tslips == cycle_plan_tour
+    wins_by_bot = {}
+    for e in sim.ledger["recent"]:
+        if e["kind"] == "tournament" and int(e["cycle"]) == 5:
+            m = re.search(r": (\d+) round win\(s\)", str(e.get("note") or ""))
+            if m:
+                wins_by_bot[int(e["bot_id"])] = int(m.group(1))
+    slips5 = [t for t in sim.ledger["times"] if int(t["cycle"]) == 5]
+    slips_by_bot = {}
+    for t in slips5:
+        slips_by_bot[int(t["bot_id"])] = slips_by_bot.get(int(t["bot_id"]), 0) + 1
+    tslips = set(slips_by_bot)
+    check(bool(tpay) and len(wins_by_bot) == len(tpay) and tpay <= cycle_plan_tour
+          and tslips <= cycle_plan_tour
           and not (tpay & (cycle_plan_team | cycle_plan_rivals))
-          and not (tslips & (cycle_plan_team | cycle_plan_rivals)),
-          f"cycle-5 tournament payouts and time slips go only to tournament-activity bots ({len(tpay)} paid, {len(tslips)} slips); team racers and lobby bots get none")
+          and not (tslips & (cycle_plan_team | cycle_plan_rivals))
+          and all(wins_by_bot[rid] >= 1 for rid in tpay)
+          and slips_by_bot == {rid: w for rid, w in wins_by_bot.items() if w > 0}
+          and all(t["source"] == "tournament" for t in slips5),
+          f"cycle-5 tournament cash and one time slip per won round go only to tournament-activity bots ({len(tpay)} paid brackets, {sum(slips_by_bot.values())} slips over {len(tslips)} bots), matching round wins; team racers and lobby bots get none")
     # The new plan for cycle 6 again has one activity per bot and a new whole-team pair.
     plan6 = dict(sim.activities)
     tr6 = copy.deepcopy(sim.team_race)
@@ -203,7 +219,10 @@ try:
           and 0.06 <= hustler_rate <= 0.14 and 0.06 <= roller_rate <= 0.14,
           f"friendly rolls match style rates over {trials} seeded trials: grinder={grinder_rate:.3f} saver={saver_rate:.3f} hustler={hustler_rate:.3f} high_roller={roller_rate:.3f}")
 
-    # Lobby bots are at $0 after their plan is fixed: only friendly slots can run.
+    # Lobby bots are at $0 after their plan is fixed: only a booked friendly race can
+    # run. The pending bookings have fixed plans, so a booked cash race is skipped at
+    # its slot (no event, no wallet move) and the bookings roll anew until a friendly
+    # race is the next booked one.
     with sim_f.lock:
         for rid in lobby_f:
             sim_f.by_id[rid]["wallet"] = 0
@@ -212,11 +231,29 @@ try:
         sim_f.bot_race_seq = 0
         sim_f.bot_races.clear()
         sim_f.bot_race_at = 1e18
-    preview = sim_f.upcoming_bot_races(1)
-    first = (preview.get("races") or [None])[0]
-    check(bool(first) and first["friendly"] is True and int(first["stake"]) == 0
-          and int(first["seq"]) > 0 and preview["lobby_ids"] == lobby_f,
-          f"queue preview at $0 finds a friendly first slot (stake $0, no wallet check): {first}")
+    first = None
+    skipped_cash = 0
+    for _ in range(40):
+        preview = sim_f.upcoming_bot_races(1)
+        row = (preview.get("races") or [None])[0]
+        if not row or preview.get("lobby_ids") != lobby_f:
+            break
+        if row.get("friendly"):
+            check(int(row["stake"]) == 0 and int(row["seq"]) == int(sim_f.bot_race_seq) + 1,
+                  f"queue preview at $0 shows the friendly booking as the next race (stake $0, no wallet check): {row}")
+            first = row
+            break
+        skip_seq = int(row["seq"])
+        while sim_f.bot_race_seq < skip_seq:
+            with sim_f.lock:
+                sim_f.bot_race_at = 2_500_100_000.0
+            sim_f.tick(now=2_500_100_000.0)
+        check(sim_f.bot_race_event(skip_seq - 1).get("event") is None
+              and all(int(sim_f.by_id[rid]["wallet"]) == 0 for rid in lobby_f),
+              f"booked cash race #{skip_seq} at $0 is skipped with no event and no wallet change: {row}")
+        skipped_cash += 1
+    check(first is not None and skipped_cash <= 40,
+          f"queue preview at $0 reaches a friendly booked race (after {skipped_cash} skipped cash booking(s)): {first}")
     target_seq = int(first["seq"]) if first else 1
     fresh_sc = {rid: int(sim_f.by_id[rid]["sc"]) for rid in lobby_f}
     while sim_f.bot_race_seq < target_seq:
@@ -252,41 +289,64 @@ try:
               and sum(int(b.get("losses", 0)) for b in sim_f.ledger["bots"].values()) == len(led_races),
               f"friendly race is booked as one bot W-L result and a zero-stake ledger race; skipped cash slots book nothing ({len(led_races)} race(s), ledger total {sim_f.ledger['races_total']})")
         line = rivals_mod.RivalsRaceDirector.result_line(event)
-        check("in a friendly race" in line and "$" not in line
+        check(("in a friendly race" in line or "in a friendly bracket race" in line) and "$" not in line
               and event.get("winner_id") == led_races[-1]["winner_id"],
               f"room result line says friendly with no dollar stake: {line}")
         slips = [t for t in sim_f.ledger["times"] if int(t.get("race_seq") or 0) == target_seq]
         check(len(slips) == 2 and {int(t["bot_id"]) for t in slips} == {int(r1["id"]), int(r2["id"])},
               "friendly race records time slips for both cars")
-    # Cash races still work when the same lobby is funded again: find the next non-friendly preview.
+    # Cash races still work when the same lobby is funded again. Advance the clock
+    # past the friendly race's playback window (its two racers become free and are
+    # rebooked), then walk the booked next races until a cash one is the next booking:
+    # every previewed booking must carry the style stake (or $0 when friendly), and a
+    # booked cash race must move exactly one style stake when its slot comes.
+    clock_f = [2_500_100_050.0]
+    sim_f._now = lambda: clock_f[0]
     with sim_f.lock:
         for rid in lobby_f:
             sim_f.by_id[rid]["wallet"] = 1000
         sim_f.bot_race_at = 1e18
-    cash_prev = sim_f.upcoming_bot_races(6)
-    cash_row = next((r for r in cash_prev["races"] if r.get("friendly") is False and int(r["stake"]) > 0), None)
-    check(cash_row is not None and int(cash_row["stake"]) > 0
-          and {int(cash_row["r1"]["id"]), int(cash_row["r2"]["id"])} <= set(lobby_f)
-          and int(cash_row["stake"]) == economy.pair_stake(sim_f.by_id[int(cash_row["r1"]["id"])]["style"],
-                                                           sim_f.by_id[int(cash_row["r2"]["id"])]["style"]),
-          f"funded lobby still previews cash races with the style stake: {cash_row and (cash_row['seq'], cash_row['r1']['name'], cash_row['r2']['name'], cash_row['stake'])}")
-    if cash_row is not None:
-        cseq = int(cash_row["seq"])
-        while sim_f.bot_race_seq < cseq:
-            with sim_f.lock:
-                sim_f.bot_race_at = 2_500_100_000.0
-            sim_f.tick(now=2_500_100_000.0)
-        cev = sim_f.bot_race_event(cseq - 1).get("event")
-        if isinstance(cev, dict):
-            ids = [int(cev["r1"]["id"]), int(cev["r2"]["id"])]
-            stake = int(cev["stake"])
-            win1 = int(cev["winner_id"]) == ids[0]
-            check(cev["friendly"] is False and int(cev["bet"]) == stake
-                  and int(cev["r1"]["wallet_delta"]) == (stake if win1 else -stake)
-                  and int(cev["r2"]["wallet_delta"]) == (-stake if win1 else stake)
-                  and cev["r1"]["wallet_after"] == cev["r1"]["wallet_before"] + cev["r1"]["wallet_delta"]
-                  and cev["r2"]["wallet_after"] == cev["r2"]["wallet_before"] + cev["r2"]["wallet_delta"],
-                  f"cash race still moves exactly one style stake from loser to winner with friendly=false: seq {cseq} ${stake} {ids}")
+    cash_row = None
+    cash_events = 0
+    for _ in range(12):
+        cash_prev = sim_f.upcoming_bot_races(6)
+        row = (cash_prev.get("races") or [None])[0]
+        if not row:
+            break
+        ids_row = (int(row["r1"]["id"]), int(row["r2"]["id"]))
+        want = 0 if row["friendly"] else economy.pair_stake(
+            sim_f.by_id[ids_row[0]]["style"], sim_f.by_id[ids_row[1]]["style"])
+        check(set(ids_row) <= set(lobby_f) and int(row["stake"]) == int(want)
+              and int(row["seq"]) == int(sim_f.bot_race_seq) + 1
+              and all(int(x["id"]) not in set(cash_prev.get("racing_ids") or [])
+                      for x in (row["r1"], row["r2"])),
+              f"funded lobby previews booked races with the style stake and no racing bot in a pending row: {row and (row['seq'], row['r1']['name'], row['r2']['name'], row['friendly'], row['stake'])}")
+        seq_run = int(row["seq"])
+        clock_f[0] += 10.0
+        with sim_f.lock:
+            sim_f.bot_race_at = clock_f[0] - 0.1
+        sim_f.tick()
+        cev = sim_f.bot_race_event(seq_run - 1).get("event")
+        if not row["friendly"]:
+            cash_row = row
+            if isinstance(cev, dict):
+                cash_events += 1
+                ids = [int(cev["r1"]["id"]), int(cev["r2"]["id"])]
+                stake = int(cev["stake"])
+                win1 = int(cev["winner_id"]) == ids[0]
+                check(ids == list(ids_row) and stake == int(row["stake"]) and cev["friendly"] is False
+                      and int(cev["bet"]) == stake
+                      and int(cev["r1"]["wallet_delta"]) == (stake if win1 else -stake)
+                      and int(cev["r2"]["wallet_delta"]) == (-stake if win1 else stake)
+                      and cev["r1"]["wallet_after"] == cev["r1"]["wallet_before"] + cev["r1"]["wallet_delta"]
+                      and cev["r2"]["wallet_after"] == cev["r2"]["wallet_before"] + cev["r2"]["wallet_delta"],
+                      f"booked cash race still moves exactly one style stake from loser to winner with friendly=false: seq {seq_run} ${stake} {ids}")
+            break
+        clock_f[0] += 40.0
+        with sim_f.lock:
+            sim_f.bot_race_at = 1e18
+    check(cash_row is not None and cash_events == 1,
+          f"funded lobby still previews and runs a booked cash race with the style stake: {cash_row and (cash_row['seq'], cash_row['r1']['name'], cash_row['r2']['name'], cash_row['stake'])}")
 
     # ------------------------------------------------------------ room 1 lists only Rivals-activity bots
     sim_r = funded_sim(tmp, "room.json", 2_500_200_000.0, 5)

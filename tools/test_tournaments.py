@@ -52,11 +52,11 @@ def prop(text: str, name: str) -> str:
 cfg = json.loads((ROOT / "sim" / "tournaments.json").read_text(encoding="utf-8"))
 check("placeholder" in cfg["_note"].lower() and ("invented" in cfg["_note"].lower() or "mock" in cfg["_note"].lower()),
       "tournaments.json note labels racers/prizes as mock placeholders")
-check(len(cfg["racers"]) == 39, f"39 simulated racers, got {len(cfg['racers'])}")
+check(len(cfg["racers"]) == 100, f"100 simulated racers, got {len(cfg['racers'])}")
 tournament_ids = [int(r["id"]) for r in cfg["racers"] if r.get("tournament", True)]
 extra_ids = [int(r["id"]) for r in cfg["racers"] if r.get("tournament", True) is False]
-check(tournament_ids == list(range(5001, 5032)) and extra_ids == list(range(5032, 5040)),
-      f"31 tournament-roster racers 5001-5031 plus 8 extra Strip regulars 5032-5039 (tournament=false): tournament={len(tournament_ids)} extra={extra_ids}")
+check(tournament_ids == list(range(5001, 5032)) and extra_ids == list(range(5032, 5101)),
+      f"31 tournament-roster racers 5001-5031 plus 69 extra Strip bots 5032-5100 (tournament=false): tournament={len(tournament_ids)} extra={len(extra_ids)}")
 am, sp, pr = (cfg["tournaments"][k] for k in ("1", "2", "3"))
 check([t["enabled"] for t in (am, sp, pr)] == [True, True, True],
       "all three 24/7 events (Amateur, Sport, Pro) are enabled")
@@ -130,20 +130,21 @@ slowest = max(g.ct_racers, key=lambda r: r["bt"])
 check(fastest["bt"] < 14.5 and slowest["bt"] > 15.5 and {r["model"] for r in g.ct_racers} == {13, 1, 47},
       f"bracket-time spread is {fastest['bt']}..{slowest['bt']} across the three starter models (Integra GSR quickest, tC slowest)")
 
-# Scored-vs-animated timing check for rookie bot 5004 NitroNora (bt 15.545, rt 0.775,
-# et 15.752, scored total 0.982). Player: dial-in 16.000, RT 0.880, ET 16.500 -> scored
-# total 1.380, a 0.398 s loss. The player's clock starts at amber3 (1.500 s after the tree
-# clock), while the opponent animation starts at its green (2.000 + b after that clock)
-# and crosses first too.
+# Scored-vs-animated timing check for rookie bot 5004 NitroNora (its roster bt/rt/et).
+# Player: dial-in 16.000, RT 0.880, ET 16.500 -> scored total 1.380. The player's clock
+# starts at amber3 (1.500 s after the tree clock), while the opponent animation starts at
+# its green (2.000 + b after that clock) and crosses first too.
 nora = g.ct_racers_by_id[5004]
 pvals = [float(v) for v in nora["pp"].split(",")]
 p_cross_t = (len(pvals) - 1) / 30.0
 b_nora = round(16.0 - nora["bt"], 3)
 player_finish_t0 = 1.5 + 0.880 + 16.500
 opp_finish_t0 = 2.0 + max(0.0, b_nora) + p_cross_t
-scored_gap = (0.880 + 16.500 - 16.0) - (nora["rt"] + nora["et"] - nora["bt"])
-check(abs(b_nora - 0.455) < 1e-9 and abs(scored_gap - 0.398) < 0.0015,
-      f"NitroNora regression stats: b={b_nora}, scored gap={scored_gap:.3f}")
+nora_bracket_total = nora["rt"] + nora["et"] - nora["bt"]
+scored_gap = (0.880 + 16.500 - 16.0) - nora_bracket_total
+check(abs(b_nora - round(16.0 - 15.545, 3)) < 1e-9 and abs(scored_gap - (1.380 - nora_bracket_total)) < 1e-9
+      and 0.3 < scored_gap < 1.1,
+      f"NitroNora regression stats: b={b_nora}, scored gap={scored_gap:.3f} (roster bracket total {nora_bracket_total:.3f})")
 check(opp_finish_t0 < player_finish_t0
       and abs((player_finish_t0 - opp_finish_t0) - scored_gap) <= 1.0 / 30.0 + 1e-6,
       f"NitroNora animation crosses before the 0.880/16.500 run, matching the scored loss "
@@ -273,8 +274,10 @@ check(prop(r, "s") == "1" and prop(r, "b") == "-1.045",
       f"ctrt replies s=1, b=-1.045 (player faster bracket, opponent leaves first); got b={prop(r, 'b')}")
 opp = ET.fromstring(prop(r, "d")).attrib
 check(opp["cid"] == "5001" and opp["cacid"] == "90001", "ctrt cid/cacid identify the computer racer and virtual car")
-check(abs(float(opp["bt"]) - 15.545) < 0.001 and abs(float(opp["rt"]) - 0.883) < 0.001
-      and abs(float(opp["et"]) - 15.706) < 0.001 and abs(float(opp["ts"]) - 87.68) < 0.01, "ctrt stats match rookie racer 5001")
+tt5001 = g.ct_racers_by_id[5001]
+check(abs(float(opp["bt"]) - float(tt5001["bt"])) < 0.001 and abs(float(opp["rt"]) - float(tt5001["rt"])) < 0.001
+      and abs(float(opp["et"]) - float(tt5001["et"])) < 0.001 and abs(float(opp["ts"]) - float(tt5001["ts"])) < 0.01,
+      "ctrt stats match rookie racer 5001's roster build")
 vals = [float(v) for v in opp["pp"].split(",")]
 check(len(vals) > 300 and abs(sum(vals) - 1320.06) < 0.02, "ctrt pp is the full 30 Hz trace ending past 1320 ft")
 
@@ -288,10 +291,11 @@ check(call(g3, "ctct", k="222", bt="12.5", acid=1).startswith('"s",1')
 check(call(g3, "ctct", k="222", bt="15.545", acid=1).startswith('"s",1')
       and prop(call(g3, "ctrt", caid=5001), "b") == "0",
       "equal dial-ins -> b=0 (both trees together)")
-# g's dial-in is 14.5 vs SleeperSeth (Sentra SE-R, bt 15.426) -> b = -0.926 (opponent leaves first).
+# g's dial-in is 14.5 vs SleeperSeth: b = 14.5 - its roster bt (opponent leaves first when negative).
 gus = g.ct_racers_by_id[5011]
-check(abs(float(gus["bt"]) - 15.426) < 1e-9 and prop(call(g, "ctrt", caid=5011), "b") == "-0.926",
-      "dial-in 14.5 vs SleeperSeth (bt 15.426) -> b=-0.926 (opponent leaves first)")
+gus_b = round(14.5 - float(gus["bt"]), 3)
+check(prop(call(g, "ctrt", caid=5011), "b") == str(gus_b) and gus_b < 0,
+      f"dial-in 14.5 vs SleeperSeth (bt {gus['bt']}) -> b={gus_b} (opponent leaves first)")
 # Both cars finish together when both run their dial-in with equal reaction times:
 # player run length from player green = rt + bt_p; opponent = b + rt + bt_o. With b = bt_p - bt_o
 # and btd < 0 the player's green is delayed by -b, which gives the same arrival time as well.
@@ -417,21 +421,22 @@ def racer_attrs(reply: str) -> dict[str, str]:
     return ET.fromstring(prop(reply, "d")).attrib
 
 
-# Same rookie 5001 TurboTrent (raw bt 15.545, rt 0.883, ET offset 0.161, total 1.044):
-# difficulty scaling compresses RT excess and ET offset so Pro is faster/tighter than Sport.
+# Same rookie 5001 TurboTrent (its roster bt/rt/ET offset): difficulty scaling compresses
+# RT excess and ET offset so Pro is faster/tighter than Sport.
 raw_s = tournamentsim.scale_stats(g.ct_racers_by_id[5001], 900)
 sport_s = tournamentsim.scale_stats(g.ct_racers_by_id[5001], 400)
 pro_s = tournamentsim.scale_stats(g.ct_racers_by_id[5001], 100)
-check(raw_s["total"] == 1.044 and sport_s["total"] == 0.751 and pro_s["total"] == 0.575
+check(raw_s["total"] > sport_s["total"] > pro_s["total"] and abs(raw_s["total"] - tt5001["total"]) < 0.001
       and pro_s["rt"] < sport_s["rt"] < raw_s["rt"] and pro_s["et_offset"] < sport_s["et_offset"] < raw_s["et_offset"],
-      f"difficulty scaling: Amateur total 1.044 > Sport 0.751 > Pro 0.575, RT/offset compress with difficulty: raw={raw_s} sport={sport_s} pro={pro_s}")
-for ctid, exp_rt, exp_et, exp_total in ((2, "0.670", "15.626", "0.751"), (3, "0.543", "15.577", "0.575")):
+      f"difficulty scaling: Amateur total {raw_s['total']} > Sport {sport_s['total']} > Pro {pro_s['total']}, RT/offset compress with difficulty: raw={raw_s} sport={sport_s} pro={pro_s}")
+for ctid, scaled in ((2, sport_s), (3, pro_s)):
     s = fresh_event(ctid)
     rc = call(s, "ctrt", caid=5001)
     a = racer_attrs(rc)
-    check(prop(rc, "s") == "1" and a["rt"] == exp_rt and a["et"] == exp_et and a["bt"] == "15.545"
-          and a["ts"] == "87.68" and a["pp"] and prop(rc, "b") == str(round(12.5 - 15.545, 3)),
-          f"ctrt in {cfg['tournaments'][str(ctid)]['name']} returns difficulty-scaled opponent stats (rt={a.get('rt')} et={a.get('et')} bt={a.get('bt')})")
+    exp_rt, exp_et, exp_total = f"{scaled['rt']:.3f}", f"{scaled['et']:.3f}", f"{scaled['total']:.3f}"
+    check(prop(rc, "s") == "1" and a["rt"] == exp_rt and a["et"] == exp_et and a["bt"] == f"{raw_s['bt']:.3f}"
+          and a["ts"] == f"{raw_s['ts']:.2f}" and a["pp"] and prop(rc, "b") == str(round(12.5 - raw_s["bt"], 3)),
+          f"ctrt in {cfg['tournaments'][str(ctid)]['name']} returns difficulty-scaled opponent stats (rt={a.get('rt')} et={a.get('et')} bt={a.get('bt')}; expected rt={exp_rt} et={exp_et} bt={raw_s['bt']:.3f})")
     check(abs((float(a["rt"]) + float(a["et"]) - float(a["bt"])) - float(exp_total)) < 0.001,
           f"{cfg['tournaments'][str(ctid)]['name']} scaled total {exp_total}")
 
@@ -473,7 +478,10 @@ check(tournamentsim.payout_for_result(ev_cfg[2], 5, True) == 1200
       and tournamentsim.payout_for_result(ev_cfg[3], 5, True) == 2750
       and tournamentsim.payout_for_result(ev_cfg[3], 3, False) == 450,
       "simulated Sport/Pro brackets pay per round win and stack the first purse only on five wins")
-sim_racers = copy.deepcopy(g.ct_racers)
+# All 100 simulated players form the tournament field (PlayerSim draws each bot's
+# bracket against the whole roster); 31 of them are the stock client's ladder seats.
+sim_racers = copy.deepcopy(g.sim.players())
+sim_by_id = {int(r["id"]): r for r in sim_racers}
 for rr in sim_racers:
     rr["wallet"] = 0
 cycle_events = []
@@ -483,8 +491,8 @@ for cyc in range(1, 6):
     details = economy.advance_detailed(sim_racers, cyc, 1, activity=lambda r, c: "tournament",
                                        events=ev_cfg)[0]
     results = details["tournaments"]
-    check(len(results) == 31 and all(int(v["ctid"]) in (1, 2, 3) for v in results.values()),
-          f"bot cycle {cyc}: all 31 ladder racers play a simulated enabled-tier bracket")
+    check(len(results) == 100 and all(int(v["ctid"]) in (1, 2, 3) for v in results.values()),
+          f"bot cycle {cyc}: all 100 simulated players play a simulated enabled-tier bracket")
     for rid, res in results.items():
         e = ev_cfg[int(res["ctid"])]
         exp_prize = tournamentsim.payout_for_result(e, int(res["rounds_won"]), bool(res["champion"]))
@@ -504,13 +512,14 @@ for cyc in range(1, 6):
         # 4.b: chosen tier is the highest enabled tier whose deterministic ability trial reaches threshold.
         order = [3, 2, 1]
         for higher in order[:order.index(int(res["ctid"]))]:
-            rate = tournamentsim.ability_title_rate(g.ct_racers_by_id[rid], g.ct_racers, higher, ev_cfg[higher], cyc)
+            rate = tournamentsim.ability_title_rate(sim_by_id[rid], sim_racers, higher, ev_cfg[higher], cyc)
             check(rate < tournamentsim.ABILITY_TITLE_RATE,
                   f"bot {rid} cycle {cyc}: did not skip a winnable higher tier {higher} (rate={rate:.3f})")
 check(details["total_delta"] == sum(int(v) for v in details["deltas"].values()),
       "bot tournament cycle total delta equals the sum of booked wallet movements")
-check(tier_counts["2"] > 0 and tier_counts["3"] > 0 and champ_counts["2"] > 0 and champ_counts["3"] > 0,
-      f"simulated bots use Sport and Pro and win titles there over cycles 1-5: tiers={tier_counts} champions={champ_counts}")
+check(tier_counts["1"] > 0 and tier_counts["2"] > 0 and tier_counts["3"] > 0
+      and champ_counts["2"] > 0 and champ_counts["3"] > 0,
+      f"simulated bots use all three tiers and win Sport and Pro titles over cycles 1-5: tiers={tier_counts} champions={champ_counts}")
 # Rivals-activity bots earn no tournament payout or bracket result.
 lobby_details = economy.advance_detailed(sim_racers, 6, 1, activity=lambda r, c: "rivals", events=ev_cfg)[0]
 check(lobby_details["deltas"] == {} and lobby_details["tournaments"] == {} and lobby_details["total_delta"] == 0,

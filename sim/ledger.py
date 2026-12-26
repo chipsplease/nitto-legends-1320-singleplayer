@@ -46,22 +46,27 @@ DEFAULT_CAR_NAME = "Honda CRX Si"
 # Original game reaction floor: the tree's amber3-to-green baseline is 0.500 s.
 MIN_REACTION_RT = 0.5
 
-INCOME_KINDS = ("race_win", "human_race_win", "wallet_grant", "team_disburse")
-COST_KINDS = ("race_loss", "human_race_loss", "car_purchase", "location_purchase", "rent", "part_purchase")
+INCOME_KINDS = ("race_win", "human_race_win", "wallet_grant", "team_disburse", "usedcar_sale")
+COST_KINDS = ("race_loss", "human_race_loss", "car_purchase", "location_purchase", "rent", "part_purchase",
+              "usedcar_purchase", "usedcar_fee")
 TOURNAMENT_KIND = "tournament"
 ALL_KINDS = ("race_win", "race_loss", "tournament", "car_purchase", "location_purchase",
-             "part_purchase", "rent", "human_race_win", "human_race_loss", "wallet_grant", "team_disburse")
+             "part_purchase", "rent", "human_race_win", "human_race_loss", "wallet_grant", "team_disburse",
+             "usedcar_sale", "usedcar_purchase", "usedcar_fee")
 KIND_META: dict[str, dict[str, str]] = {
     "race_win": {"label": "Race winnings (bot races)", "group": "income"},
     "human_race_win": {"label": "Race winnings (vs human)", "group": "income"},
     "wallet_grant": {"label": "Admin wallet grant", "group": "income"},
     "team_disburse": {"label": "Team funds disbursed", "group": "income"},
+    "usedcar_sale": {"label": "Used Cars sales (net of fee)", "group": "income"},
     "race_loss": {"label": "Race losses (bot races)", "group": "cost"},
     "human_race_loss": {"label": "Race losses (vs human)", "group": "cost"},
     "car_purchase": {"label": "Cars bought (bot car shopping)", "group": "cost"},
     "location_purchase": {"label": "New location bought", "group": "cost"},
     "part_purchase": {"label": "Car parts bought", "group": "cost"},
     "rent": {"label": "Rent paid", "group": "cost"},
+    "usedcar_purchase": {"label": "Used Cars purchased", "group": "cost"},
+    "usedcar_fee": {"label": "Used Cars listing fees", "group": "cost"},
     "tournament": {"label": "Tournament payouts (net)", "group": "tournament"},
 }
 KIND_SHORT: dict[str, str] = {
@@ -76,6 +81,9 @@ KIND_SHORT: dict[str, str] = {
     "human_race_loss": "Loss vs human",
     "wallet_grant": "Admin grant",
     "team_disburse": "Team funds",
+    "usedcar_sale": "Used car sold",
+    "usedcar_purchase": "Used car bought",
+    "usedcar_fee": "Listing fee",
 }
 # Per-bot timing records kept permanently as personal bests / latest values.
 TIME_BEST_KEYS = ("best_et", "best_rt", "best_total", "best_ts")
@@ -153,6 +161,10 @@ def _blank_bot() -> dict[str, Any]:
         "kinds": {},
         "wins": 0, "losses": 0, "streak": 0,
         "best_win_streak": 0, "worst_loss_streak": 0,
+        # Milestone 49: separate bracket dial-in streak. Extends only on a bracket
+        # win; any loss (heads-up or bracket) resets it. Overall W-L/streak above
+        # still counts both race types.
+        "bracket_streak": 0, "best_bracket_win_streak": 0,
         "last_race_at": None, "last_race_seq": None,
         "best_et": None, "best_et_at": None, "best_et_seq": None, "best_et_race": None,
         "best_rt": None, "best_rt_at": None, "best_rt_seq": None, "best_rt_race": None,
@@ -214,13 +226,16 @@ def _repair_bot(raw: Any) -> dict[str, Any]:
                 continue
             if count:
                 bot["kinds"][kind] = {"count": count, "total": total}
-    for key in ("wins", "losses", "streak", "best_win_streak", "worst_loss_streak"):
+    for key in ("wins", "losses", "streak", "best_win_streak", "worst_loss_streak",
+                "bracket_streak", "best_bracket_win_streak"):
         try:
             bot[key] = int(raw.get(key, 0) or 0)
         except (TypeError, ValueError):
             bot[key] = 0
     bot["wins"] = max(0, bot["wins"])
     bot["losses"] = max(0, bot["losses"])
+    bot["bracket_streak"] = max(0, bot["bracket_streak"])
+    bot["best_bracket_win_streak"] = max(0, bot["best_bracket_win_streak"])
     for key in ("last_race_at",):
         val = raw.get(key)
         try:
@@ -724,13 +739,19 @@ def _race_perf_fields(prefix: str, perf: Any, racer: dict[str, Any] | None = Non
 def record_bot_race(ledger: dict[str, Any], seq: int, now: float, cycle: int,
                     winner: dict[str, Any], loser: dict[str, Any], stake: int,
                     sc_stake: int = 0, winner_perf: dict[str, Any] | None = None,
-                    loser_perf: dict[str, Any] | None = None, friendly: bool = False) -> dict[str, Any]:
+                    loser_perf: dict[str, Any] | None = None, friendly: bool = False,
+                    mode: str = "heads_up") -> dict[str, Any]:
     """Book one settled bot-vs-bot Rivals race: W/L, streaks, race history and both wallets.
 
     A friendly race is recorded with stake 0 and ``friendly=True``; W-L, streaks and
     time slips still update, and the zero wallet record calls are ignored.
+
+    Milestone 49: ``mode`` is "heads_up" or "bracket". Wins, losses and the overall
+    win/loss streak count both modes. The separate bracket streak increments only
+    when a bracket race is won and resets to 0 on any loss (heads-up or bracket).
     """
     stake = int(stake)
+    mode = "bracket" if str(mode) == "bracket" else "heads_up"
     wid, lid = int(winner["id"]), int(loser["id"])
     wname, lname = str(winner["name"]), str(loser["name"])
     wb = _bot(ledger, wid)
@@ -738,6 +759,10 @@ def record_bot_race(ledger: dict[str, Any], seq: int, now: float, cycle: int,
     wstreak = int(wb.get("streak", 0))
     wb["streak"] = wstreak + 1 if wstreak > 0 else 1
     wb["best_win_streak"] = max(int(wb.get("best_win_streak", 0)), int(wb["streak"]))
+    if mode == "bracket":
+        wb["bracket_streak"] = int(wb.get("bracket_streak", 0)) + 1
+        wb["best_bracket_win_streak"] = max(int(wb.get("best_bracket_win_streak", 0)),
+                                             int(wb["bracket_streak"]))
     wb["last_race_at"] = float(now)
     wb["last_race_seq"] = int(seq)
     lb = _bot(ledger, lid)
@@ -745,10 +770,11 @@ def record_bot_race(ledger: dict[str, Any], seq: int, now: float, cycle: int,
     lstreak = int(lb.get("streak", 0))
     lb["streak"] = lstreak - 1 if lstreak < 0 else -1
     lb["worst_loss_streak"] = min(int(lb.get("worst_loss_streak", 0)), int(lb["streak"]))
+    lb["bracket_streak"] = 0
     lb["last_race_at"] = float(now)
     lb["last_race_seq"] = int(seq)
     race: dict[str, Any] = {
-        "seq": int(seq), "at": float(now), "cycle": int(cycle),
+        "seq": int(seq), "at": float(now), "cycle": int(cycle), "mode": mode,
         "winner_id": wid, "winner_name": wname, "loser_id": lid, "loser_name": lname,
         "stake": stake, "sc_stake": int(sc_stake), "friendly": bool(friendly),
     }
@@ -759,8 +785,9 @@ def record_bot_race(ledger: dict[str, Any], seq: int, now: float, cycle: int,
     if len(races) > MAX_RACE_HISTORY:
         del races[:len(races) - MAX_RACE_HISTORY]
     ledger["races_total"] = int(ledger.get("races_total", 0)) + 1
-    record(ledger, wid, "race_win", stake, now, cycle, f"Beat {lname} at Rivals Strip (race #{int(seq)})")
-    record(ledger, lid, "race_loss", -stake, now, cycle, f"Lost to {wname} at Rivals Strip (race #{int(seq)})")
+    tag = " (bracket)" if mode == "bracket" else ""
+    record(ledger, wid, "race_win", stake, now, cycle, f"Beat {lname} at Rivals Strip{tag} (race #{int(seq)})")
+    record(ledger, lid, "race_loss", -stake, now, cycle, f"Lost to {wname} at Rivals Strip{tag} (race #{int(seq)})")
     return race
 
 
@@ -849,6 +876,8 @@ def bot_financials(ledger: dict[str, Any], racer: dict[str, Any]) -> dict[str, A
         "wins": int(bot["wins"]), "losses": int(bot["losses"]),
         "streak": int(bot["streak"]), "best_win_streak": int(bot["best_win_streak"]),
         "worst_loss_streak": int(bot["worst_loss_streak"]),
+        "bracket_streak": int(bot.get("bracket_streak", 0)),
+        "best_bracket_win_streak": int(bot.get("best_bracket_win_streak", 0)),
         "last_race_at": bot["last_race_at"], "last_race_seq": bot["last_race_seq"],
         "timing": {key: bot.get(key) for key in TIME_BOT_KEYS},
     }
@@ -1036,11 +1065,14 @@ def snapshot(ledger: dict[str, Any], racers: list[dict[str, Any]], locations: li
             "color": "#" + str(r.get("color", "888888")), "model": int(r.get("model", 0) or 0),
             "model_name": str(r.get("model_name", "")),
             "sc": int(r.get("sc", 0) or 0), "cars_owned": cars_owned,
+            "member": bool(r.get("member", True)),
             "wallet": fin["wallet"], "opening_wallet": fin["opening_wallet"],
             "profit": fin["profit"], "ledger_profit": fin["ledger_profit"],
             "income": fin["income"], "spending": fin["spending"],
             "wins": fin["wins"], "losses": fin["losses"], "streak": fin["streak"],
             "best_win_streak": fin["best_win_streak"], "worst_loss_streak": fin["worst_loss_streak"],
+            "bracket_streak": fin["bracket_streak"],
+            "best_bracket_win_streak": fin["best_bracket_win_streak"],
             "last_race_at": fin["last_race_at"], "last_race_seq": fin["last_race_seq"],
             "activity": activity, "in_lobby": in_lobby, "in_team_race": in_team_race,
             "location_id": lid, "location_name": str(loc["name"]), "location_since": since_f,
@@ -1240,6 +1272,8 @@ def snapshot_from_save(data: dict[str, Any], locations: list[dict[str, Any]],
             r["cars_owned"] = max(1, int(r.get("cars_owned", 1) or 1))
         except (TypeError, ValueError):
             r["cars_owned"] = 1
+        # Milestone 53: simulated players are members by default; old saves lack the flag.
+        r["member"] = True if r.get("member") is None else bool(r.get("member"))
         style = str(r.get("style") or economy.style_for_racer(int(r["id"])))
         r["style"] = style
         try:

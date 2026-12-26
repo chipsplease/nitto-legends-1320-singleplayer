@@ -1,0 +1,6 @@
+clickc 540 455
+wait 900
+shotc work/captures/m52_02_picked.png
+clickc 505 301
+wait 1500
+shotc work/captures/m52_03_race_type.png

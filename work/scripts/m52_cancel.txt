@@ -1,0 +1,8 @@
+clickc 555 200
+wait 900
+clickc 585 301
+wait 1200
+shotc work/captures/m52_33_after_cancel.png
+clickc 63 552
+wait 1800
+shotc work/captures/m52_34_panel.png

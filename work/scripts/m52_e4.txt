@@ -1,0 +1,12 @@
+clickc 425 301
+wait 1200
+clickc 408 405
+wait 500
+type 1500
+wait 700
+clickc 397 457
+wait 1500
+shotc work/captures/m52_43_money_confirm.png
+clickc 505 301
+wait 900
+shotc work/captures/m52_44_after_done.png

@@ -92,6 +92,125 @@ BOT_RACE_RETURN_HOLD_S = 12.0       # let result overlay / finish screen play be
 BOT_RACE_DIRECTOR_POLL_S = 0.4
 BOT_RACE_DIRECTOR_HOLD_TOKEN = "rivals-director"
 BOT_RACE_UNSPECTATED_MARGIN_S = 0.3   # result margin after both cars cross, no client UI wait
+
+
+def bot_race_playback_traces(event: dict[str, Any]) -> dict[int, list[float]]:
+    """Distance traces for the stock client's spectator controller, keyed by lane (1, 2).
+
+    Same samples and timing as ``event["trace"]`` but shifted by the staged distance so
+    a staged car sits at ``d = 0``.  The client's ``Race.setSpectatorController`` shows a
+    lane's RT row only once its ``d > 0``; starting the staged car at 0 makes the RT row
+    reveal itself the moment the car visibly launches (green + its RT) instead of ~0.5 s
+    later.  The 1.8 ft shift (0.14% of the 1320 ft track) is visually imperceptible.
+    """
+    trace = event.get("trace") if isinstance(event.get("trace"), dict) else {}
+    shift = -float(economy.BOT_RACE_STAGED_DISTANCE)
+    out: dict[int, list[float]] = {}
+    for lane, key in ((1, "r1"), (2, "r2")):
+        arr = trace.get(key) if isinstance(trace, dict) else None
+        if isinstance(arr, (list, tuple)) and arr:
+            out[lane] = [round(float(v) + shift, 2) for v in arr]
+    return out
+
+
+def _event_num(source: Any, key: str, default: float = 0.0) -> float:
+    try:
+        if not isinstance(source, dict):
+            return default
+        value = source.get(key)
+        if value is None:
+            return default
+        return float(value)
+    except (TypeError, ValueError):
+        return default
+
+
+def bot_race_hud_cues(event: dict[str, Any]) -> list[dict[str, Any]]:
+    """Spectator HUD cues for one bot race, in playback order (seconds after the I traces).
+
+    The stock client's built-in Rivals spectator callbacks for reaction time (``RIVRT``)
+    and finish (``RD``) delay non-racers by 6 s, and ``raceRIVRTCB`` also dereferences a
+    ``challengeXML`` that the Rivals Strip room never sets.  The same client therefore
+    gets its HUD through stock callbacks that act on the active race container at once:
+
+    * green  -> ``RR s=1``: ``raceRIVReadyCB(1)`` -> ``RacePlay.onRaceStart()`` hides the
+                spectator cheer/boo buttons (``voteBtns``).
+    * launch -> ``HTRT r=<lane> rt=<rt>``: ``htRTCB`` -> ``RacePlay.tripWire(id, rt)``
+                fills the lane's RT digits.  Sent when the client's playback first moves
+                that car (the 200 ms sample before its first moving sample).
+    * line   -> ``RDONE d='<racer i et ts/>'``: ``raceQMHFinishCB`` ->
+                ``RacePlay.crossWire(i, et, ts)`` fills ET + trap speed (and the bracket
+                breakout flag) when the client's interpolated distance reaches 1320 ft.
+
+    Times are scaled with the event's playback duration (equal to the natural trace
+    duration in live events; compressed offline test events stay compressed).
+    """
+    r1 = event.get("r1") if isinstance(event.get("r1"), dict) else {}
+    r2 = event.get("r2") if isinstance(event.get("r2"), dict) else {}
+    mode = str(event.get("mode") or "heads_up")
+    if mode == "bracket" and r1.get("dial_in") is not None and r2.get("dial_in") is not None:
+        delay1, delay2 = economy.bracket_launch_delays(_event_num(r1, "dial_in"), _event_num(r2, "dial_in"))
+    else:
+        delay1 = delay2 = 0.0
+    lead = float(economy.BOT_RACE_LIGHT_LEAD_SECONDS)
+    try:
+        sample_ms = int(event.get("sample_ms") or economy.BOT_RACE_SAMPLE_MS)
+    except (TypeError, ValueError):
+        sample_ms = int(economy.BOT_RACE_SAMPLE_MS)
+    step = max(1, sample_ms) / 1000.0
+    lead_s = float(BOT_RACE_PLAYBACK_LEAD_S)
+    playback = bot_race_playback_traces(event)
+    natural = 0.0
+    lanes: list[dict[str, Any]] = []
+    for lane, side, delay in ((1, r1, delay1), (2, r2, delay2)):
+        rt = _event_num(side, "rt")
+        et = _event_num(side, "et")
+        ts = _event_num(side, "ts")
+        natural = max(natural, lead + float(delay) + max(0.0, rt) + max(0.0, et))
+        arr = playback.get(lane) or []
+        vlaunch = None
+        if len(arr) >= 2:
+            for idx in range(1, len(arr)):
+                if float(arr[idx]) > float(arr[idx - 1]) + 1e-9:
+                    vlaunch = (idx - 1) * step
+                    break
+        if vlaunch is None:
+            vlaunch = math.floor((lead + float(delay) + max(0.0, rt)) / step + 1e-9) * step
+        t_cross = None
+        if len(arr) >= 2:
+            for idx in range(1, len(arr)):
+                if float(arr[idx]) >= 1320.0:
+                    a, b = float(arr[idx - 1]), float(arr[idx])
+                    if b > a:
+                        t_cross = (idx - 1) * step + step * (1320.0 - a) / (b - a)
+                    break
+        if t_cross is None:
+            t_cross = lead + float(delay) + max(0.0, rt) + max(0.0, et)
+        lanes.append({"lane": lane, "side": side, "rt": rt, "et": et, "ts": ts,
+                      "vlaunch": max(0.0, float(vlaunch)), "cross": max(0.0, float(t_cross))})
+    try:
+        duration_s = float(event.get("duration_ms", 0) or 0) / 1000.0
+    except (TypeError, ValueError):
+        duration_s = 0.0
+    k = (duration_s / natural) if (duration_s > 0.0 and natural > 0.0) else 1.0
+    cues: list[tuple[float, int, dict[str, Any]]] = [
+        (lead_s + k * lead, 0, {"kind": "green", "fields": [("ac", "RR"), ("s", 1), ("t", 0), ("t2", 0)]}),
+    ]
+    for idx, info in enumerate(lanes):
+        lane, side = info["lane"], info["side"]
+        rt, et, ts = info["rt"], info["et"], info["ts"]
+        rid = int(side.get("id", 0) or 0)
+        if rt > 0.0:
+            cues.append((lead_s + k * info["vlaunch"], 1 + idx * 2,
+                         {"kind": "rt", "lane": lane, "rt": f"{rt:.3f}",
+                          "fields": [("ac", "HTRT"), ("r", lane), ("rt", f"{rt:.3f}")]}))
+        if et > 0.0 and rid > 0:
+            cues.append((lead_s + k * info["cross"], 2 + idx * 2,
+                         {"kind": "finish", "lane": lane,
+                          "fields": [("ac", "RDONE"),
+                                     ("d", f'<racer i="{rid}" et="{et:.3f}" ts="{max(0.0, ts):.2f}"/>')]}))
+    cues.sort(key=lambda item: (item[0], item[1]))
+    return [{"at": round(at, 4), **cue} for at, _order, cue in cues]
 # Team Rivals Strip (room 2, Race Track area type 8): the mock hosts simulator Team
 # Rivals races in the stock client's Team Rivals room and race view. The client has
 # its own fixed intro timings inside the room (9 s pre-announce + a ~271-frame match
@@ -156,7 +275,12 @@ def _normalise_role(value: Any) -> str:
 
 
 def player_chat_role(player: dict[str, Any] | None) -> str:
-    """Mock role for a simulated player (all current bots are regular players)."""
+    """Mock role for a simulated player.
+
+    Milestone 53: every simulated player is a club member by default, so the
+    player-sim records carry member=True and bots appear as members (green in
+    the room list and chat). Explicit admin / role / member flags still win.
+    """
     if not isinstance(player, dict):
         return "player"
     if player.get("admin") is True:
@@ -625,13 +749,17 @@ class RivalsRaceDirector:
     # --- hosting one race ---------------------------------------------------
     @staticmethod
     def _side(r: dict[str, Any]) -> dict[str, Any]:
-        return {"id": int(r.get("id", 0) or 0), "name": str(r.get("name") or ""),
+        side: dict[str, Any] = {"id": int(r.get("id", 0) or 0), "name": str(r.get("name") or ""),
                 "car_id": int(r.get("car_id", 0) or 0), "model_name": str(r.get("model_name") or ""),
                 "rt": float(r.get("rt", 0.0) or 0.0), "et": float(r.get("et", 0.0) or 0.0),
                 "ts": float(r.get("ts", 0.0) or 0.0),
                 "sc_before": int(r.get("sc_before", 0) or 0),
                 "sc_delta": int(r.get("sc_delta", 0) or 0),
                 "wallet_delta": int(r.get("wallet_delta", 0) or 0)}
+        if r.get("dial_in") is not None:
+            side.update({"dial_in": float(r.get("dial_in") or 0.0), "breakout": bool(r.get("breakout")),
+                         "corrected_total": r.get("corrected_total"), "outcome": str(r.get("outcome") or "")})
+        return side
 
     @staticmethod
     def result_line(event: dict[str, Any]) -> str:
@@ -642,20 +770,43 @@ class RivalsRaceDirector:
         wid = int(event.get("winner_id", 0) or 0)
         winner, loser = (r1, r2) if int(r1.get("id", 0) or 0) == wid else (r2, r1)
         bet = int(round(float(event.get("bet", event.get("stake", 0)) or 0)))
-        total1 = float(r1.get("rt", 0.0) or 0.0) + float(r1.get("et", 0.0) or 0.0)
-        total2 = float(r2.get("rt", 0.0) or 0.0) + float(r2.get("et", 0.0) or 0.0)
+        rt1 = float(r1.get("rt", 0.0) or 0.0)
+        rt2 = float(r2.get("rt", 0.0) or 0.0)
+        et1 = float(r1.get("et", 0.0) or 0.0)
+        et2 = float(r2.get("et", 0.0) or 0.0)
+        total1 = rt1 + et1
+        total2 = rt2 + et2
+        if str(event.get("mode") or "heads_up") == "bracket":
+            d1 = float(r1.get("dial_in", 0.0) or 0.0)
+            d2 = float(r2.get("dial_in", 0.0) or 0.0)
+            stake_text = "in a $%d bracket race" % bet if bet > 0 else "in a friendly bracket race"
+            notes: list[str] = []
+            if r1.get("breakout"):
+                notes.append("%s broke out" % r1.get("name", "?"))
+            if r2.get("breakout"):
+                notes.append("%s broke out" % r2.get("name", "?"))
+            if event.get("winner_reason"):
+                notes.append(str(event.get("winner_reason")))
+            note = (", " + "; ".join(notes)) if notes else ""
+            return ("Race #%d: %s beat %s %s (dial %.3f vs %.3f%s; %.3f s, RT %.3f vs %.3f, ET %.3f vs %.3f)."
+                    % (seq, winner.get("name", "?"), loser.get("name", "?"), stake_text, d1, d2, note,
+                       abs((rt1 + et1 - d1) - (rt2 + et2 - d2)), rt1, rt2, et1, et2))
         stake_text = "for $%d" % bet if bet > 0 else "in a friendly race"
         return ("Race #%d: %s beat %s %s (%.3f s, RT %.3f vs %.3f, ET %.3f vs %.3f)."
                 % (seq, winner.get("name", "?"), loser.get("name", "?"), stake_text,
-                   abs(total1 - total2), float(r1.get("rt", 0.0) or 0.0), float(r2.get("rt", 0.0) or 0.0),
-                   float(r1.get("et", 0.0) or 0.0), float(r2.get("et", 0.0) or 0.0)))
+                   abs(total1 - total2), rt1, rt2, et1, et2))
 
     @staticmethod
-    def _rra_xml(r1: dict[str, Any], r2: dict[str, Any], bet: int) -> str:
+    def _rra_xml(r1: dict[str, Any], r2: dict[str, Any], bet: int, mode: str = "heads_up") -> str:
+        """Race-announce card: dial-ins are -1 for heads-up, each bot's dial-in for bracket."""
+        if str(mode) == "bracket":
+            b1, b2 = _dial_attr(r1.get("dial_in")), _dial_attr(r2.get("dial_in"))
+        else:
+            b1 = b2 = "-1"
         return (
             f'<race r1id="{int(r1["id"])}" r1cid="{int(r1["car_id"])}" '
             f'r2id="{int(r2["id"])}" r2cid="{int(r2["car_id"])}" '
-            f'b1="-1" b2="-1" bt="{bet}" t="30" '
+            f'b1="{b1}" b2="{b2}" bt="{bet}" t="30" '
             f'sc1="{int(r1.get("sc_before", 0))}" sc2="{int(r2.get("sc_before", 0))}"/>'
         )
 
@@ -752,10 +903,12 @@ class RivalsRaceDirector:
                           session: dict[str, Any], sim: Any) -> None:
         """Run a race session in room 1 with no spectator client attached yet."""
         seq = rec["seq"]
+        mode = str(event.get("mode") or "heads_up")
+        bracket_txt = " bracket" if mode == "bracket" else ""
         race_s = max(0.05, float(event.get("duration_ms", 0) or 0) / 1000.0) + BOT_RACE_UNSPECTATED_MARGIN_S
-        self.log("RIVALS host race #%d unspectated start: %s vs %s %s (%.1f s in room 1)"
+        self.log("RIVALS host race #%d unspectated start: %s vs %s %s%s (%.1f s in room 1)"
                  % (seq, rec["r1"]["name"], rec["r2"]["name"],
-                    ("$%d" % rec["bet"]) if rec["bet"] > 0 else "friendly", race_s))
+                    ("$%d" % rec["bet"]) if rec["bet"] > 0 else "friendly", bracket_txt, race_s))
         self._session_wait(stop, race_s, session, sim)
         with self.lock:
             joiners = int(session.get("joiner_count", 0))
@@ -767,9 +920,10 @@ class RivalsRaceDirector:
             self.log("RIVALS host race #%d base window ended; viewer(s) still watching the current race"
                      % seq)
         else:
+            pay_txt = ("for $%d%s" % (rec["bet"], bracket_txt) if rec["bet"] > 0
+                       else "in a friendly%s race" % bracket_txt)
             self.log("RIVALS host race #%d unspectated finish: %s beat %s %s"
-                     % (seq, rec["winner_name"], rec["loser_name"],
-                        ("for $%d" % rec["bet"]) if rec["bet"] > 0 else "in a friendly race"))
+                     % (seq, rec["winner_name"], rec["loser_name"], pay_txt))
 
     def _host_spectated(self, event: dict[str, Any], rec: dict[str, Any],
                         spectators: list["RivalsClient"], sim: Any, stop: threading.Event,
@@ -810,13 +964,28 @@ class RivalsRaceDirector:
                 stop.wait(min(remaining, 0.05))
             return False
 
+        def wait_until(deadline: float) -> bool:
+            # Like wait(), but wakes often enough for the launch/line HUD cues.
+            while not stop.is_set():
+                if session.get("accepting"):
+                    self._service_joiners(session)
+                if not live():
+                    return False
+                if sim is not None:
+                    self._lease_hold(sim)
+                remaining = deadline - time.monotonic()
+                if remaining <= 0:
+                    return True
+                stop.wait(min(remaining, 0.02))
+            return False
+
         if sim is not None:
             self._lease_hold(sim)
         self.log("RIVALS host race #%d spectated start: %d viewer(s) in room 1" % (seq, len(live())))
-        send_all([("ac", "RRA"), ("d", self._rra_xml(r1, r2, bet))])
-        self.log("RIVALS host race #%d -> RRA %s vs %s heads-up %s sc %d/%d"
-                 % (seq, r1["name"], r2["name"],
-                    ("$%d" % bet) if bet > 0 else "friendly",
+        mode = str(event.get("mode") or "heads_up")
+        send_all([("ac", "RRA"), ("d", self._rra_xml(r1, r2, bet, mode))])
+        self.log("RIVALS host race #%d -> RRA %s vs %s %s sc %d/%d"
+                 % (seq, r1["name"], r2["name"], self._race_mode_text(mode, r1, r2, bet),
                     int(r1.get("sc_before", 0)), int(r2.get("sc_before", 0))))
         if not wait(BOT_RACE_RRA_DELAY_S):
             return
@@ -831,26 +1000,48 @@ class RivalsRaceDirector:
         if not wait(BOT_RACE_INTRO_WAIT_S):
             return
         trace = event.get("trace") or {}
+        playback = bot_race_playback_traces(event)
         for lane, key in ((1, "r1"), (2, "r2")):
-            arr = trace.get(key) or []
+            arr = playback.get(lane) or trace.get(key) or []
             if not arr:
                 continue
             d_attr = ",".join(_short_num(v, 2) for v in arr)
             send_all([("ac", "I"), ("d", f'<i r="{lane}" t="0" d="{d_attr}"/>')])
         self.log("RIVALS host race #%d -> I traces r1 %d samples, r2 %d samples (t=0)"
                  % (seq, len(trace.get("r1") or []), len(trace.get("r2") or [])))
-        if not wait(BOT_RACE_LIGHTS_DELAY_S):
-            return
-        # R4T starts the client RaceEngine's "sT" two-lane light sequence without
-        # the player-lane raceStartTimeCB. Spectator mode therefore gets the same
-        # 0.5 s amber -> amber -> amber -> green tree lights, while the hidden
-        # progress gauge stays hidden (only raceStartTimeCB raises it).
-        send_all([("ac", "R4T"), ("td", 0)])
-        self.log("RIVALS host race #%d -> R4T lights td=0 (%.2f s after I)" % (seq, BOT_RACE_LIGHTS_DELAY_S))
+        t0 = time.monotonic()
         duration_s = float(event.get("duration_ms", 0) or 0) / 1000.0
-        wait_after_lights = (max(0.0, BOT_RACE_PLAYBACK_LEAD_S - BOT_RACE_LIGHTS_DELAY_S)
-                             + duration_s + BOT_RACE_RESULT_MARGIN_S)
-        if not wait(wait_after_lights):
+        rw_at = t0 + BOT_RACE_PLAYBACK_LEAD_S + duration_s + BOT_RACE_RESULT_MARGIN_S
+        # R4T starts the client RaceEngine's "sT" two-lane light sequence without the
+        # player-lane raceStartTimeCB; bot_race_hud_cues adds green (hide cheer/boo),
+        # per-lane launch RT and per-lane line ET/trap speed at their playback times.
+        cues: list[tuple[float, int, str, list[tuple[str, Any]], dict[str, Any]]] = [
+            (float(BOT_RACE_LIGHTS_DELAY_S), 0, "lights", [("ac", "R4T"), ("td", 0)], {}),
+        ]
+        for order, cue in enumerate(bot_race_hud_cues(event)):
+            cues.append((float(cue["at"]), 1 + order, str(cue["kind"]), list(cue["fields"]), cue))
+        cues.sort(key=lambda item: (item[0], item[1]))
+        for at, _order, kind, fields, cue in cues:
+            deadline = t0 + max(0.0, at)
+            if deadline >= rw_at:
+                continue
+            if not wait_until(deadline):
+                return
+            if kind == "lights":
+                send_all(fields)
+                self.log("RIVALS host race #%d -> R4T lights td=0 (%.2f s after I)" % (seq, at))
+            elif kind == "green":
+                if send_all(fields):
+                    self.log("RIVALS host race #%d -> RR green: hide spectator cheer/boo buttons (%.2f s after I)" % (seq, at))
+            elif kind == "rt":
+                if send_all(fields):
+                    self.log("RIVALS host race #%d -> HTRT lane %d rt %s at launch (%.2f s after I)"
+                             % (seq, int(cue.get("lane", 0)), cue.get("rt", "?"), at))
+            elif kind == "finish":
+                if send_all(fields):
+                    self.log("RIVALS host race #%d -> RDONE lane %d %s at the line (%.2f s after I)"
+                             % (seq, int(cue.get("lane", 0)), dict(fields).get("d", ""), at))
+        if not wait_until(rw_at):
             return
         wid = int(event.get("winner_id", 0) or 0)
         with self.lock:
@@ -864,6 +1055,15 @@ class RivalsRaceDirector:
                     int(round(float(r1.get("wallet_delta", 0)))), int(round(float(r2.get("wallet_delta", 0))))))
         self._session_wait(stop, BOT_RACE_RETURN_HOLD_S, session, sim, hold=True)
         self.log("RIVALS host race #%d spectated finish" % seq)
+
+    @staticmethod
+    def _race_mode_text(mode: str, r1: dict[str, Any], r2: dict[str, Any], bet: int) -> str:
+        """Short log label: 'heads-up $100', 'bracket dials 12.798/13.460 friendly'."""
+        stake = ("$%d" % bet) if bet > 0 else "friendly"
+        if str(mode) == "bracket":
+            return ("bracket dials %.3f/%.3f %s"
+                    % (float(r1.get("dial_in") or 0.0), float(r2.get("dial_in") or 0.0), stake))
+        return "heads-up %s" % stake
 
     def _run_joiner(self, session: dict[str, Any], client: "RivalsClient", entry: dict[str, Any]) -> None:
         """Show the still-live current race to one client that joined mid-race (M33)."""
@@ -890,7 +1090,7 @@ class RivalsRaceDirector:
                 remaining = end - time.monotonic()
                 if remaining <= 0:
                     return True
-                stop.wait(min(remaining, 0.05))
+                stop.wait(min(remaining, 0.02))
             return False
 
         try:
@@ -898,10 +1098,11 @@ class RivalsRaceDirector:
                 return
             if sim is not None:
                 self._lease_hold(sim)
-            if not client.send_bot_race([("ac", "RRA"), ("d", self._rra_xml(r1, r2, bet))]):
+            mode = str(event.get("mode") or "heads_up")
+            if not client.send_bot_race([("ac", "RRA"), ("d", self._rra_xml(r1, r2, bet, mode))]):
                 return
-            self.log("RIVALS host race #%d -> joiner %s RRA %s vs %s heads-up %s (mid-race catch-up from start)"
-                     % (seq, name, r1["name"], r2["name"], ("$%d" % bet) if bet > 0 else "friendly"))
+            self.log("RIVALS host race #%d -> joiner %s RRA %s vs %s %s (mid-race catch-up from start)"
+                     % (seq, name, r1["name"], r2["name"], self._race_mode_text(mode, r1, r2, bet)))
             if not hold_wait(BOT_RACE_RRA_DELAY_S):
                 return
             ro_t = int(RO_COUNTDOWN_T + round(max(0.0, float(getattr(client, "ro_load_estimate", 0.0) or 0.0))))
@@ -912,8 +1113,9 @@ class RivalsRaceDirector:
             if not hold_wait(BOT_RACE_INTRO_WAIT_S):
                 return
             trace = event.get("trace") or {}
+            playback = bot_race_playback_traces(event)
             for lane, key in ((1, "r1"), (2, "r2")):
-                arr = trace.get(key) or []
+                arr = playback.get(lane) or trace.get(key) or []
                 if not arr:
                     continue
                 d_attr = ",".join(_short_num(v, 2) for v in arr)
@@ -921,15 +1123,41 @@ class RivalsRaceDirector:
                     return
             self.log("RIVALS host race #%d -> joiner %s I traces r1 %d samples, r2 %d samples (catch-up from start)"
                      % (seq, name, len(trace.get("r1") or []), len(trace.get("r2") or [])))
-            if not hold_wait(BOT_RACE_LIGHTS_DELAY_S):
-                return
-            if not client.send_bot_race([("ac", "R4T"), ("td", 0)]):
-                return
-            self.log("RIVALS host race #%d -> joiner %s R4T lights td=0" % (seq, name))
+            t0 = time.monotonic()
             duration_s = float(event.get("duration_ms", 0) or 0) / 1000.0
-            wait_after_lights = (max(0.0, BOT_RACE_PLAYBACK_LEAD_S - BOT_RACE_LIGHTS_DELAY_S)
-                                 + duration_s + BOT_RACE_RESULT_MARGIN_S)
-            if not hold_wait(wait_after_lights):
+            rw_at = t0 + BOT_RACE_PLAYBACK_LEAD_S + duration_s + BOT_RACE_RESULT_MARGIN_S
+            cues: list[tuple[float, int, str, list[tuple[str, Any]], dict[str, Any]]] = [
+                (float(BOT_RACE_LIGHTS_DELAY_S), 0, "lights", [("ac", "R4T"), ("td", 0)], {}),
+            ]
+            for order, cue in enumerate(bot_race_hud_cues(event)):
+                cues.append((float(cue["at"]), 1 + order, str(cue["kind"]), list(cue["fields"]), cue))
+            cues.sort(key=lambda item: (item[0], item[1]))
+            for at, _order, kind, fields, cue in cues:
+                deadline = t0 + max(0.0, at)
+                if deadline >= rw_at:
+                    continue
+                if not ok():
+                    return
+                remaining = deadline - time.monotonic()
+                if remaining > 0 and not hold_wait(remaining):
+                    return
+                if not ok() or not client.send_bot_race(fields):
+                    return
+                if kind == "lights":
+                    self.log("RIVALS host race #%d -> joiner %s R4T lights td=0" % (seq, name))
+                elif kind == "green":
+                    self.log("RIVALS host race #%d -> joiner %s RR green: hide spectator cheer/boo buttons (%.2f s after I)"
+                             % (seq, name, at))
+                elif kind == "rt":
+                    self.log("RIVALS host race #%d -> joiner %s HTRT lane %d rt %s at launch (%.2f s after I)"
+                             % (seq, name, int(cue.get("lane", 0)), cue.get("rt", "?"), at))
+                elif kind == "finish":
+                    self.log("RIVALS host race #%d -> joiner %s RDONE lane %d %s at the line (%.2f s after I)"
+                             % (seq, name, int(cue.get("lane", 0)), dict(fields).get("d", ""), at))
+            remaining = rw_at - time.monotonic()
+            if remaining > 0 and not hold_wait(remaining):
+                return
+            if not ok():
                 return
             # Mark the result as delivered and close the join window before sending
             # RW, so a client arriving once the result goes out waits for the next race.
@@ -1148,7 +1376,7 @@ class TeamRivalsDirector:
                             "car_id": int(r.get("car_id", 0) or 0),
                             "model": int(r.get("model", 0) or 0),
                             "model_name": str(r.get("model_name") or ""),
-                            "color": str(r.get("color") or ""), "role": "player"}
+                            "color": str(r.get("color") or ""), "member": True}
         return list(out.values())
 
     def _sync_roster(self, clients: list["RivalsClient"], entries: list[dict[str, Any]]) -> None:
@@ -1860,19 +2088,14 @@ class RivalsClient:
             r1 = event["r1"]
             r2 = event["r2"]
             bet = int(round(float(event.get("bet", event.get("stake", 0)) or 0)))
+            mode = str(event.get("mode") or "heads_up")
             if not self._bot_display_ok(stop):
                 return
-            d_rra = (
-                f'<race r1id="{int(r1["id"])}" r1cid="{int(r1["car_id"])}" '
-                f'r2id="{int(r2["id"])}" r2cid="{int(r2["car_id"])}" '
-                f'b1="-1" b2="-1" bt="{bet}" t="30" '
-                f'sc1="{int(r1.get("sc_before", 0))}" sc2="{int(r2.get("sc_before", 0))}"/>'
-            )
+            d_rra = RivalsRaceDirector._rra_xml(r1, r2, bet, mode)
             if not self.send_bot_race([("ac", "RRA"), ("d", d_rra)]):
                 return
-            self.log("RIVALS bot race #%d -> RRA %s vs %s heads-up %s sc %d/%d"
-                     % (seq, r1["name"], r2["name"],
-                        ("$%d" % bet) if bet > 0 else "friendly",
+            self.log("RIVALS bot race #%d -> RRA %s vs %s %s sc %d/%d"
+                     % (seq, r1["name"], r2["name"], RivalsRaceDirector._race_mode_text(mode, r1, r2, bet),
                         int(r1.get("sc_before", 0)), int(r2.get("sc_before", 0))))
             if stop.wait(BOT_RACE_RRA_DELAY_S) or not self._bot_display_ok(stop):
                 return
@@ -1887,8 +2110,9 @@ class RivalsClient:
             if stop.wait(BOT_RACE_INTRO_WAIT_S) or not self._bot_display_ok(stop):
                 return
             trace = event.get("trace") or {}
+            playback = bot_race_playback_traces(event)
             for lane, key in ((1, "r1"), (2, "r2")):
-                arr = trace.get(key) or []
+                arr = playback.get(lane) or trace.get(key) or []
                 if not arr:
                     continue
                 d_attr = ",".join(_short_num(v, 2) for v in arr)
@@ -1896,36 +2120,48 @@ class RivalsClient:
                     return
             self.log("RIVALS bot race #%d -> I traces r1 %d samples, r2 %d samples (t=0)"
                      % (seq, len(trace.get("r1") or []), len(trace.get("r2") or [])))
-            if stop.wait(BOT_RACE_LIGHTS_DELAY_S) or not self._bot_display_ok(stop):
-                return
+            t0 = time.monotonic()
+            duration_s = float(event.get("duration_ms", 0) or 0) / 1000.0
+            rw_at = t0 + BOT_RACE_PLAYBACK_LEAD_S + duration_s + BOT_RACE_RESULT_MARGIN_S
             # R4T starts the client RaceEngine's "sT" two-lane tree sequence
             # (amber 1 -> amber 2 -> amber 3 -> green at 0.5 s steps) without
             # raceStartTimeCB, so spectator mode never raises the racing progress
-            # gauge. Sending it ~0.5 s before Race.startSpectatorController(0)'s
-            # 4 s timer ends aligns each isOn flip with the spectator syncLight.
-            if not self.send_bot_race([("ac", "R4T"), ("td", 0)]):
-                return
-            self.log("RIVALS bot race #%d -> R4T lights td=0 (%.2f s after I)"
-                     % (seq, BOT_RACE_LIGHTS_DELAY_S))
-            duration_s = float(event.get("duration_ms", 0) or 0) / 1000.0
-            wait_after_lights = (max(0.0, BOT_RACE_PLAYBACK_LEAD_S - BOT_RACE_LIGHTS_DELAY_S)
-                                 + duration_s + BOT_RACE_RESULT_MARGIN_S)
-            if stop.wait(wait_after_lights):
+            # gauge. bot_race_hud_cues adds the green cheer/boo hide, per-lane launch
+            # RT and per-lane line ET + trap speed at their playback times.
+            cues: list[tuple[float, int, str, list[tuple[str, Any]], dict[str, Any]]] = [
+                (float(BOT_RACE_LIGHTS_DELAY_S), 0, "lights", [("ac", "R4T"), ("td", 0)], {}),
+            ]
+            for order, cue in enumerate(bot_race_hud_cues(event)):
+                cues.append((float(cue["at"]), 1 + order, str(cue["kind"]), list(cue["fields"]), cue))
+            cues.sort(key=lambda item: (item[0], item[1]))
+            for at, _order, kind, fields, cue in cues:
+                deadline = t0 + max(0.0, at)
+                if deadline >= rw_at:
+                    continue
+                if not self._bot_display_ok(stop):
+                    return
+                remaining = deadline - time.monotonic()
+                if remaining > 0 and stop.wait(remaining):
+                    return
+                if not self._bot_display_ok(stop) or not self.send_bot_race(fields):
+                    return
+                if kind == "lights":
+                    self.log("RIVALS bot race #%d -> R4T lights td=0 (%.2f s after I)" % (seq, at))
+                elif kind == "green":
+                    self.log("RIVALS bot race #%d -> RR green: hide spectator cheer/boo buttons (%.2f s after I)" % (seq, at))
+                elif kind == "rt":
+                    self.log("RIVALS bot race #%d -> HTRT lane %d rt %s at launch (%.2f s after I)"
+                             % (seq, int(cue.get("lane", 0)), cue.get("rt", "?"), at))
+                elif kind == "finish":
+                    self.log("RIVALS bot race #%d -> RDONE lane %d %s at the line (%.2f s after I)"
+                             % (seq, int(cue.get("lane", 0)), dict(fields).get("d", ""), at))
+            remaining = rw_at - time.monotonic()
+            if remaining > 0 and stop.wait(remaining):
                 return
             if not self._bot_display_ok(stop):
                 return
             wid = int(event.get("winner_id", 0) or 0)
-            d_rw = (
-                f'<result wid="{wid}" r1id="{int(r1["id"])}" r2id="{int(r2["id"])}" '
-                f'r1cid="{int(r1["car_id"])}" r2cid="{int(r2["car_id"])}" '
-                f'rt1="{float(r1["rt"]):.3f}" rt2="{float(r2["rt"]):.3f}" '
-                f'et1="{float(r1["et"]):.3f}" et2="{float(r2["et"]):.3f}" '
-                f'ts1="{float(r1.get("ts", 0)):.2f}" ts2="{float(r2.get("ts", 0)):.2f}" '
-                f'c1="{int(round(float(r1.get("sc_delta", 0))))}" '
-                f'c2="{int(round(float(r2.get("sc_delta", 0))))}" '
-                f'm1="{int(round(float(r1.get("wallet_delta", 0))))}" '
-                f'm2="{int(round(float(r2.get("wallet_delta", 0))))}" h1="0" h2="0"/>'
-            )
+            d_rw = RivalsRaceDirector._rw_xml(event, r1, r2)
             if not self.send_bot_race([("ac", "RW"), ("d", d_rw)]):
                 return
             self.log("RIVALS bot race #%d -> RW winner %d | %s %.3f/%.3f vs %s %.3f/%.3f | sc %d/%d | money %d/%d"
@@ -2621,9 +2857,18 @@ class RivalsClient:
         if bot is None:
             reject(-3, f"sim player {opp_uid} not in room")
             return
-        # A spectator (not in the Next Match race queue) accepts and joins the
-        # queue after racing; queued racers also accept a human challenge, which
-        # interrupts whatever lobby bot race is on screen instead of refusing it.
+        # Milestone 49 queue rule (user-confirmed): a simulated player is booked into
+        # exactly one pending race (heads-up or bracket), and cannot accept a new
+        # challenge while it is already queued or racing. Only an idle spectator
+        # (not queued, not racing) accepts; after racing the human it joins the race
+        # queue (rivals_queue_after in /match) and the oldest free queued bot steps
+        # back out to spectate. Rejected challenges are not "in line" for the client.
+        if bot.get("racing"):
+            reject(-1, f"opponent {bot['name']} is racing (race #{bot.get('racing_seq', '?')})")
+            return
+        if bot.get("in_queue") or not bot.get("spectating", False):
+            reject(-1, f"opponent {bot['name']} is already queued for a race")
+            return
         was_watching = self.bot_race_busy()
         if int(bot["car_id"]) != opp_car:
             reject(-3, f"opponent car mismatch ({opp_car} != {bot['car_id']})")
@@ -2649,11 +2894,18 @@ class RivalsClient:
             if bet > bot_wallet:
                 reject(-6, f"opponent {bot['name']} only has ${bot_wallet}")
                 return
-            if bet > 999999:
-                reject(-22, "bet too large")
-                return
         elif bet != 0:
             reject(-6, "invalid bet")
+            return
+        # Milestone 52 (server owner rule): pink slips and money bets over $999 need
+        # 5,000 Street Credit on BOTH sides. Simulated players are held to the same
+        # rule as the human. The codes are the stock client's chatRIVRequestCB texts:
+        # -18/-20 challenger/opponent on pink slips, -22/-24 on a bet over $999.
+        human_sc = max(0, int(getattr(self.state, "sc", 0) or 0))
+        bot_sc = max(0, int(bot.get("sc", 0) or 0))
+        gate = streetcred.stake_gate(bet, human_sc, bot_sc)
+        if gate:
+            reject(gate, f"{streetcred.STAKE_GATE_TEXT[gate]} (challenger SC {human_sc}, opponent SC {bot_sc})")
             return
         bracket = brt > 0
         if bracket and (not math.isfinite(brt) or brt > 60):

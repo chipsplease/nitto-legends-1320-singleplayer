@@ -262,7 +262,7 @@ try:
     t0 = snap0["totals"]
     seed_total = sum(int(r["wallet"]) for r in sim.racers)
     fresh_ok = (snap0["ok"] is True and snap0["source"] == "live" and snap0["sim_online"] is True
-                and len(snap0["racers"]) == 39 and snap0["ledger"]["started_at"] == clock[0]
+                and len(snap0["racers"]) == 100 and snap0["ledger"]["started_at"] == clock[0]
                 and snap0["ledger"]["rent_next_at"] == clock[0] + 7 * 86400
                 and t0["wallet_total"] == seed_total == t0["opening_total"]
                 and t0["profit_total"] == 0 and t0["ledger_profit_total"] == 0
@@ -279,10 +279,10 @@ try:
           and tt0.get("entries") == 0 and tt0.get("payout_total") == 0 and tt0.get("events")[0]["entries"] == 0,
           f"fresh dashboard includes the three tournament events with zero stats: {tt0.get('events')}")
     check(fresh_ok,
-          f"fresh dashboard snapshot: 39 bots in Toreno, opening balances = wallets = ${seed_total}, zero profit, zero W-L, ledger starts now, rent due in 7 days: { {k: t0[k] for k in ('wallet_total', 'opening_total', 'profit_total', 'ledger_profit_total', 'homes_bought')} }")
-    check([ (l["name"], l["bots"]) for l in snap0["locations"] ] == [("Toreno", 39), ("Newburge", 0), ("Creekside", 0), ("Vista Heights", 0), ("Diamond Point", 0)]
+          f"fresh dashboard snapshot: 100 bots in Toreno, opening balances = wallets = ${seed_total}, zero profit, zero W-L, ledger starts now, rent due in 7 days: { {k: t0[k] for k in ('wallet_total', 'opening_total', 'profit_total', 'ledger_profit_total', 'homes_bought')} }")
+    check([ (l["name"], l["bots"]) for l in snap0["locations"] ] == [("Toreno", 100), ("Newburge", 0), ("Creekside", 0), ("Vista Heights", 0), ("Diamond Point", 0)]
           and [l["id"] for l in snap0["locations"]] == [100, 200, 300, 400, 500],
-          f"locations card starts with all 39 bots in Toreno: {[(l['name'], l['bots']) for l in snap0['locations']]}")
+          f"locations card starts with all 100 bots in Toreno: {[(l['name'], l['bots']) for l in snap0['locations']]}")
 
     # One bot race settled in cycle 4's lobby: W/L, streaks, money legs, recent feeds.
     # Test rig: fund the Strip regulars ($1,000 each, opening balance lifted the same way)
@@ -324,7 +324,7 @@ try:
           and sum(v["wins"] for v in snap1["racers"]) == 1 and sum(v["losses"] for v in snap1["racers"]) == 1
           and sum(1 for v in snap1["racers"] if v["streak"] == 1) == 1
           and sum(1 for v in snap1["racers"] if v["streak"] == -1) == 1,
-          "after one race the ledger balances for all 39 bots, one W1 and one L1 exist, and the zero-sum stake leaves total profit at $0")
+          "after one race the ledger balances for all 100 bots, one W1 and one L1 exist, and the zero-sum stake leaves total profit at $0")
     saved_after_race = json.loads(sim_file.read_text(encoding="utf-8"))
     saved_ledger = saved_after_race.get("ledger") or {}
     check(isinstance(saved_ledger, dict) and saved_ledger.get("races_total") == 1
@@ -334,21 +334,24 @@ try:
           "ledger, W-L race history, home fields and bot car info auto-save with every bot race")
 
     # Human race: money moves through the ledger; W-L stays bot-vs-bot only.
-    pete_before = dict(sim.by_id[5004])
-    res_h = sim.match({"opponent_id": 5004, "mode": "heads_up", "player_rt": 0.5, "player_et": 12.8,
+    # Use a lobby bot that did not race in bot race #1 so it starts at 0-0 with its $1,000.
+    other_id = next(int(p["id"]) for p in sim.rivals_players() if int(p["id"]) not in (wid, lid))
+    other_name = str(sim.by_id[other_id].get("name", ""))
+    pete_before = dict(sim.by_id[other_id])
+    res_h = sim.match({"opponent_id": other_id, "mode": "heads_up", "player_rt": 0.5, "player_et": 12.8,
                        "street_cred": True, "player_sc": 2140, "bet": 300, "crowd": 7})
-    check(res_h.get("win") is True and res_h.get("opponent_wallet_delta") == -300, "rig: human money-bet win takes $300 from NitroNora")
+    check(res_h.get("win") is True and res_h.get("opponent_wallet_delta") == -300, f"rig: human money-bet win takes $300 from {other_name}")
     snap_h = sim.dashboard()
-    pv = next(v for v in snap_h["racers"] if v["id"] == 5004)
+    pv = next(v for v in snap_h["racers"] if v["id"] == other_id)
     check(pv["wallet"] == pete_before["wallet"] - 300 and pv["wins"] == 0 and pv["losses"] == 0 and pv["streak"] == 0
           and pv["breakdown"]["human_race_loss"]["total"] == -300 and pv["breakdown"]["human_race_loss"]["count"] == 1
           and pv["spending"] == 300 and pv["profit"] == -300 == pv["ledger_profit"]
           and snap_h["totals"]["race_wins_total"] == 1 and snap_h["totals"]["race_losses_total"] == 1
           and all(v["profit"] == v["ledger_profit"] for v in snap_h["racers"]),
-          f"a human Rivals bet books as 'vs human' spending, not as a bot loss: Pete wallet {pete_before['wallet']}->{pv['wallet']} W-L {pv['wins']}-{pv['losses']} breakdown={pv['breakdown'].get('human_race_loss')}")
-    res_h2 = sim.match({"opponent_id": 5004, "mode": "heads_up", "player_rt": 0.5, "player_et": 17.0,
+          f"a human Rivals bet books as 'vs human' spending, not as a bot loss: {other_name} wallet {pete_before['wallet']}->{pv['wallet']} W-L {pv['wins']}-{pv['losses']} breakdown={pv['breakdown'].get('human_race_loss')}")
+    res_h2 = sim.match({"opponent_id": other_id, "mode": "heads_up", "player_rt": 0.5, "player_et": 17.0,
                         "street_cred": True, "player_sc": 2140, "bet": 50, "crowd": 7})
-    pv2 = next(v for v in sim.dashboard()["racers"] if v["id"] == 5004)
+    pv2 = next(v for v in sim.dashboard()["racers"] if v["id"] == other_id)
     check(res_h2.get("win") is False and pv2["breakdown"]["human_race_win"]["total"] == 50 and pv2["income"] == 50
           and pv2["profit"] == -250 == pv2["ledger_profit"] and pv2["wins"] == 0 and pv2["losses"] == 0,
           f"losing a $50 bet to a bot books +$50 vs human income with no W-L change: {pv2['breakdown'].get('human_race_win')} profit={pv2['profit']}")
@@ -357,14 +360,14 @@ try:
     snap_pre_grant = sim.dashboard()
     grant = sim.grant_bot_wallets(1000)
     snap_g = sim.dashboard()
-    check(grant["ok"] is True and grant["granted"] == 39000
-          and snap_g["totals"]["wallet_total"] == snap_pre_grant["totals"]["wallet_total"] + 39000
-          and snap_g["totals"]["income_total"] == snap_pre_grant["totals"]["income_total"] + 39000
-          and snap_g["totals"]["profit_total"] == snap_pre_grant["totals"]["profit_total"] + 39000
-          and snap_g["totals"]["category_totals"].get("wallet_grant") == 39000
+    check(grant["ok"] is True and grant["granted"] == 100000
+          and snap_g["totals"]["wallet_total"] == snap_pre_grant["totals"]["wallet_total"] + 100000
+          and snap_g["totals"]["income_total"] == snap_pre_grant["totals"]["income_total"] + 100000
+          and snap_g["totals"]["profit_total"] == snap_pre_grant["totals"]["profit_total"] + 100000
+          and snap_g["totals"]["category_totals"].get("wallet_grant") == 100000
           and all(v["breakdown"].get("wallet_grant", {}).get("total") == 1000 for v in snap_g["racers"])
           and all(v["profit"] == v["ledger_profit"] for v in snap_g["racers"]),
-          "wallet grant is booked as +$1,000 admin grant for each of the 39 bots and profit still matches cash change")
+          "wallet grant is booked as +$1,000 admin grant for each of the 100 bots and profit still matches cash change")
 
     # ------------------------------------------------------------ homes, cars, payouts at a cycle boundary
     clock_c = [1_700_000_000.0]
@@ -471,9 +474,9 @@ try:
           and snap_c["totals"]["cars_bought"] == 2 == sum(1 for v in snap_c["racers"] if v["cars_owned"] == 2)
           and snap_c["totals"]["category_totals"]["location_purchase"] == -500 * snap_c["totals"]["homes_bought"]
           and snap_c["totals"]["category_totals"]["car_purchase"] == -(p_both + p_car)
-          and sum(l["bots"] for l in snap_c["locations"]) == 39
+          and sum(l["bots"] for l in snap_c["locations"]) == 100
           and all(v["location_id"] == 100 and v["wallet"] < 500 or v["location_id"] != 100 for v in snap_c["racers"]),
-          f"all 39 ledgers balance after the boundary; {snap_c['totals']['homes_bought']} Newburge moves and {snap_c['totals']['cars_bought']} chosen cars (${p_both + p_car}) are booked; only bots in Newburge can hold $500+")
+          f"all 100 ledgers balance after the boundary; {snap_c['totals']['homes_bought']} Newburge moves and {snap_c['totals']['cars_bought']} chosen cars (${p_both + p_car}) are booked; only bots in Newburge can hold $500+")
     tt_c = snap_c["totals"].get("tournaments") or {}
     tt_ev = tt_c.get("events") or []
     check([e["name"] for e in tt_ev][:3] == ["Amateur Challenge", "Sport Challenge", "Pro Challenge"]
@@ -587,7 +590,7 @@ try:
     check(sim_m.bot_race_seq == 1 and snap_m2["ledger"]["races_total"] == 1 and len(nonzero_m) == 2
           and profit_vals[0] < 0 < profit_vals[1]
           and all(v["profit"] == v["ledger_profit"] for v in snap_m2["racers"]),
-          f"after a race the migrated ledger books profit and loss for the pair and balances for all 39 bots: {nonzero_m}")
+          f"after a race the migrated ledger books profit and loss for the pair and balances for all 100 bots: {nonzero_m}")
     sim_m_reload = playersim.PlayerSim(save_path=migration_file, now_fn=lambda: clock_m[0] + 10)
     snap_m3 = sim_m_reload.dashboard()
     nonzero_m3 = {v["id"]: (v["profit"], v["wins"], v["losses"]) for v in snap_m3["racers"] if v["wins"] or v["losses"]}
@@ -635,7 +638,7 @@ try:
         clock_h[0] += 1.1
         code, live = http_json(base + "/dashboard")
         live_ok = (code == 200 and live.get("ok") is True and live.get("source") == "live"
-                   and live.get("sim_online") is True and len(live.get("racers") or []) == 39
+                   and live.get("sim_online") is True and len(live.get("racers") or []) == 100
                    and live["ledger"]["races_total"] == 1 and len(live["recent_races"]) == 1
                    and live["recent_races"][0]["seq"] == 1
                    and live["totals"]["race_wins_total"] == 1 and live["totals"]["race_losses_total"] == 1)
@@ -643,10 +646,10 @@ try:
               f"GET /dashboard on the simulator returns the live snapshot with the settled race and W-L totals: races={live.get('ledger', {}).get('races_total')} totals={ {k: live.get('totals', {}).get(k) for k in ('race_wins_total', 'race_losses_total')} }")
         code, granted = http_post_json(base + "/players/grant", {"amount": 1000})
         code, live2 = http_json(base + "/dashboard")
-        check(granted.get("ok") is True and live2["totals"]["category_totals"].get("wallet_grant") == 39000
-              and live2["totals"]["income_total"] == live["totals"]["income_total"] + 39000
+        check(granted.get("ok") is True and live2["totals"]["category_totals"].get("wallet_grant") == 100000
+              and live2["totals"]["income_total"] == live["totals"]["income_total"] + 100000
               and all(v["profit"] == v["ledger_profit"] for v in live2["racers"]),
-              "POST /players/grant is booked in the dashboard ledger as $39,000 of admin grants across 39 bots")
+              "POST /players/grant is booked in the dashboard ledger as $100,000 of admin grants across 100 bots")
         saved_now = json.loads(sim_file_h.read_text(encoding="utf-8"))
         live_profit = live2["totals"]["profit_total"]
         live_wallet_total = live2["totals"]["wallet_total"]
@@ -673,7 +676,7 @@ try:
         check(code == 200 and dh.get("ok") is True and dh.get("service") == "nitto-dashboard", f"dashboard health: {dh}")
         code, d1 = http_json(dbase + "/data")
         check(code == 200 and d1.get("source") == "live" and d1.get("sim_online") is True
-              and len(d1.get("racers") or []) == 39 and d1["totals"]["wallet_total"] == live_wallet_total
+              and len(d1.get("racers") or []) == 100 and d1["totals"]["wallet_total"] == live_wallet_total
               and d1["totals"]["profit_total"] == live_profit and d1["ledger"]["races_total"] == live_races
               and d1.get("offline_reason") is None,
               f"while the simulator runs, the dashboard /data endpoint forwards live data: source={d1.get('source')} online={d1.get('sim_online')} profit={d1.get('totals', {}).get('profit_total')}")
@@ -695,7 +698,7 @@ try:
         code, d2 = http_json(dbase + "/data")
         offline_ok = (code == 200 and d2.get("source") == "save" and d2.get("sim_online") is False
                       and d2.get("offline_reason") == "Simulator not reachable"
-                      and len(d2.get("racers") or []) == 39
+                      and len(d2.get("racers") or []) == 100
                       and d2["totals"]["wallet_total"] == live_wallet_total
                       and d2["totals"]["profit_total"] == live_profit
                       and d2["ledger"]["races_total"] == live_races

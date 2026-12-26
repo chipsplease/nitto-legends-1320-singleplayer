@@ -32,6 +32,11 @@ Milestone 27 (mock placeholders on top of client art / formulas, not recovered s
   roster at that tier's difficulty.  Every round win pays the event's round prize; the
   first-place purse stacks only when the fifth round is won.  A bot that loses in
   round N keeps the per-win money for the rounds already won.
+* Milestone 47: ``simulate_cycle`` still draws the whole deterministic bracket up
+  front (so tests and helpers can call ``economy.cycle_result``), while PlayerSim
+  plays the drawn bracket live over the 6-minute cycle: rounds are due 72 s apart
+  (final at +6:00), each won round pays and logs a time slip immediately, and a
+  loss stops the run early.  See ``sim/playersim.py`` helpers.
 """
 from __future__ import annotations
 

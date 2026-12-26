@@ -6,6 +6,7 @@ Needs no game client and no running server (uses the real mock/server.py).
 from __future__ import annotations
 
 import copy
+import struct
 import sys
 import xml.etree.ElementTree as ET
 from pathlib import Path
@@ -233,24 +234,74 @@ finally:
      server.STORE.next_number) = saved
 
 # ---------------------------------------------------------------------------
-# Step 2 form SWF (mock/newuserform.swf) + builder consistency
+# Step 2 form SWF (mock/newuserform.swf): original Nev-l form adapted for 1.003 + builder consistency
 # ---------------------------------------------------------------------------
 swf_path = ROOT / "mock" / "newuserform.swf"
 swf = swf_path.read_bytes()
-check(swf[:3] == b"FWS" and swf[3] == 8, "newuserform.swf is an uncompressed SWF 8")
-import struct  # noqa: E402
-check(struct.unpack_from("<I", swf, 4)[0] == len(swf), "SWF length field matches file size")
-check(build_newuserform.build() == swf, "mock/newuserform.swf matches tools/build_newuserform.py output")
-for needle in (b"Step 2.   Set up your profile", b"Racer Name (3-20 chars):", b"New Password (6-20 chars):",
-               b"Confirm Password:", b"regU", b"regPW", b"regCPW", b"regMsg", b"createaccount", b"escape",
-               b"selCarID", b"selWheelPartID", b"dialogCreateAccountExt", b"gotoAndStop", b"success"):
-    check(needle in swf, f"newuserform.swf contains {needle!r}")
-for banned in (b"Email", b"Birth Year", b"Zip", b"Postal", b"captcha", b"CAPTCHA", b"Gender"):
-    check(banned not in swf, f"newuserform.swf does not mention {banned!r}")
-check(b"Arial_11pt_st" in swf, "embedded Arial font copied into newuserform.swf")
-# account errors shown by the form cover name-taken and invalid input
-for needle in (b"already taken", b"3-20", b"6-20"):
-    check(needle in swf, f"newuserform.swf has error text {needle!r}")
+swf_sig, swf_ver, swf_body = build_newuserform.decompress_swf(swf)
+check(swf_sig == "CWS" and swf_ver == 8, f"newuserform.swf is a CWS SWF 8: {swf_sig} {swf_ver}")
+try:
+    built_swf = build_newuserform.build()
+except Exception as exc:  # noqa: BLE001 - report a missing source/FFDec as a failed check
+    built_swf = None
+    check(False, f"build_newuserform.build() failed: {exc}")
+if built_swf is not None:
+    check(built_swf == swf, "mock/newuserform.swf matches tools/build_newuserform.py output")
+
+# Original field objects and labels (drawn labels are outlines, so check the field/instance names
+# plus script strings) stay present; extra fields are visual only and ignored on submit.
+for needle in (b"Racer Name", b"New Password", b"Confirm Password", b"Email", b"Zip/Postal Code",
+               b"Birth Year", b"Male", b"Female", b"Color Code", b"Code:",
+               b"txtU", b"txtPW", b"txtCPW", b"txtE", b"txtZ", b"txtY", b"txtColor", b"txtCode",
+               b"fldE", b"fldZ", b"fldY", b"fldCode", b"fldColor", b"mvEmail", b"mvZip", b"mvYear",
+               b"mvMale", b"mvFemale", b"mvColorTxt", b"mvGettingCode", b"btnMale", b"btnFemale",
+               b"btnHelp", b"genderPicker"):
+    check(needle in swf_body, f"newuserform.swf keeps original form element {needle!r}")
+# Account fields plus the adapted 1.003 submit/callback hooks.
+for needle in (b"createaccount", b"escape", b"selCarID", b"selWheelPartID", b"dialogCreateAccountExt",
+               b"gotoAndPlay", b"success", b"Starter Car Error", b"already taken", b"3-20", b"6-20"):
+    check(needle in swf_body, f"newuserform.swf contains {needle!r}")
+# Tampered splash text and old submit hooks are gone.
+for banned in (b"Hacked By Mr.TwEaK", b"HackTxt3", b"HackLbl3", b"Mr.TwEaK", b"registerswf", b"__nittoQueue"):
+    check(banned not in swf_body, f"newuserform.swf does not contain {banned!r}")
+frame2_source = (build_newuserform.SCRIPTS_DIR / "frame_2" / "DoAction.as").read_text(encoding="utf-8")
+check("getCode" not in frame2_source, "adapted frame 2 does not call getCode")
+
+# The added car-photo background and hack text object/placements are removed from the tag list.
+stage_bits = swf_body[0] >> 3
+tag_start = (5 + 4 * stage_bits + 7) // 8 + 4
+all_tags: list[tuple[int, bytes]] = []
+
+def _collect_tags(tag_list):
+    for code, tb in tag_list:
+        all_tags.append((code, tb))
+        if code == 39 and len(tb) >= 4:
+            _collect_tags(build_newuserform.parse_tags(tb[4:]))
+
+_collect_tags(build_newuserform.parse_tags(swf_body[tag_start:]))
+def _placed_char(tb: bytes):
+    return struct.unpack_from("<H", tb, 3)[0] if len(tb) >= 5 and tb[0] & 0x02 else None
+check(not any(code in (2, 22, 32, 83) and len(tb) >= 2 and struct.unpack_from("<H", tb, 0)[0] == 76 for code, tb in all_tags),
+      "car background shape 76 is removed")
+check(not any(code == 26 and _placed_char(tb) == 76 for code, tb in all_tags), "car background placement is removed")
+check(not any(code == 37 and len(tb) >= 2 and struct.unpack_from("<H", tb, 0)[0] == 34 for code, tb in all_tags),
+      "HackTxt3 edit-text object is removed")
+check(not any(code == 26 and _placed_char(tb) == 34 for code, tb in all_tags), "HackLbl3 placement is removed")
+
+# Racer Name field max length is 20 (matches newplayer.json name_max).
+def _edit_text_maxlen(tb: bytes) -> int:
+    nb = tb[2] >> 3
+    p = 2 + (5 + 4 * nb + 7) // 8
+    f1 = tb[p]
+    p += 2
+    if f1 & 0x01:
+        p += 4
+    if f1 & 0x04:
+        p += 4
+    return struct.unpack_from("<H", tb, p)[0]
+
+name_fields = [tb for code, tb in all_tags if code == 37 and len(tb) >= 2 and struct.unpack_from("<H", tb, 0)[0] == 92]
+check(len(name_fields) == 1 and _edit_text_maxlen(name_fields[0]) == 20, "adapted Racer Name field max length is 20")
 
 print("ACCOUNTS OK" if not FAILS else f"ACCOUNTS FAILED ({len(FAILS)})")
 sys.exit(0 if not FAILS else 1)

@@ -1,0 +1,5 @@
+clickc 480 430
+wait 800
+clickc 505 301
+wait 1500
+shotc work/captures/m52_40_type.png

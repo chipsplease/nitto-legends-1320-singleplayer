@@ -1,0 +1,8 @@
+# Back to the map with the red N
+clickc 34 42
+wait 900
+clickc 34 42
+wait 900
+clickc 34 42
+wait 2000
+shotc work/captures/shop_research_map.png

@@ -72,15 +72,15 @@ try:
     # ------------------------------------------------------------------ API
     code, health = http_json("GET", "/health")
     check(code == 200 and health.get("ok") and health.get("service") == "nitto-player-sim"
-          and health.get("racers") == 39 and health.get("players") == 39
+          and health.get("racers") == 100 and health.get("players") == 100
           and health.get("tournament_racers") == 31 and health.get("enabled") == [1, 2, 3]
           and health.get("economy_cycle_seconds") == 360 and health.get("economy_cycle") == 0,
-          f"health summary (39 simulated racers, 31 on the tournament ladder): {code} {health}")
+          f"health summary (100 simulated racers, 31 on the tournament ladder): {code} {health}")
 
     code, data = http_json("GET", "/players")
     players = data.get("players") or []
-    check(code == 200 and len(players) == 39 and players[0]["name"] == "TurboTrent",
-          f"/players returns 39 simulated players: {len(players)}")
+    check(code == 200 and len(players) == 100 and players[0]["name"] == "TurboTrent",
+          f"/players returns 100 simulated players: {len(players)}")
     check(all("pp" in p and len(p["pp"].split(",")) > 300 for p in players),
           "each simulated player carries its 30 Hz pp trace")
     dealer_models = {int(m["id"]): m for m in json.loads((ROOT / "mock" / "dealer.json").read_text(encoding="utf-8"))["models"]}
@@ -100,33 +100,31 @@ try:
           "every rookie racer starts with $0, 0 SC, Toreno and one random starter car (model/colour from the fresh-account showroom): "
           f"{[(p['name'], p['style'], p['wallet'], p.get('model_name'), p.get('color')) for p in players[:4]]}")
     new_bots = by_seed_id
-    expected_new = {
-        5032: ("RevvinRhett", "hustler", "Acura Integra GSR"),
-        5033: ("BurnoutBrody", "high_roller", "Scion tC"),
-        5034: ("SixSpeedSyd", "grinder", "Scion tC"),
-        5035: ("PitLanePia", "hustler", "Acura Integra GSR"),
-        5036: ("DriftDella", "saver", "Acura Integra GSR"),
-        5037: ("RedeyeRico", "high_roller", "Nissan Sentra SE-R"),
-        5038: ("LugnutLena", "grinder", "Nissan Sentra SE-R"),
-        5039: ("FlagDropFinn", "saver", "Acura Integra GSR"),
-    }
-    check(all(rid in new_bots and new_bots[rid]["name"] == vals[0] and new_bots[rid]["style"] == vals[1]
+    cfg_racers = {int(r["id"]): r for r in json.loads((ROOT / "sim" / "tournaments.json").read_text(encoding="utf-8"))["racers"]}
+    extra_ids = list(range(5032, 5101))
+    check(all(rid in new_bots and new_bots[rid]["name"] == cfg_racers[rid]["name"]
+              and new_bots[rid]["style"] == cfg_racers[rid]["style"]
               and new_bots[rid]["wallet"] == 0 and new_bots[rid]["sc"] == 0
-              and new_bots[rid]["model_name"] == vals[2] and new_bots[rid]["car_id"] == 90000 + rid - 5000
+              and new_bots[rid]["model_name"] == dealer_models[int(cfg_racers[rid]["model"])]["name"]
+              and new_bots[rid]["car_id"] == 90000 + rid - 5000
               and new_bots[rid].get("tournament") is False and new_bots[rid].get("cars_owned") == 1
-              for rid, vals in expected_new.items())
+              for rid in extra_ids)
           and all(by_seed_id[rid].get("tournament") is True for rid in range(5001, 5032))
-          and len({new_bots[rid]["style"] for rid in expected_new}) == 4,
-          f"the 8 new Strip regulars 5032-5039 are extra lobby/economy bots (tournament=false) with $0, 0 SC, styles and starter cars: {[(rid, new_bots[rid]['name'], new_bots[rid]['style'], new_bots[rid]['wallet']) for rid in expected_new]}")
+          and len({new_bots[rid]["style"] for rid in extra_ids}) == 4
+          and len(cfg_racers) == 100,
+          f"the 69 extra Strip bots 5032-5100 are lobby/economy bots (tournament=false) with $0, 0 SC, their roster style and starter car: {[(rid, new_bots[rid]['name'], new_bots[rid]['style'], new_bots[rid]['wallet']) for rid in (5032, 5039, 5040, 5100)]}")
     code, data = http_json("GET", "/players?car_id=90037")
     check(code == 200 and (data.get("player") or {}).get("name") == "RedeyeRico",
           "/players?car_id=90037 finds rookie bot RedeyeRico")
 
     code, data = http_json("GET", "/players/5004")
     nora = data.get("player") or {}
-    check(code == 200 and nora.get("name") == "NitroNora" and nora.get("bt") == 15.545
-          and nora.get("rt") == 0.775 and nora.get("et") == 15.752 and len(nora.get("pp", "").split(",")) == 482,
-          f"/players/5004 NitroNora stats + corrected 482-tick trace: {nora.get('name')} {len(nora.get('pp','').split(','))}")
+    nora_rec = sim_engine.by_id[5004]
+    nora_ticks = len(playersim._ct_trace(float(nora_rec["rt"]), float(nora_rec["et"])).split(","))
+    check(code == 200 and nora.get("name") == "NitroNora" and nora.get("bt") == nora_rec["bt"]
+          and nora.get("rt") == nora_rec["rt"] and nora.get("et") == nora_rec["et"]
+          and len(nora.get("pp", "").split(",")) == nora_ticks,
+          f"/players/5004 NitroNora roster stats + matching {nora_ticks}-tick trace: {nora.get('name')} {len(nora.get('pp','').split(','))}")
 
     code, data = http_json("GET", "/players?car_id=90004")
     check(code == 200 and (data.get("player") or {}).get("id") == 5004,
@@ -144,30 +142,31 @@ try:
             sim_engine.by_id[rid]["wallet"] = 1000
     sim_engine.economy_cycle = 3
     sim_engine.bot_race_at = time.time() + 36000.0
+    plan4 = economy.plan_activities([dict(r, wallet=1000) for r in sim_engine.racers], 4)
+    cycle4_lobby = [int(r["id"]) for r in sim_engine.racers if plan4.get(int(r["id"])) == "rivals"]
+    q4_target = playersim.PlayerSim._rivals_queue_target(len(cycle4_lobby))
+    queued4 = cycle4_lobby[:q4_target]
+    spectators4 = cycle4_lobby[q4_target:]
+    lobby4_styles = {st: sum(1 for rid in cycle4_lobby if cfg_racers[rid]["style"] == st) for st in economy.STYLE_ORDER}
     code, data = http_json("GET", "/rivals/players")
     rivals = data.get("players") or []
-    cycle4_lobby = [5001, 5004, 5006, 5007, 5032, 5033, 5035, 5037, 5039]
-    expected_wallets = {5001: 1000, 5004: 1000, 5006: 1000, 5007: 1000,
-                        5032: 1000, 5033: 1000, 5035: 1000, 5037: 1000, 5039: 1000}
-    check(code == 200 and [p["id"] for p in rivals] == cycle4_lobby
-          and rivals[0]["name"] == "TurboTrent" and rivals[0].get("sc") == 0
-          and sum(1 for p in rivals if p.get("in_queue") is True) == 6
-          and sum(1 for p in rivals if p.get("spectating") is True) == 3
-          and [p["id"] for p in rivals if p.get("in_queue")] == cycle4_lobby[:6]
-          and [p["id"] for p in rivals if p.get("spectating")] == cycle4_lobby[6:]
-          and all(p.get("wallet") == expected_wallets[p["id"]] and p.get("lobby") == "Rivals Strip"
+    check(code == 200 and len(cycle4_lobby) == economy.LOBBY_BOT_LIMIT == 20
+          and sorted(lobby4_styles.values()) == [5, 5, 5, 5] and [p["id"] for p in rivals] == cycle4_lobby
+          and rivals[0]["name"] == cfg_racers[cycle4_lobby[0]]["name"] and rivals[0].get("sc") == 0
+          and sum(1 for p in rivals if p.get("in_queue") is True) == len(queued4)
+          and sum(1 for p in rivals if p.get("spectating") is True) == len(spectators4)
+          and [p["id"] for p in rivals if p.get("in_queue")] == queued4
+          and [p["id"] for p in rivals if p.get("spectating")] == spectators4
+          and all(p.get("wallet") == 1000 and p.get("lobby") == "Rivals Strip"
                   and p.get("activity") == "rivals" and p.get("in_lobby") is True
                   and p.get("sc") == 0 for p in rivals),
-          f"/rivals/players lists the 9 cycle-4 lobby bots split into 6 queued racers and 3 idle spectators with $0 SC and the rigged wallets: {[(p['name'], p.get('in_queue'), p.get('sc'), p.get('wallet')) for p in rivals]}")
-    code, data = http_json("GET", "/players/5034")
-    check(code == 200 and (data.get("player") or {}).get("name") == "SixSpeedSyd"
-          and (data.get("player") or {}).get("activity") == "tournament"
-          and (data.get("player") or {}).get("in_lobby") is False,
-          f"/players/5034 SixSpeedSyd is a Strip regular in a tournament this cycle, not in the lobby: {data.get('player', {}).get('activity')}")
-    code, data = http_json("GET", "/players/5008")
+          f"/rivals/players lists the 20 cycle-4 lobby bots (20-bot cap, 5 per style) split into {len(queued4)} queued racers and {len(spectators4)} idle spectators with $0 SC and the rigged wallets: {[(p['name'], p.get('in_queue'), p.get('sc'), p.get('wallet')) for p in rivals][:6]}")
+    outside4 = [rid for rid in range(5001, 5101) if rid not in cycle4_lobby]
+    bench = next(rid for rid in outside4 if rid >= 5032)
+    code, data = http_json("GET", f"/players/{bench}")
     check(code == 200 and (data.get("player") or {}).get("activity") == "tournament"
           and (data.get("player") or {}).get("in_lobby") is False,
-          f"/players/5008 RedlineRhea is in a tournament this cycle, not in the lobby: {data.get('player', {}).get('activity')}")
+          f"/players/{bench} {(data.get('player') or {}).get('name')} rolled out of (or was cut from) the 20-bot lobby this cycle: {data.get('player', {}).get('activity')}")
     code, hdata = http_json("GET", "/health")
     check(code == 200 and hdata.get("rivals_lobby_ids") == cycle4_lobby
           and hdata.get("bot_race_gap_seconds") == [30, 60] and hdata.get("bot_race_seq") == 0
@@ -178,16 +177,21 @@ try:
     up_pairs = [(r["r1"]["id"], r["r2"]["id"]) for r in up_races]
     up_ids = [rid for pair_ids in up_pairs for rid in pair_ids]
     check(code == 200 and up.get("ok") is True and up.get("seq") == 0 and up.get("cycle") == 4
-          and up.get("lobby_ids") == cycle4_lobby and len(up_races) == 3
-          and up.get("queued_ids") == cycle4_lobby[:6]
-          and up.get("spectator_ids") == cycle4_lobby[6:]
-          and len(set(up_pairs)) == 3 and len(set(up_ids)) == 6
-          and set(up_ids) == set(up.get("queued_ids") or [])
+          and up.get("lobby_ids") == cycle4_lobby and len(up_races) == 4
+          and up.get("queued_ids") == queued4
+          and up.get("spectator_ids") == spectators4
+          and len(set(up_pairs)) == 4 and len(set(up_ids)) == 8
+          and set(up_ids) <= set(up.get("queued_ids") or [])
           and all(r["seq"] > 0 for r in up_races)
+          and up.get("racing_ids") == []
           and all(r["r1"]["id"] in up["queued_ids"] and r["r2"]["id"] in up["queued_ids"]
-                  and r["r1"]["id"] != r["r2"]["id"] and r["stake"] >= 15
+                  and r["r1"]["id"] != r["r2"]["id"]
+                  and r.get("mode") in ("heads_up", "bracket")
+                  and ((r.get("friendly") is True and r["stake"] == 0)
+                       or (r.get("friendly") is False and r["stake"] >= 15))
+                  and ((r["mode"] == "heads_up") == (r["r1"]["dial_in"] is None and r["r2"]["dial_in"] is None))
                   and r["r1"].get("car_id", 0) >= 90001 for r in up_races),
-          f"/rivals/upcoming previews 3 disjoint bot races from the 6 queued lobby bots, with 3 spectators excluded: {up_pairs}")
+          f"/rivals/upcoming previews 4 booked disjoint bot races from the {len(queued4)} queued lobby bots (one race per shown bot, mode/stake fixed; {len(spectators4)} spectators excluded): {up_pairs}")
     code, bad = http_json("GET", "/rivals/upcoming?limit=0")
     check(code == 400 and bad.get("ok") is False, "/rivals/upcoming?limit=0 -> 400")
     code, bad = http_json("GET", "/rivals/upcoming?limit=oops")
@@ -211,12 +215,14 @@ try:
     code, bad = http_json("GET", "/tournaments/99")
     check(code == 404, "/tournaments/99 -> 404")
 
-    # Match scoring: bracket (NitroNora scored total 0.775 + 0.207 = 0.982), heads-up, pinks, red light, breakout.
+    # Match scoring: bracket (NitroNora's scored total is its roster rt + et - dial-in),
+    # heads-up, pinks, red light, breakout.
+    nora_bracket_total = round(float(nora_rec["rt"]) + float(nora_rec["et"]) - float(nora_rec["bt"]), 3)
     code, res = http_json("POST", "/match", {
         "opponent_id": 5004, "player_bt": 16.0, "player_rt": 0.99, "player_et": 16.5,
     })
     check(code == 200 and res.get("win") is False and res.get("reason") == "slower dial-in total"
-          and res.get("player_total") == 1.49 and res.get("opponent_total") == 0.982,
+          and res.get("player_total") == 1.49 and res.get("opponent_total") == nora_bracket_total,
           f"bracket loss vs NitroNora: {res}")
     code, res = http_json("POST", "/match", {
         "opponent_id": 5004, "mode": "heads_up", "player_rt": 0.5, "player_et": 15.0,
@@ -305,8 +311,9 @@ try:
     lx = g.login_xml()
     check(ok_sc and g.sc == 5500 and 'sc="5500"' in lx
           and '<sclevels id="sclevels">' in lx and 'id="Noob" sc="100"' in lx
-          and 'id="Legend" sc="999999999"' in lx and 'id="Stage 1" sc="6250"' in lx,
-          "dev_update sc reaches the login row (Pink Slips button at 5000+) and login XML has the SC level ladder")
+          and 'id="Legend" sc="999999999"' in lx and '<level id="Pro" sc="3000"' in lx
+          and '<level id="Champion" sc="10000"' in lx and '<stage id="Stage 1" sc="4750"/>' in lx,
+          "dev_update sc reaches the login row (Pink Slips button at 5000+) and login XML has the corrected SC level ladder (Pro 2,000-2,999, Champion 3,000-9,999)")
 
     r = call(g, "ctgr")
     check(prop(r, "s") == "1" and r.count("<c ") == 31 and 'u="TurboTrent"' in r and 'hp="161"' in r,
@@ -321,7 +328,7 @@ try:
     check(prop(r, "s") == "1" and prop(r, "b") == "-2.545" and 'cid="5001"' in r and 'bt="15.545"' in r
           and 'pp="' in r and len(re.search(r'pp="([^"]*)"', r).group(1).split(",")) > 300,
           f"ctrt over HTTP sim returns opponent XML + trace: {r[:160]}")
-    # TurboTrent total = 0.883 + 15.706 - 15.545 = 1.044; player 0.2 + 13.0 - 13.0 = 0.2 -> win $100.
+    # TurboTrent total = roster rt + et - 15.545 (about 0.645); player 0.2 + 13.0 - 13.0 = 0.2 -> win $100.
     r = call(g, "ctst", rt="0.200", et="13.000", ts="80.00")
     check(prop(r, "s") == "1" and '<result w="1" b="100"/>' in r and g.money == 25100
           and g.ct_run["rounds_won"] == 1 and g.ct_run["opponent"] is None,

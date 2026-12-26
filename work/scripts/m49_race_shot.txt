@@ -1,0 +1,4 @@
+# Milestone 49: capture the live bracket race view
+movec 400 40 fg
+wait 200
+shotc work/captures/m49_race_view.png

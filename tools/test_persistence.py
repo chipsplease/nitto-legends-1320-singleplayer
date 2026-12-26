@@ -53,13 +53,16 @@ try:
     check(res5002 == res5002_again and res5002["ctid"] in (1, 2, 3)
           and res5002["prize"] == economy.cycle_delta(next(r for r in sim_racers if r["id"] == 5002), sim_racers, 1),
           f"bot tournament brackets are deterministic per cycle and pay non-negative prizes: {res5002}")
-    check(len({economy.style_for_racer(rid, i) for i, rid in enumerate(range(5001, 5040))}) == 4,
-          "all four styles appear across the 39 simulated racers (including new Strip regulars 5032-5039)")
+    check(len({economy.style_for_racer(rid, i) for i, rid in enumerate(range(5001, 5101))}) == 4
+          and all(sum(1 for rid in range(5001, 5101) if economy.style_for_racer(rid, rid - 5001) == st) == 25
+                  for st in economy.STYLES),
+          "all four styles appear across the 100 simulated racers, 25 bots each")
     check(economy.style_for_racer(5032, 31) == "hustler" and economy.style_for_racer(5033, 32) == "high_roller"
           and economy.style_for_racer(5034, 33) == "grinder" and economy.style_for_racer(5036, 35) == "saver",
-          "Strip regular slots 5032-5039 keep their placeholder style personalities for the lobby rotation")
+          "original Strip slot 5032-5039 placeholder style personalities are kept")
     broke = dict(next(r for r in sim_racers if r["id"] == 5014), wallet=10)
-    check(economy.activity_for(broke, 1) == "tournament", "non-Strip roster bots are always in tournaments")
+    check(economy.activity_for(broke, 1) == "rivals" and economy.planned_activity(broke, 1) == "tournament",
+          "a ladder bot that rolls rivals but has $10 (below its $50 hustler stake) stays in tournaments")
     broke_out = economy.advance_detailed([dict(broke)], 1, 1)[0]
     check(broke_out["tournaments"][5014]["prize"] >= 0 and broke_out["deltas"].get(5014, 0) == broke_out["tournaments"][5014]["prize"],
           f"a tournament bot's wallet only moves by its bracket prize (never negative): {broke_out}")
@@ -98,23 +101,23 @@ try:
     check(sim.car_price == 4500 and sim.car_name == "Honda CRX Si" and len(carshop.cash_models(sim.dealer_models)) == 107,
           f"legacy spare-car valuation uses the cheapest dealer car and the bot shop loads all 107 cash models: {sim.car_price} {sim.car_name}")
     check(all(sim.player(rid)["wallet"] == 0 and sim.player(rid)["sc"] == 0
-              and sim.player(rid)["cars_owned"] == 1 for rid in range(5001, 5040))
+              and sim.player(rid)["cars_owned"] == 1 for rid in range(5001, 5101))
           and sim.player(5004)["style"] == "high_roller" and sim.player(5003)["style"] == "saver"
-          and set(sim.player(rid)["activity"] for rid in range(5001, 5040)) == {"tournament", "team_race"}
-          and all(sim.player(rid)["in_lobby"] is False for rid in range(5001, 5040))
+          and set(sim.player(rid)["activity"] for rid in range(5001, 5101)) == {"tournament", "team_race"}
+          and all(sim.player(rid)["in_lobby"] is False for rid in range(5001, 5101))
           and len(sim.team_race["racer_ids"]) >= 4
           and all((sim.activities[rid] == "team_race") == (rid in sim.team_race["racer_ids"])
-                  for rid in range(5001, 5040)),
-          "fresh sim roster: all 39 rookies start with $0, 0 SC, one starter car and one cycle-1 activity (tournament or the whole-team pairing), none in the Rivals lobby")
+                  for rid in range(5001, 5101)),
+          "fresh sim roster: all 100 rookies start with $0, 0 SC, one starter car and one cycle-1 activity (tournament or the whole-team pairing), none in the Rivals lobby")
     saved0 = json.loads(sim_file.read_text(encoding="utf-8"))
     check(all(int(r.get("plate_id", 0)) in range(1, 13) and r.get("plate_num") for r in saved0["config"]["racers"]),
           "sim save stores a plate style and number for every simulated racer")
-    check(saved0.get("version") == 1 and len(saved0["config"]["racers"]) == 39
+    check(saved0.get("version") == 1 and len(saved0["config"]["racers"]) == 100
           and saved0.get("economy_cycle") == 0
           and saved0.get("activity", {}).get("cycle") == 1
           and set((saved0.get("activity", {}).get("bots") or {}).values()) == {"tournament", "team_race"}
           and (saved0.get("activity", {}).get("team_race") or {}).get("racer_ids") == sorted(sim.team_race["racer_ids"]),
-          "save file contains version, 39 racers, economy cycle 0 and the cycle-1 single-activity plan with its team pairing")
+          "save file contains version, 100 racers, economy cycle 0 and the cycle-1 single-activity plan with its team pairing")
 
     # Test rig: give NitroNora a starting bankroll and some SC so the human money-bet
     # and Elo checks have something to move (ledger baseline lifted by the same amount).
@@ -146,11 +149,11 @@ try:
 
     # One 6-minute cycle: every bot starts cycle 1 in exactly one activity (a tournament
     # bracket or the cycle's whole-team race), so only tournament bots get their
-    # deterministic payout (clamped at $0). A tournament grinder (5034) is rigged so its
-    # post-payout wallet is $7,450: it buys a quicker $7,000 Nissan Sentra SE-R, leaving
+    # deterministic payout (clamped at $0). A tournament grinder (5025, tC starter) is rigged
+    # so its post-payout wallet is $7,450: it buys a quicker $7,000 Nissan Sentra SE-R, leaving
     # $450 (too little for the $500 Newburge move), then every bot whose wallet covers the
     # $500 Newburge fee moves up one home. The next cycle's plan is made after that.
-    rig_id = 5034
+    rig_id = 5025
     with sim2.lock:
         sim2.bot_race_at = clock[0] + 100000.0   # isolate the cycle payout from bot races
         roster_rig0 = [dict(r) for r in sim2.racers]
@@ -175,9 +178,11 @@ try:
     cycle_results = {rid: economy.cycle_result(next(r for r in runners if r["id"] == rid), runners, 1, sim2.tournaments)
                      for rid in expected_before}
     clock[0] += 359.0
-    check(sim2.tick() is False, "no economy cycle before 360 s have elapsed")
+    sim2.tick()
+    check(sim2.economy_cycle == 0,
+          "no economy cycle boundary before 360 s have elapsed (live tournament rounds may already have played)")
     clock[0] += 1.0
-    check(sim2.tick() is True, "economy cycle lands at 360 s")
+    check(sim2.tick() is True and sim2.economy_cycle == 1, "economy cycle lands at 360 s")
     after = {r["id"]: r for r in sim2.players()}
     expected_after = {}
     for rid, (wallet, style, activity, cars_owned, location_id) in expected_before.items():
@@ -201,9 +206,12 @@ try:
           and after[rig_id]["location_id"] == 100 and int(after[rig_id]["model"]) == 47
           and after[rig_id]["model_name"] == "Nissan Sentra SE-R",
           f"bot {rig_id} chooses and buys a $7,000 Nissan Sentra SE-R from its $7,450 post-payout wallet, leaving $450 (too little for Newburge): {after[rig_id]['wallet']} cars={after[rig_id]['cars_owned']} model={after[rig_id]['model_name']} home={after[rig_id]['location_id']}")
-    check(after[5003]["location_id"] == 100 and after[5003]["wallet"] == cycle_results[5003]["prize"]
-          and 0 < cycle_results[5003]["prize"] < 500,
-          f"rookie 5003 starts at $0, earns its cycle-1 bracket prize ({cycle_results[5003]['name']}, {cycle_results[5003]['rounds_won']} wins, ${cycle_results[5003]['prize']}) and stays in Toreno under $500: home={after[5003]['location_id']}")
+    small_id = next(rid for rid in sorted(expected_before)
+                    if rid != rig_id and expected_before[rid][2] == "tournament"
+                    and 0 < cycle_results[rid]["prize"] < 500 and after[rid]["location_id"] == 100)
+    check(after[small_id]["location_id"] == 100 and after[small_id]["wallet"] == cycle_results[small_id]["prize"]
+          and 0 < cycle_results[small_id]["prize"] < 500,
+          f"rookie {small_id} starts at $0, earns its cycle-1 bracket prize ({cycle_results[small_id]['name']}, {cycle_results[small_id]['rounds_won']} wins, ${cycle_results[small_id]['prize']}) and stays in Toreno under $500: home={after[small_id]['location_id']}")
     check(after[5004]["location_id"] == 200 and after[5004]["wallet"] == expected_after[5004][0]
           and 1000 <= after[5004]["wallet"] <= 1700,
           f"rigged 5004 pays the $500 Newburge move-in from its post-payout wallet: {after[5004]['wallet']} home={after[5004]['location_id']} activity={after[5004]['activity']}")
@@ -235,7 +243,7 @@ try:
           and snap_cycle["totals"]["profit_total"] == snap_cycle["totals"]["ledger_profit_total"]
           and snap_cycle["totals"]["homes_bought"] == homes_expected
           and all(v["wins"] == 0 and v["losses"] == 0 for v in snap_cycle["racers"]),
-          f"cycle 1 ledger balances for all 39 bots and books {homes_expected} Newburge purchases: {[v['name'] for v in snap_cycle['racers'] if v['profit'] != v['ledger_profit']]}")
+          f"cycle 1 ledger balances for all 100 bots and books {homes_expected} Newburge purchases: {[v['name'] for v in snap_cycle['racers'] if v['profit'] != v['ledger_profit']]}")
 
     # Pink slips settle bot garage counts in the sim too.
     with sim2.lock:
@@ -256,14 +264,14 @@ try:
 
     # --reset ignores the existing save and replaces it with fresh placeholder values.
     sim3 = playersim.PlayerSim(save_path=sim_file, reset=True, now_fn=lambda: clock[0])
-    resett = [sim3.player(rid) for rid in range(5001, 5040)]
-    check(not sim3.loaded_from_save and sim3.economy_cycle == 0
+    resett = [sim3.player(rid) for rid in range(5001, 5101)]
+    check(not sim3.loaded_from_save and sim3.economy_cycle == 0 and len(resett) == 100
           and sim3.player(5004)["wallet"] == 0 and sim3.player(5004)["cars_owned"] == 1
           and sim3.player(5003)["wallet"] == 0 and sim3.player(5004)["sc"] == 0
           and all(p["activity"] in ("tournament", "team_race") for p in resett)
           and all(p["in_lobby"] is False for p in resett)
           and sum(1 for p in resett if p["activity"] == "team_race") == len(sim3.team_race["racer_ids"]),
-          "PlayerSim(reset=True) ignores the save and writes fresh rookie state ($0, 0 SC, one car, tournament or team-race cycles, empty lobby)")
+          "PlayerSim(reset=True) ignores the save and writes fresh 100-bot rookie state ($0, 0 SC, one car, tournament or team-race cycles, empty lobby)")
     saved4 = json.loads(sim_file.read_text(encoding="utf-8"))
     check(saved4["economy_cycle"] == 0
           and next(r for r in saved4["config"]["racers"] if r["id"] == 5004)["wallet"] == 0,
@@ -279,10 +287,10 @@ try:
             check(False, f"invalid racer {key}={value!r} should be rejected")
         except ValueError:
             pass
-    check(len(sim3.racers) == 39 and sim3.racers[0]["name"] == "TurboTrent",
+    check(len(sim3.racers) == 100 and sim3.racers[0]["name"] == "TurboTrent",
           "rejected sim config leaves the roster untouched")
 
-    # A pre-existing 31-racer save (without the 8 new Strip regulars or their
+    # A pre-existing 31-racer save (without the 69 extra Strip bots or their
     # tournament flag) gains the new bots on auto-load while keeping saved wallets/SC/cycle.
     merged_file = tmp / "playersim_old31.json"
     old_save = copy.deepcopy(saved1)
@@ -298,20 +306,22 @@ try:
     merged_file.write_text(json.dumps(old_save), encoding="utf-8")
     clock_m = [5_000_000.0]
     merged = playersim.PlayerSim(save_path=merged_file, now_fn=lambda: clock_m[0])
-    check(merged.loaded_from_save and len(merged.racers) == 39
+    check(merged.loaded_from_save and len(merged.racers) == 100
           and merged.summary(advance=False)["tournament_racers"] == 31
           and merged.economy_cycle == 6 and merged.bot_race_seq == 42
           and merged.player(5004)["wallet"] == 1700 and merged.player(5004)["sc"] == pete_saved["sc"]
           and merged.player(5004)["tournament"] is True
           and all(merged.player(rid) is not None and merged.player(rid)["tournament"] is False
-                  for rid in range(5032, 5040))
+                  for rid in range(5032, 5101))
           and merged.player(5032)["name"] == "RevvinRhett" and merged.player(5032)["wallet"] == 0
-          and merged.player(5033)["wallet"] == 0 and merged.player(5037)["sc"] == 0,
-          f"old 31-racer save auto-loads and gains the 8 extra Strip regular slots with rookie defaults ($0, 0 SC) while keeping saved wallets/SC/cycle/seq: racers={len(merged.racers)} cycle={merged.economy_cycle} seq={merged.bot_race_seq} 5004 wallet={merged.player(5004)['wallet']}")
+          and merged.player(5033)["wallet"] == 0 and merged.player(5037)["sc"] == 0
+          and merged.player(5100)["wallet"] == 0,
+          f"old 31-racer save auto-loads and gains the 69 extra Strip bot slots with rookie defaults ($0, 0 SC) while keeping saved wallets/SC/cycle/seq: racers={len(merged.racers)} cycle={merged.economy_cycle} seq={merged.bot_race_seq} 5004 wallet={merged.player(5004)['wallet']}")
     merged_saved = json.loads(merged_file.read_text(encoding="utf-8"))
-    check(len(merged_saved["config"]["racers"]) == 39
-          and any(int(r["id"]) == 5039 and r.get("tournament") is False for r in merged_saved["config"]["racers"]),
-          "migrated save is rewritten with all 39 racers and their tournament flags")
+    check(len(merged_saved["config"]["racers"]) == 100
+          and any(int(r["id"]) == 5039 and r.get("tournament") is False for r in merged_saved["config"]["racers"])
+          and any(int(r["id"]) == 5100 and r.get("tournament") is False for r in merged_saved["config"]["racers"]),
+          "migrated save is rewritten with all 100 racers and their tournament flags")
     check(all((int(r["id"]), r.get("plate_id"), r.get("plate_num")) in
               {(rid, pid, pn) for rid, (pid, pn) in old_plates.items()} or int(r["id"]) >= 5032
               for r in merged_saved["config"]["racers"] if int(r["id"]) <= 5031)

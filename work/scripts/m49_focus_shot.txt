@@ -1,0 +1,4 @@
+# Milestone 49: bring the game window forward and capture the Rivals Strip room
+movec 400 40 fg
+wait 500
+shotc work/captures/m49_room_now.png

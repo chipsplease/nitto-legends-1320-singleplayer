@@ -1,0 +1,20 @@
+clickc 480 430
+wait 800
+clickc 505 301
+wait 1500
+clickc 485 390
+wait 800
+clickc 505 301
+wait 1800
+clickc 555 200
+wait 1000
+clickc 545 457
+wait 1200
+shotc work/captures/m52_23_pink_confirm.png
+clickc 505 301
+wait 450
+shotc work/captures/m52_24_rrq_a.png
+wait 800
+shotc work/captures/m52_25_rrq_b.png
+wait 2500
+shotc work/captures/m52_26_rrq_c.png

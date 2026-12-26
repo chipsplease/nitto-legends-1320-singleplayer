@@ -54,15 +54,32 @@ base = f"http://127.0.0.1:{port}"
 sim_engine = srv.sim
 # Pin the test to cycle 4 and fund the Strip regulars (test rig: $1,000 each) because
 # rookies start at $0 and only enter the Rivals lobby when they can cover their stake.
-# With wallets funded, the cycle-4 style roll yields the 9-bot lobby: 5001 TurboTrent,
-# 5004 NitroNora, 5006 RevRosa, 5007 BurnoutBeau, 5032 RevvinRhett, 5033 BurnoutBrody,
-# 5035 PitLanePia, 5037 RedeyeRico, 5039 FlagDropFinn. The other seven Strip regulars
-# (5002, 5003, 5005, 5008, 5034, 5036, 5038) are in Amateur tournaments this cycle.
+# With wallets funded, the cycle-4 plan fills the 20-bot lobby (the 80 other bots are
+# in Amateur tournaments this cycle).
 with sim_engine.lock:
     for rid in economy.STRIP_REGULAR_IDS:
         sim_engine.by_id[rid]["wallet"] = 1000
 sim_engine.economy_cycle = 3
+sim_engine._plan_activity_locked()     # pin the 20-bot cycle-4 lobby plan
 sim_engine.bot_race_at = time.time() + 36000.0
+
+SPECTATOR_RIG = (5001, 5004, 5006)
+LOBBY20 = [int(p["id"]) for p in sim_engine.rivals_players()]
+QUEUE_RIG = [rid for rid in LOBBY20 if rid not in SPECTATOR_RIG][:sim_engine._rivals_queue_target(len(LOBBY20))]
+
+
+def rig_spectators() -> None:
+    """Milestone 49 test rig: the bots challenged below (5001 TurboTrent, 5004 NitroNora,
+    5006 RevRosa) sit as idle spectators. The 6 queued bots are booked into pending bot
+    races and, under the new queue rule, decline a human challenge while queued or racing.
+    After a human race the challenged spectator joins the queue and the oldest free queued
+    bot steps out, so each challenge block resets the lobby split here."""
+    with sim_engine.lock:
+        sim_engine.rivals_queue_cycle = int(sim_engine.economy_cycle) + 1
+        sim_engine.rivals_queue_ids = list(QUEUE_RIG)
+        sim_engine.rivals_racing = {}
+        sim_engine._invalidate_rivals_bookings_locked()
+        sim_engine.bot_race_at = time.time() + 36000.0
 
 
 def set_bot_sc(rid: int, sc: int) -> None:
@@ -101,6 +118,7 @@ def bot_garage(rid: int) -> list[dict]:
 
 
 def fresh_game(*, money: int = 25000, two_cars: bool = True) -> server.GameState:
+    rig_spectators()
     g = server.GameState(sim=server.HttpPlayerSimClient(base, timeout=2.0))
     g.money = money
     g.points = 100
@@ -205,17 +223,14 @@ try:
     us = ET.fromstring(users_xml) if users_xml else ET.Element("empty")
     names = [u.attrib.get("un") for u in list(us)]
     ids = [u.attrib.get("i") for u in list(us)]
-    check(len(us) == 10 and "Tester" in names and "TurboTrent" in names and "NitroNora" in names
-          and "RevRosa" in names and "BurnoutBeau" in names
-          and "RevvinRhett" in names and "BurnoutBrody" in names and "PitLanePia" in names
-          and "RedeyeRico" in names and "FlagDropFinn" in names
-          and "ClutchCody" not in names and "RedlineRhea" not in names and "BlazinBella" not in names
-          and "SixSpeedSyd" not in names and "DriftDella" not in names and "LugnutLena" not in names
-          and "DriftDuke" not in names
+    lobby_names = {str(sim_engine.by_id[rid]["name"]) for rid in LOBBY20}
+    check(len(LOBBY20) == 20 and len(us) == 21 and set(names) == lobby_names | {"Tester"}
+          and "Tester" in names and "TurboTrent" in names and "NitroNora" in names and "RevRosa" in names
           and ids[0] == "1" and us[0].attrib.get("ti") == "0"
-          and all(u.attrib.get("ti") in {"2", "4", "9", "10", "11", "12"} for u in list(us)[1:])
-          and all(u.attrib.get("ms") == "0" for u in list(us)),
-          f"lobby user list includes Tester (individual ti=0) + all 9 cycle-4 head-to-head rookie bots with their real in-game team ids: {len(us)} names={names} ti={[u.attrib.get('ti') for u in list(us)]}")
+          and all(u.attrib.get("ti") in {"2", "4", "9", "10", "11", "12", "13", "14", "15", "16"} for u in list(us)[1:])
+          and us[0].attrib.get("ms") == "0"
+          and all(u.attrib.get("ms") == "1" for u in list(us)[1:]),
+          f"lobby user list includes Tester (individual ti=0, non-member ms=0) + all 20 cycle-4 head-to-head rookie bots (members by default, ms=1) with their real in-game team ids: {len(us)} names={names} ti={[u.attrib.get('ti') for u in list(us)]} ms={[u.attrib.get('ms') for u in list(us)]}")
     check(lr is not None and str(lr["d"]).startswith("<queue") and str(lr["d"]).endswith("</queue>")
           and "Rivals Strip Locals" not in users_xml,
           f"GR queue starts empty and the Locals team is gone: {lr}")
@@ -333,11 +348,22 @@ try:
     c_hold.accept_challenge(c_hold.pending); c_hold.close_timers()
     c_hold.on_command("RIVRT", ["RIVRT", "0.5", ""]); c_hold.on_command("RD", ["RD", "12.800", "90.00"])
     held_after_rw = c_hold._human_race_pending() and c_hold.pending is None
+    # Milestone 49: NitroNora just raced the human and joined the race queue, so it is
+    # booked for a bot race now and declines an immediate rematch until that race is done.
+    sink_hold.clear()
     c_hold.on_command("RRQ", ["RRQ", "2", "5004", "90004", "0", "-1"])
+    declined = msg(sink_hold, "RRQ")
+    check(held_after_rw and declined is not None and str(declined.get("s")) == "-1" and c_hold.pending is None
+          and c_hold._human_race_pending(),
+          f"the bot that just raced the human is now queued for its own race and declines a rematch until it finishes: {declined}")
+    # A still-idle spectator accepts during the result hold, clears it and owns the room.
+    sink_hold.clear()
+    c_hold.on_command("RRQ", ["RRQ", "2", "5001", "90001", "0", "-1"])
     retry = msg(sink_hold, "RRQ")
-    check(held_after_rw and retry is not None and str(retry.get("s")) == "0"
-          and c_hold.pending is not None and c_hold.human_result_until == 0.0,
-          f"an accepted rematch during the human result hold clears the hold and owns the room: {retry}")
+    check(retry is not None and str(retry.get("s")) == "0"
+          and c_hold.pending is not None and c_hold.pending["bot"]["id"] == 5001
+          and c_hold.human_result_until == 0.0,
+          f"an idle spectator accepts during the human result hold, clears it and owns the room: {retry}")
     c_hold.close()
 
     # -------------------------------------- opponent creep into pre-stage / stage
@@ -460,13 +486,26 @@ try:
     check(abs(bet_swing["player_delta"]) > abs(sc_shot["player_delta"])
           and wager_stakes == sorted(wager_stakes) and len(set(wager_stakes)) == 4,
           f"wager multiplier raises the SC stake (Novice 850 vs 860: friendly/$100/$999/pinks = {wager_stakes}; Noob $999 = {bet_swing['stake']})")
-    check([rivals.streetcred.level_name(v) for v in (0, 99, 100, 999, 1000, 1999, 2000, 4999, 5000, 9999, 10000)]
+    check([rivals.streetcred.level_name(v) for v in (0, 99, 100, 999, 1000, 1999, 2000, 2999, 3000, 9999, 10000)]
           == ["Noob", "Noob", "Novice", "Novice", "Rookie", "Rookie", "Pro", "Pro", "Champion", "Champion", "Legend"],
-          "SC level ladder: Noob <100, Novice <1000, Rookie <2000, Pro <5000, Champion <10000, Legend 10000+")
+          "SC level ladder: Noob <100, Novice <1000, Rookie <2000, Pro <3000, Champion 3000-9999, Legend 10000+")
     lx = fresh_game().login_xml()
     check('<sclevels id="sclevels">' in lx and 'id="Noob" sc="100"' in lx and 'id="Legend" sc="999999999"' in lx
-          and 'id="Stage 1" sc="6250"' in lx and "Rookie' sc='0'" not in lx,
-          "login XML carries the real sclevels ladder/stages instead of the placeholder Rookie node")
+          and '<level id="Pro" sc="3000"' in lx and '<level id="Champion" sc="10000"' in lx
+          and '<stage id="Stage 1" sc="4750"/>' in lx and "Rookie' sc='0'" not in lx,
+          "login XML carries the corrected sclevels ladder (Pro at 3,000, Champion 3,000-9,999 with Stage 1 at 4,750) instead of the placeholder Rookie node")
+    # High-stakes SC gate (pure rule): pink slips or a bet over $999 need 5,000 SC on both sides.
+    gate_cases = [
+        ((-1, 0, 6000), -18), ((-1, 4999, 6000), -18), ((-1, 5000, 4999), -20), ((-1, 5000, 5000), 0),
+        ((999, 0, 0), 0), ((999.0, 4999, 4999), 0), ((1000, 0, 6000), -22), ((1000, 4999, 6000), -22),
+        ((1000, 5000, 4999), -24), ((1000, 5000, 5000), 0), ((0, 0, 0), 0), ((50, 10, 20), 0),
+    ]
+    check(all(rivals.streetcred.stake_gate(b, a, c) == code for (b, a, c), code in gate_cases)
+          and rivals.streetcred.HIGH_STAKES_MIN_SC == 5000 and rivals.streetcred.BIG_BET_LIMIT == 999,
+          "stake_gate: pink slips -> -18/-20 under 5,000 SC; bets over $999 -> -22/-24 under 5,000 SC; $999 and below always pass")
+    check(rivals.streetcred.sc_deltas(2000, 2999, True, bet=0, crowd=0)["k"] == 32.0
+          and rivals.streetcred.sc_deltas(3000, 3000, True, bet=0, crowd=0)["k"] == 48.0,
+          "Pro K=32 ends at 3,000 SC; Champion K=48 starts at 3,000 SC")
 
     # Live protocol: RRA carries both pre-race SC values; RW c1/c2 moves SC and the bot's stored SC.
     g = fresh_game()
@@ -483,10 +522,11 @@ try:
     c.on_command("RD", ["RD", "12.800", "90.00"])
     rw = msg(sink, "RW")
     rx = str(rw["d"]) if rw else ""
-    check(rw is not None and 'wid="1"' in rx and 'c1="-1"' in rx and 'c2="1"' in rx
-          and g.sc == 3 and bot_sc(5004) == 33,
-          f"human Noob 2 beats Noob 34: RW c1=-1 bot, c2=+1 human; g.sc=3, bot.sc=33: {rx}")
-    check(any("h_delta 1" in line and "2 -> 3" in line for line in logs), f"SC change logged: {logs[-2:]}")
+    exp_noob = rivals.streetcred.sc_deltas(2, 34, True, bet=0, crowd=19)
+    check(rw is not None and 'wid="1"' in rx and f'c1="{exp_noob["opponent_delta"]}"' in rx and f'c2="{exp_noob["player_delta"]}"' in rx
+          and g.sc == exp_noob["player_after"] and bot_sc(5004) == exp_noob["opponent_after"],
+          f"human Noob 2 beats Noob 34: RW c1=-2 bot, c2=+2 human (crowd 19); g.sc=4, bot.sc=32: {rx}")
+    check(any(f"h_delta {exp_noob['player_delta']}" in line and "2 -> 4" in line for line in logs), f"SC change logged: {logs[-2:]}")
     c.close()
 
     # Underdog win vs Pro bot pays 23 and updates both ratings; a favorite loss costs 23.
@@ -500,13 +540,14 @@ try:
     c2.on_command("RIVRT", ["RIVRT", "0.5", ""]); c2.on_command("RD", ["RD", "12.800", "90.00"])
     rw2 = msg(sink2, "RW")
     rx2 = str(rw2["d"]) if rw2 else ""
-    # With nine lobby bots the room crowd is 8 (1 human + 9 bots - 2 racers):
-    # Novice 850 upsetting Pro 2140 is +23/-23.
-    exp_live_sc = int(rivals.streetcred.sc_deltas(850, 2140, True, bet=0, crowd=8)["player_delta"])
-    check(exp_live_sc == 23, f"live-crowd (8) upset stake expected 23: {exp_live_sc}")
-    check('c1="-23"' in rx2 and 'c2="23"' in rx2 and g2.sc == 873 and bot_sc(5004) == 2117,
-          f"Novice 850 upset over Pro 2140: RW c2=+23/c1=-23, g.sc=873, bot.sc=2117: {rx2}")
+    # With twenty lobby bots the room crowd is 19 (1 human + 20 bots - 2 racers):
+    # Novice 850 upsetting Pro 2140 is +28/-28.
+    exp_live_sc = int(rivals.streetcred.sc_deltas(850, 2140, True, bet=0, crowd=19)["player_delta"])
+    check(exp_live_sc == 28, f"live-crowd (19) upset stake expected 28: {exp_live_sc}")
+    check('c1="-28"' in rx2 and 'c2="28"' in rx2 and g2.sc == 878 and bot_sc(5004) == 2112,
+          f"Novice 850 upset over Pro 2140: RW c2=+28/c1=-28, g.sc=878, bot.sc=2112: {rx2}")
     sink2.clear()
+    rig_spectators()   # fresh lobby split: NitroNora is an idle spectator again for this rematch
     g2.sc = 2140
     set_bot_sc(5004, 850)
     c2.on_command("RRQ", ["RRQ", "2", "5004", "90004", "0", "-1"])
@@ -517,8 +558,8 @@ try:
     c2.on_command("RIVRT", ["RIVRT", "0.5", ""]); c2.on_command("RD", ["RD", "17.000", "70.00"])
     rw2b = msg(sink2, "RW")
     rx2b = str(rw2b["d"]) if rw2b else ""
-    check('c1="23"' in rx2b and 'c2="-23"' in rx2b and g2.sc == 2117 and bot_sc(5004) == 873,
-          f"Pro 2140 losing to Novice 850 pays -23/c1=+23: g.sc={g2.sc} bot.sc={bot_sc(5004)} {rx2b}")
+    check('c1="28"' in rx2b and 'c2="-28"' in rx2b and g2.sc == 2112 and bot_sc(5004) == 878,
+          f"Pro 2140 losing to Novice 850 pays -28/c1=+28: g.sc={g2.sc} bot.sc={bot_sc(5004)} {rx2b}")
     c2.close()
 
     # Money bet raises the Noob stake: 2 vs 34, $999 win -> +2/-2.
@@ -556,6 +597,7 @@ try:
           f"winning $100 heads-up adds $100 on server and in RW m2, and debits the bot wallet: money={g.money} wallet={wallet_before}->{bot_wallet(5004)} {rw and rw['d']}")
 
     sink.clear()
+    rig_spectators()   # fresh lobby split: NitroNora is an idle spectator again for the second race
     c.on_command("RRQ", ["RRQ", "2", "5004", "90004", "50", "-1"])
     c.accept_challenge(c.pending); c.close_timers()
     c.on_command("RIVRT", ["RIVRT", "0.5", ""])
@@ -589,6 +631,7 @@ try:
           f"bracket win on corrected total (0.2 vs 1.044) pays $50: money={g.money} {rw and rw['d']}")
     # Losing bracket: dial-in 15.5, RT .810, ET 15.850 -> total 1.160 vs TurboTrent 1.044 (0.883 + 0.161).
     sink.clear()
+    rig_spectators()   # fresh lobby split: TurboTrent is an idle spectator again for the second bracket race
     c.on_command("RRQ", ["RRQ", "2", "5001", "90001", "50", "15.5"])
     c.accept_challenge(c.pending); c.close_timers()
     c.on_command("RIVRT", ["RIVRT", "0.810", ""])
@@ -612,12 +655,14 @@ try:
 
     set_bot_cars(5004, 2)
     g = fresh_game(money=25000, two_cars=True)
+    g.sc = 5000                  # 5,000 SC needed for pink slips on both sides (Milestone 52)
+    set_bot_sc(5004, 5200)
     start_cars = [c.i for c in g.cars]
     c, sink, _ = make_client(g)
     c.on_command("JRC", ["JRC", "5", "1", "", "0"])
     c.on_command("RRQ", ["RRQ", "2", "5004", "90004", "-1", "-1"])
     check(c.pending is not None and c.pending["bet"] == -1 and c.pending["mode"] == "heads_up",
-          "pink-slip challenge records bet -1 heads-up when the bot owns two cars")
+          "pink-slip challenge records bet -1 heads-up when the bot owns two cars and both racers have 5,000+ SC")
     bot_model = int(c.pending["bot"]["model"])
     c.accept_challenge(c.pending); c.close_timers()
     c.on_command("RIVRT", ["RIVRT", "0.5", ""])
@@ -629,12 +674,14 @@ try:
           f"pink-slip win adds a copy of NitroNora's starter car (model {bot_model}) to the garage and leaves the bot with one car: {[(c.i, c.model) for c in g.cars]} bot_cars={bot_cars(5004)}")
     # The bot is down to one car again, so it refuses the next pink-slip challenge even though the human has three.
     sink.clear()
+    rig_spectators()   # fresh lobby split: NitroNora is an idle spectator again for this challenge
     c.on_command("RRQ", ["RRQ", "2", "5004", "90004", "-1", "-1"])
     check(str((msg(sink, "RRQ") or {}).get("s")) == "-4" and c.pending is None,
           "bot back at one car refuses pink slips -> RRQ -4")
     # Give it a second car again, then lose the tC (car #2) for pink slips. Human rt .5 + et 17.0 = 17.5 loses to NitroNora 16.527.
     set_bot_cars(5004, 2)
     sink.clear()
+    rig_spectators()
     c.on_command("RRQ", ["RRQ", "2", "5004", "90004", "-1", "-1"])
     check(c.pending is not None, "second pink-slip challenge created")
     c.accept_challenge(c.pending); c.close_timers()
@@ -653,6 +700,52 @@ try:
           f"the bot that wins a pink-slip race gets the human's actual car (model 13 tC, E0E0E0) as a spare in its garage: {pete_garage}")
     c.close()
     set_bot_cars(5004, 1)
+    set_bot_sc(5004, 2140)
+
+    # --------------------------------------------------- 5,000 SC high-stakes gate (Milestone 52)
+    # Server owner rule: pink slips or a money bet over $999 need 5,000 SC on BOTH sides,
+    # human and simulated player alike. Exactly $999 stays open at any SC.
+    set_bot_cars(5004, 2)
+    set_bot_sc(5004, 6000)
+    set_bot_wallet(5004, 2000)   # the simulated opponent can cover a $1,000 bet in this rig
+    g_hi = fresh_game(money=25000, two_cars=True)
+    g_hi.sc = 4999
+    c_hi, sink_hi, _ = make_client(g_hi)
+    c_hi.on_command("JRC", ["JRC", "5", "1", "", "0"])
+    c_hi.on_command("RRQ", ["RRQ", "2", "5004", "90004", "-1", "-1"])
+    check(str((msg(sink_hi, "RRQ") or {}).get("s")) == "-18" and c_hi.pending is None,
+          "pink slips with the human under 5,000 SC -> RRQ -18 (More Street Credit), even with two cars on both sides")
+    sink_hi.clear()
+    g_hi.sc = 5000
+    set_bot_sc(5004, 4999)
+    c_hi.on_command("RRQ", ["RRQ", "2", "5004", "90004", "-1", "-1"])
+    check(str((msg(sink_hi, "RRQ") or {}).get("s")) == "-20" and c_hi.pending is None,
+          "pink slips with a 5,000 SC human but a simulated opponent under 5,000 SC -> RRQ -20 (opponent needs 5,000 SC)")
+    sink_hi.clear()
+    g_hi.sc = 0
+    set_bot_sc(5004, 6000)
+    c_hi.on_command("RRQ", ["RRQ", "2", "5004", "90004", "1000", "-1"])
+    rrq_hi = msg(sink_hi, "RRQ")
+    check(str((rrq_hi or {}).get("s")) == "-22" and c_hi.pending is None,
+          f"$1,000 bet with the human under 5,000 SC -> RRQ -22 (More Street Credit: Maximum bet $999): {rrq_hi}")
+    sink_hi.clear()
+    g_hi.sc = 5000
+    set_bot_sc(5004, 4999)
+    c_hi.on_command("RRQ", ["RRQ", "2", "5004", "90004", "1000", "-1"])
+    rrq_hi = msg(sink_hi, "RRQ")
+    check(str((rrq_hi or {}).get("s")) == "-24" and c_hi.pending is None,
+          f"$1,000 bet with a 5,000 SC human but a simulated opponent under 5,000 SC -> RRQ -24 (opponent needs 5,000 SC to bet over $999): {rrq_hi}")
+    sink_hi.clear()
+    set_bot_sc(5004, 5000)
+    c_hi.on_command("RRQ", ["RRQ", "2", "5004", "90004", "1000", "-1"])
+    rrq_hi = msg(sink_hi, "RRQ")
+    check(str((rrq_hi or {}).get("s")) == "0" and c_hi.pending is not None
+          and float(c_hi.pending["bet"]) == 1000.0,
+          f"$1,000 bet accepted once both the human and the simulated opponent have 5,000 SC: {rrq_hi} pending={bool(c_hi.pending)}")
+    c_hi.close()
+    set_bot_cars(5004, 1)
+    set_bot_sc(5004, 2140)
+    set_bot_wallet(5004, 1000)
 
     # --------------------------------------------------- bot wallet affordability
     g_w = fresh_game(money=5000, two_cars=False)

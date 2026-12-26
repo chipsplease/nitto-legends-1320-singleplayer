@@ -1,0 +1,6 @@
+clickc 540 384
+wait 1100
+shotc work/captures/m52_35_sel_boost.png
+clickc 505 301
+wait 1600
+shotc work/captures/m52_36_step_car.png

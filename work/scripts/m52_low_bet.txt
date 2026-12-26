@@ -1,0 +1,8 @@
+clickc 408 405
+wait 500
+type 1500
+wait 800
+shotc work/captures/m52_09_typed.png
+clickc 397 457
+wait 1100
+shotc work/captures/m52_10_low_money_alert.png

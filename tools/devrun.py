@@ -3,7 +3,7 @@
   python nitto1320/tools/devrun.py start                     # resume save, or fresh Tester at $0
   python nitto1320/tools/devrun.py start --scenario work/scenarios/diamond.json  # reset save from scenario
   python nitto1320/tools/devrun.py reset-save                # wipe save slot and start fresh
-  python nitto1320/tools/devrun.py fresh-bots [--seed X]     # wipe all bots, add 39 new rookie bots, keep accounts
+  python nitto1320/tools/devrun.py fresh-bots [--seed X]     # wipe all bots, add 100 new rookie bots, keep accounts
   python nitto1320/tools/devrun.py run work/scripts/diamond_showroom.txt
   python nitto1320/tools/devrun.py dashboard                 # start the live web dashboard (port 8770) and open it
   python nitto1320/tools/devrun.py stop
@@ -314,7 +314,7 @@ def archive_bot_save(label: str = "wipe") -> Path | None:
 def cmd_fresh_bots(args: argparse.Namespace) -> None:
     """Wipe the simulated racers: archive the old bot save, write a new rookie roster, restart.
 
-    All 39 bots are replaced by new rookies (sim/roster.py): $0 wallet, 0 SC, Toreno,
+    All 100 bots are replaced by new balanced rookies (sim/roster.py): $0 wallet, 0 SC, Toreno,
     one random starter car, and every bot opens in an Amateur tournament. The human
     account save (accounts.json) is kept, so Tester resumes unchanged.
     """
@@ -373,7 +373,7 @@ def main(argv: list[str] | None = None) -> None:
     p_reset.add_argument("--sim-port", type=int, default=SIM_PORT,
                          help=f"localhost port for the separate player simulation server (default {SIM_PORT})")
     p_bots = sub.add_parser("fresh-bots", aliases=["new-bots", "wipe-bots"],
-                            help="wipe all 39 simulated bots, add new $0 rookies with random starter cars, keep accounts")
+                            help="wipe all 100 simulated bots, add new $0 balanced rookies with starter cars, keep accounts")
     p_bots.add_argument("--seed", default="", help="roster seed for car/colour/skill picks (default: a new timestamp seed)")
     p_bots.add_argument("--no-login", action="store_true")
     p_bots.add_argument("--sim-port", type=int, default=SIM_PORT,

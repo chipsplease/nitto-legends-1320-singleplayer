@@ -156,29 +156,35 @@ with g.sim._sim.lock:
     g.sim._sim.ledger["bots"]["5039"]["wins"] = 2
     g.sim._sim.ledger["bots"]["5039"]["losses"] = 1
 entries_g = g._viewer_entries(acc)
-check(len(entries_g) == 41 and {e["id"] for e in entries_g} >= {"1", "2", "5001", "5039"}
+check(len(entries_g) == 102 and {e["id"] for e in entries_g} >= {"1", "2", "5001", "5039", "5100"}
       and next(e for e in entries_g if e["id"] == "5001")["name"] == "TurboTrent"
       and next(e for e in entries_g if e["id"] == "2")["name"] == "ViewerTester",
-      f"Viewer directory merges 39 simulated players and 2 real local accounts: {len(entries_g)} entries")
+      f"Viewer directory merges 100 simulated players and 2 real local accounts: {len(entries_g)} entries")
 by_name = [e["name"] for e in entries_g]
 check(by_name == sorted(by_name, key=str.lower), "Viewer directory is sorted by racer name")
 
 reply = g.handle_http("racersearch", {"st": [""], "pn": ["1"]}, accounts=acc)
 check(prop(reply, "s") == "1", "racersearch replies s=1")
 root = ET.fromstring(grab_d(reply))
-check(root.tag == "racers" and root.attrib == {"c": "41", "p": "1"} and len(list(root)) == 20,
-      f"empty search page 1 lists all 41 racers, 20 rows: {root.attrib}")
+check(root.tag == "racers" and root.attrib == {"c": "102", "p": "1"} and len(list(root)) == 20,
+      f"empty search page 1 lists all 102 racers, 20 rows: {root.attrib}")
 reply = g.handle_http("racersearch", {"st": [""], "pn": ["3"]}, accounts=acc)
 root = ET.fromstring(grab_d(reply))
-check(root.attrib == {"c": "41", "p": "3"} and len(list(root)) == 1,
-      "empty search page 3 returns the 41st racer")
+check(root.attrib == {"c": "102", "p": "3"} and len(list(root)) == 20 and root[0].attrib["u"] == entries_g[40]["name"],
+      "empty search page 3 returns rows 41-60")
+reply = g.handle_http("racersearch", {"st": [""], "pn": ["6"]}, accounts=acc)
+root = ET.fromstring(grab_d(reply))
+check(root.attrib == {"c": "102", "p": "6"} and len(list(root)) == 2 and root[-1].attrib["u"] == entries_g[-1]["name"],
+      "empty search page 6 returns the last two racers")
 reply = g.handle_http("racersearch", {"st": ["pia"], "pn": ["1"]}, accounts=acc)
 root = ET.fromstring(grab_d(reply))
 check(root.attrib["c"] == "1" and root[0].attrib["i"] == "5035" and root[0].attrib["u"] == "PitLanePia",
       f"searching 'pia' finds simulated player PitLanePia: {ET.tostring(root, encoding='unicode')}")
 reply = g.handle_http("racersearch", {"st": ["TURBO"], "pn": ["1"]}, accounts=acc)
 root = ET.fromstring(grab_d(reply))
-check(root.attrib["c"] == "1" and root[0].attrib["u"] == "TurboTrent", "search is case-insensitive")
+turbo_matches = {name for name in by_name if "turbo" in name.lower()}
+check(root.attrib["c"] == str(len(turbo_matches)) and {c.attrib["u"] for c in root} == turbo_matches
+      and "TurboTrent" in turbo_matches, f"search is case-insensitive: {sorted(turbo_matches)}")
 reply = g.handle_http("racersearch", {"st": ["ViewerTester"], "pn": ["1"]}, accounts=acc)
 root = ET.fromstring(grab_d(reply))
 check(root.attrib["c"] == "1" and root[0].attrib["i"] == "2" and root[0].attrib["u"] == "ViewerTester",
@@ -195,9 +201,10 @@ check(prop(reply, "s") == "1" and root.tag == "racers" and "p" not in root.attri
       f"racersearchnopage returns matching <r> rows without paging: {root.attrib}")
 reply = g.handle_http("teamsearch", {"st": [""], "pn": ["1"]}, accounts=acc)
 root = ET.fromstring(grab_d(reply))
-check(prop(reply, "s") == "1" and root.tag == "teams" and root.attrib["c"] == "6"
-      and {c.attrib["n"] for c in root} >= {"Pure Insanity", "Bloody Duckies", "Neon Ronin"},
-      f"teamsearch lists the six simulated teams (Milestone 31): {root.attrib}")
+check(prop(reply, "s") == "1" and root.tag == "teams" and root.attrib["c"] == "10"
+      and {c.attrib["n"] for c in root} >= {"Pure Insanity", "Bloody Duckies", "Neon Ronin",
+                                            "Eastside Echo", "Carbon Dawn", "Violet Vipers", "Torque Theory"},
+      f"teamsearch lists the ten seeded simulated teams (six original + four Milestone 51 teams): {root.attrib}")
 reply = g.handle_http("teamsearch", {"st": ["duck"], "pn": ["1"]}, accounts=acc)
 root = ET.fromstring(grab_d(reply))
 check(root.attrib["c"] == "1" and root[0].attrib == {"i": "9", "n": "Bloody Duckies"},
@@ -279,15 +286,16 @@ with g.sim._sim.lock:
         {"slot": 1, "model": 1, "color": "1565C0"},
         {"slot": 2, "model": 44, "color": "F9A825"},
     ]
+    cur_model, cur_name, cur_color = int(multi["model"]), str(multi["model_name"]), str(multi["color"])
 reply = g.handle_http("getallotherusercars", {"tid": ["5004"]}, accounts=acc)
 root = ET.fromstring(grab_d(reply))
 cars = root.findall("car")
 check(prop(reply, "s") == "1" and root.attrib == {"i": "5004", "dc": "90004"}
       and len(cars) == 3
       and [int(c.attrib["i"]) for c in cars] == [90004, 90000 + 5004 + 2000, 90000 + 5004 + 1000]
-      and [int(c.attrib["ci"]) for c in cars] == [13, 44, 1]
-      and [c.attrib["n"] for c in cars] == ["Scion tC", "Honda Prelude VTEC", "Acura Integra GSR"]
-      and [c.attrib["c"] for c in cars] == ["C62828", "F9A825", "1565C0"]
+      and [int(c.attrib["ci"]) for c in cars] == [cur_model, 44, 1]
+      and [c.attrib["n"] for c in cars] == [cur_name, "Honda Prelude VTEC", "Acura Integra GSR"]
+      and [c.attrib["c"] for c in cars] == [cur_color, "F9A825", "1565C0"]
       and len({(c.attrib["pi"], c.attrib["pn"]) for c in cars}) == 1,
       f"getallotherusercars returns every owned car for a simulated player's profile Garage (current first, spares newest first, unique ids, same mock plate): {[dict(c.attrib) for c in cars]}")
 # If an old/test record says it owns 2 cars but has no spare record yet, the view
@@ -298,7 +306,7 @@ with g.sim._sim.lock:
 reply = g.handle_http("getallotherusercars", {"tid": ["5004"]}, accounts=acc)
 root = ET.fromstring(grab_d(reply))
 cars = root.findall("car")
-check(prop(reply, "s") == "1" and len(cars) == 2 and int(cars[0].attrib["ci"]) == 13
+check(prop(reply, "s") == "1" and len(cars) == 2 and int(cars[0].attrib["ci"]) == cur_model
       and int(cars[1].attrib["ci"]) in (1, 13, 47) and cars[1].attrib["n"]
       and int(cars[1].attrib["i"]) != int(cars[0].attrib["i"]),
       f"cars_owned without spare records still renders a full placeholder spare in the Garage: {[dict(c.attrib) for c in cars]}")

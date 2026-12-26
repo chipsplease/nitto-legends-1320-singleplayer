@@ -140,6 +140,8 @@ def _normalise_sim_racers(sim_racers: list[dict[str, Any]] | None) -> list[dict[
             "model_name": str(r.get("model_name") or ""),
             "et": et, "engine": engine_code(system, sys_name), "acid": 0,
             "best_streak": max(0, _int(r.get("best_win_streak", 0))),
+            # Milestone 49: best streak of consecutive bracket dial-in wins (reset by any loss).
+            "best_bracket_streak": max(0, _int(r.get("best_bracket_win_streak", 0))),
         })
     return out
 
@@ -181,7 +183,7 @@ def build_boards(sim_racers: list[dict[str, Any]] | None,
             "name": str(h.get("name") or hid), "sc": _int(h.get("sc", 0)),
             "money": max(0, _int(h.get("money", 0))), "cars_owned": len(car_models),
             "car_models": car_models, "lid": _int(h.get("lid", 100), 100) or 100,
-            "et": None, "engine": "", "acid": 0, "best_streak": 0,
+            "et": None, "engine": "", "acid": 0, "best_streak": 0, "best_bracket_streak": 0,
         })
 
     def car_value(entry: dict[str, Any]) -> int:
@@ -220,12 +222,19 @@ def build_boards(sim_racers: list[dict[str, Any]] | None,
         row["rank"] = rank
     mark_top(ba_rows, "net_wealth")
 
-    # Top King of the Hill Streaks: mock H2H = best bot-vs-bot Rivals win streak.
+    # Top King of the Hill Streaks: mock H2H = best bot-vs-bot Rivals win streak
+    # (heads-up and bracket together); Bracket (Milestone 49) = best consecutive
+    # bracket dial-in win streak, reset by any loss.
     ks_h = [dict(e) for e in bots if e["best_streak"] > 0]
     ks_h.sort(key=lambda e: (-e["best_streak"], *sort_key(e)))
     for rank, row in enumerate(ks_h, start=1):
         row["rank"] = rank
     mark_top(ks_h, "best_streak")
+    ks_b = [dict(e) for e in bots if e["best_bracket_streak"] > 0]
+    ks_b.sort(key=lambda e: (-e["best_bracket_streak"], *sort_key(e)))
+    for rank, row in enumerate(ks_b, start=1):
+        row["rank"] = rank
+    mark_top(ks_b, "best_bracket_streak")
 
     # Fastest Cars: best recorded ET slip if present, otherwise current build ET.
     fc_rows = [dict(e) for e in bots if e["et"] is not None]
@@ -268,7 +277,7 @@ def build_boards(sim_racers: list[dict[str, Any]] | None,
         })
     team_rows.sort(key=lambda e: (e["name"].lower(), _int(e["id"], 0)))
     return {
-        "sc": sc_rows, "ba": ba_rows, "ks_h": ks_h, "fc": fc_rows,
+        "sc": sc_rows, "ba": ba_rows, "ks_h": ks_h, "ks_b": ks_b, "fc": fc_rows,
         "teams": team_rows,
         "car_models": car_models, "bots": len(bots), "humans": len(humans),
     }
@@ -369,7 +378,10 @@ def content_xml(boards: dict[str, Any], report: Any, period_type: Any = "All",
         parts.append("</rows></lbm>")
         return "".join(parts)
     if rep == "ks":
-        parts = ['<lbm id="ks"><g t="b"></g><g t="h">']
+        parts = ['<lbm id="ks"><g t="b">']
+        for e in boards.get("ks_b") or []:
+            parts.append(f'<r i="{xml_escape(e["id"])}" n="{xml_escape(e["name"])}" tf="{e.get("tf", "0")}" s="{int(e["best_bracket_streak"])}"/>')
+        parts.append('</g><g t="h">')
         for e in boards.get("ks_h") or []:
             parts.append(f'<r i="{xml_escape(e["id"])}" n="{xml_escape(e["name"])}" tf="{e.get("tf", "0")}" s="{int(e["best_streak"])}"/>')
         parts.append("</g></lbm>")

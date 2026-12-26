@@ -1,0 +1,2 @@
+wait 300
+shotc work/captures/m52_12_now.png

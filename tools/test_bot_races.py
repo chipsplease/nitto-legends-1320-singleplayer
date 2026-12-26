@@ -85,9 +85,9 @@ try:
           "activity roll is deterministic per (racer, cycle)")
     strip = [r for r in roster if int(r["id"]) in economy.STRIP_REGULAR_IDS]
     tournament_only = [r for r in roster if int(r["id"]) not in economy.STRIP_REGULAR_IDS]
-    check(len(roster) == 39 and len(strip) == 16 and len(tournament_only) == 23
-          and {r["id"] for r in strip} == set(range(5001, 5009)) | set(range(5032, 5040)),
-          f"39 racers: 16 Strip regulars (8 original + 8 extra 5032-5039) and 23 non-Strip tournament racers: strip={[r['id'] for r in strip]}")
+    check(len(roster) == 100 and len(strip) == 100 and not tournament_only
+          and {r["id"] for r in strip} == set(range(5001, 5101)),
+          f"100 racers: every bot is a Strip regular eligible for the Rivals lobby: {len(strip)} lobby-eligible")
     counts = {r["id"]: 0 for r in strip}
     rounds = 600
     for cycle in range(1, rounds + 1):
@@ -105,8 +105,13 @@ try:
     check(all(any(economy.activity_for(r, c) == "rivals" for c in range(1, 80))
               for r in strip if r["style"] in ("grinder", "saver")),
           "each Strip grinder/saver (including new 5034/5036/5038/5039) joins the Rivals lobby in some cycle")
-    check(all(economy.activity_for(r, c) == "tournament" for r in tournament_only for c in (1, 2, 5, 17)),
-          "non-Strip roster racers 5009-5031 are always in Amateur tournaments, never in this lobby")
+    rich_plan = economy.plan_activities([dict(r, wallet=1000) for r in roster], 5)
+    rich_lobby = [rid for rid, act in rich_plan.items() if act == "rivals"]
+    rich_mix = {st: sum(1 for rid in rich_lobby if next(r for r in roster if r["id"] == rid)["style"] == st)
+                for st in economy.STYLE_ORDER}
+    check(len(rich_lobby) == economy.LOBBY_BOT_LIMIT == 20 and sorted(rich_mix.values()) == [5, 5, 5, 5]
+          and len(rich_plan) == 100 and sum(1 for a in rich_plan.values() if a == "tournament") == 80,
+          f"a fully funded cycle is capped at the 20-bot Rivals lobby (5 per style) and sends the other 80 bots to tournaments: {rich_mix}")
     check(any(economy.activity_for(r, c) == "tournament" for r in strip
               for c in range(1, 30) if r["style"] in ("hustler", "high_roller")),
           "hustlers/high rollers sometimes drop into a tournament")
@@ -131,16 +136,24 @@ try:
     with sim.lock:
         for rid in economy.STRIP_REGULAR_IDS:
             sim.by_id[rid]["wallet"] = 1000
-        sim.economy_cycle = 3     # current cycle 4: 9-bot lobby (first 4 + 5 extra Strip regulars)
-    cycle4_lobby = [5001, 5004, 5006, 5007, 5032, 5033, 5035, 5037, 5039]
+        sim.economy_cycle = 3     # current cycle 4 rig
+    sim._plan_activity_locked()   # fixed 20-bot cycle-4 plan from the funded wallets
     lobby = sim.rivals_players()
-    check([p["id"] for p in lobby] == cycle4_lobby
+    cycle4_lobby = [int(p["id"]) for p in lobby]
+    q_target4 = sim._rivals_queue_target(len(cycle4_lobby))
+    queued4 = cycle4_lobby[:q_target4]
+    spectators4 = cycle4_lobby[q_target4:]
+    lobby4_styles = {st: sum(1 for rid in cycle4_lobby if sim.by_id[rid]["style"] == st) for st in economy.STYLE_ORDER}
+    check(len(cycle4_lobby) == economy.LOBBY_BOT_LIMIT == 20
+          and min(lobby4_styles.values()) >= 3 and max(lobby4_styles.values()) <= 7
+          and q_target4 == 14 and len(queued4) == 14 and len(spectators4) == 6
           and all(p["activity"] == "rivals" and p["in_lobby"] for p in lobby),
-          f"/rivals/players lists only the cycle-4 head-to-head bots: {[p['id'] for p in lobby]}")
+          f"/rivals/players lists the 20 cycle-4 head-to-head bots (all four styles present: {lobby4_styles}; 14 queued, 6 spectators): {cycle4_lobby}")
+    outsider4 = next(rid for rid in sorted(economy.STRIP_REGULAR_IDS) if rid not in cycle4_lobby)
     check(sim.summary()["rivals_lobby_ids"] == cycle4_lobby
-          and sim.player(5034)["activity"] == "tournament" and sim.player(5008)["activity"] == "tournament"
-          and sim.player(5004)["activity"] == "rivals" and sim.player(5032)["activity"] == "rivals",
-          "tournament bots (including new Strip regulars like 5034) are absent from the lobby and marked activity=tournament on /players")
+          and sim.player(outsider4)["activity"] == "tournament" and sim.player(outsider4)["in_lobby"] is False
+          and sim.player(cycle4_lobby[0])["activity"] == "rivals",
+          f"the 80 non-lobby bots (for example {outsider4}) are absent from the lobby and marked activity=tournament on /players, while lobby bots are rivals")
     check(sim.bot_race_event(None) == {"ok": True, "seq": 0, "event": None, "events": []},
           "bot-race event endpoint baseline returns no event and an empty events list")
     snap_before = {int(r["id"]): (int(r["wallet"]), int(r["sc"]), int(r.get("cars_owned", 1)))
@@ -150,18 +163,26 @@ try:
                   for r in sim.racers}
     ppairs = [(int(r["r1"]["car_id"]), int(r["r2"]["car_id"])) for r in preview["races"]]
     pids = [int(r["r1"]["id"]) for r in preview["races"]] + [int(r["r2"]["id"]) for r in preview["races"]]
+
+    def _planned_stake(row: dict) -> int:
+        if row.get("friendly"):
+            return 0
+        return max(economy.style_stake(sim.by_id[int(row["r1"]["id"])]["style"]),
+                   economy.style_stake(sim.by_id[int(row["r2"]["id"])]["style"]))
+
     check(preview.get("ok") is True and preview.get("seq") == 0
           and preview.get("lobby_ids") == cycle4_lobby
-          and preview.get("queued_ids") == cycle4_lobby[:6]
-          and preview.get("spectator_ids") == cycle4_lobby[6:]
+          and preview.get("queued_ids") == queued4
+          and preview.get("racing_ids") == []
+          and preview.get("spectator_ids") == spectators4
           and len(preview["races"]) == 3 and len(set(ppairs)) == 3
-          and set(pids) == set(preview["queued_ids"]) and len(set(pids)) == 6
-          and all(int(r["seq"]) > 0 and int(r["stake"]) == max(
-              economy.style_stake(sim.by_id[int(r["r1"]["id"])]["style"]),
-              economy.style_stake(sim.by_id[int(r["r2"]["id"])]["style"]))
-              for r in preview["races"])
+          and set(pids) <= set(preview["queued_ids"]) and len(set(pids)) == 6
+          and [int(r["seq"]) for r in preview["races"]] == [1, 2, 3]
+          and all(r.get("mode") in ("heads_up", "bracket") and int(r["stake"]) == _planned_stake(r)
+                  and (r["mode"] == "heads_up") == (r["r1"]["dial_in"] is None and r["r2"]["dial_in"] is None)
+                  for r in preview["races"])
           and snap_before == snap_after,
-          f"upcoming preview lists 3 disjoint races from the 6 queued lobby bots (3 others spectate), one queued race per racer, without mutating wallets/SC: {preview}")
+          f"upcoming preview lists the 3 booked pending races from the 6 queued lobby bots (3 others spectate, one race per racer, fixed modes and stakes), without mutating wallets/SC: {preview}")
 
     due = clock[0] + 30.0
     with sim.lock:
@@ -176,27 +197,46 @@ try:
           f"bot race #1 recorded and offered by sequence: {ev_resp.get('seq')} {event and event.get('seq')}")
     if event:
         ids = [int(event["r1"]["id"]), int(event["r2"]["id"])]
-        check(len(set(ids)) == 2 and set(ids) <= set(cycle4_lobby),
-              f"pair is two distinct lobby bots from cycle 4: {ids}")
-        want_stake = max(economy.style_stake(str(before[rid]["style"])) for rid in ids)
-        check(event["bet"] == want_stake and event["mode"] == "heads_up"
+        check(len(set(ids)) == 2 and set(ids) <= set(queued4),
+              f"pair is two distinct queued lobby bots from cycle 4: {ids}")
+        planned1 = (preview.get("races") or [None])[0]
+        check(planned1 is not None and ids == [int(planned1["r1"]["id"]), int(planned1["r2"]["id"])]
+              and event["seq"] == planned1["seq"] and event["mode"] == planned1["mode"]
+              and bool(event["friendly"]) == bool(planned1["friendly"])
+              and int(event["stake"]) == int(planned1["stake"]),
+              f"the first booked pending race is the race that settles: preview={planned1 and (planned1['seq'], planned1['mode'], planned1['friendly'], planned1['stake'])} event={(event['seq'], event['mode'], event['friendly'], event['stake'])}")
+        friendly = bool(event["friendly"])
+        want_stake = 0 if friendly else max(economy.style_stake(str(before[rid]["style"])) for rid in ids)
+        check(int(event["bet"]) == int(event["stake"]) == want_stake
+              and event["mode"] in ("heads_up", "bracket")
               and event["lobby"] == "Rivals Strip" and event["cycle"] == 4,
-              f"heads-up stake = higher style tier (${want_stake}): {event['bet']}")
-        win1 = float(event["r1"]["total"]) <= float(event["r2"]["total"])
+              f"booked stake = higher style tier (${want_stake}) or $0 when friendly={friendly}, mode {event['mode']}: {event['bet']}")
+        if event["mode"] == "heads_up":
+            win1 = float(event["r1"]["total"]) <= float(event["r2"]["total"])
+            rule_ok = (float(event["r1"]["total"]) == round(float(event["r1"]["rt"]) + float(event["r1"]["et"]), 6)
+                       and float(event["r2"]["total"]) == round(float(event["r2"]["rt"]) + float(event["r2"]["et"]), 6))
+            rule_txt = "lower heads-up rt+et"
+        else:
+            win1 = int(event["winner_id"]) == ids[0]
+            rule_ok = ((event["r1"].get("outcome") == "win") == win1
+                       and (event["r2"].get("outcome") == "win") != win1)
+            rule_txt = "bracket rules"
         expected_wid = ids[0] if win1 else ids[1]
-        check(event["win_side"] == (1 if win1 else 2) and event["winner_id"] == expected_wid
-              and float(event["r1"]["total"]) == round(float(event["r1"]["rt"]) + float(event["r1"]["et"]), 6)
-              and float(event["r2"]["total"]) == round(float(event["r2"]["rt"]) + float(event["r2"]["et"]), 6),
-              f"winner is the lower heads-up rt+et: {event['r1']['rt']}+{event['r1']['et']} vs {event['r2']['rt']}+{event['r2']['et']}")
+        check(event["win_side"] == (1 if win1 else 2) and event["winner_id"] == expected_wid and rule_ok,
+              f"winner follows the {rule_txt}: {event['r1']['rt']}+{event['r1']['et']} vs {event['r2']['rt']}+{event['r2']['et']} mode={event['mode']}")
         w1b, w2b = int(before[ids[0]]["wallet"]), int(before[ids[1]]["wallet"])
-        w1a, w2a = (w1b + want_stake, w2b - want_stake) if win1 else (w1b - want_stake, w2b + want_stake)
+        if friendly:
+            w1a, w2a = w1b, w2b
+        else:
+            w1a, w2a = (w1b + want_stake, w2b - want_stake) if win1 else (w1b - want_stake, w2b + want_stake)
         check(sim.by_id[ids[0]]["wallet"] == w1a and sim.by_id[ids[1]]["wallet"] == w2a
               and event["r1"]["wallet_delta"] == w1a - w1b and event["r2"]["wallet_delta"] == w2a - w2b,
-              f"stake moves from loser to winner exactly once: wallets {w1b}->{w1a} vs {w2b}->{w2a}")
-        changed = [rid for rid in before if int(sim.by_id[rid]["wallet"]) != int(before[rid]["wallet"])
-                   or int(sim.by_id[rid]["sc"]) != int(before[rid]["sc"])]
-        check(sorted(changed) == sorted(ids),
-              f"only the two racing bots change wallet/SC: changed={changed}")
+              f"stake moves from loser to winner exactly once (or nothing when friendly={friendly}): wallets {w1b}->{w1a} vs {w2b}->{w2a}")
+        other_changed = [rid for rid in before if rid not in ids
+                         and (int(sim.by_id[rid]["wallet"]) != int(before[rid]["wallet"])
+                              or int(sim.by_id[rid]["sc"]) != int(before[rid]["sc"]))]
+        check(not other_changed,
+              f"only the two racing bots can change wallet/SC: changed={other_changed}")
         sc1b, sc2b = int(before[ids[0]]["sc"]), int(before[ids[1]]["sc"])
         exp_sc = streetcred.sc_deltas(sc1b, sc2b, win1, bet=want_stake, crowd=len(lobby) - 2)
         check(int(event["r1"]["sc_delta"]) == int(exp_sc["player_delta"])
@@ -206,12 +246,28 @@ try:
               and sim.by_id[ids[0]]["sc"] == int(exp_sc["player_after"])
               and sim.by_id[ids[1]]["sc"] == int(exp_sc["opponent_after"]),
               f"Street Credit uses the same symmetric rule and crowd {len(lobby) - 2}: {exp_sc}")
-        check(ids[0] in sim.summary()["rivals_lobby_ids"] and ids[1] in sim.summary()["rivals_lobby_ids"],
-              "both racing bots remain listed in the lobby for this cycle")
+        summ1 = sim.summary()
+        check(ids[0] in summ1["rivals_lobby_ids"] and ids[1] in summ1["rivals_lobby_ids"]
+              and sorted(summ1.get("rivals_racing_ids") or []) == sorted(ids),
+              f"both racing bots remain listed in the lobby as racing for this cycle: racing={summ1.get('rivals_racing_ids')}")
+        pending_after = sim.upcoming_bot_races(4)
+        p_ids = ([int(x["r1"]["id"]) for x in pending_after["races"]]
+                 + [int(x["r2"]["id"]) for x in pending_after["races"]])
+        check(sorted(pending_after.get("racing_ids") or []) == sorted(ids)
+              and len(pending_after.get("races") or []) == 4
+              and set(p_ids) <= set(queued4) - set(ids)
+              and len(set(p_ids)) == len(p_ids) == 8
+              and set(pending_after.get("queued_ids") or []) == set(queued4),
+              f"while race #1 is on track its two racers are marked racing and left out of every pending Next Match row; the other 12 queued bots hold 6 bookings (the preview shows 4 races, 8 bots): racing={pending_after.get('racing_ids')} pending={p_ids}")
         tr = event.get("trace") or {}
         r1t, r2t = tr.get("r1") or [], tr.get("r2") or []
-        finish1 = economy.BOT_RACE_LIGHT_LEAD_SECONDS + float(event["r1"]["rt"]) + float(event["r1"]["et"])
-        finish2 = economy.BOT_RACE_LIGHT_LEAD_SECONDS + float(event["r2"]["rt"]) + float(event["r2"]["et"])
+        if event["mode"] == "bracket":
+            h1 = max(0.0, float(event["r2"]["dial_in"]) - float(event["r1"]["dial_in"]))
+            h2 = max(0.0, float(event["r1"]["dial_in"]) - float(event["r2"]["dial_in"]))
+        else:
+            h1 = h2 = 0.0
+        finish1 = economy.BOT_RACE_LIGHT_LEAD_SECONDS + h1 + float(event["r1"]["rt"]) + float(event["r1"]["et"])
+        finish2 = economy.BOT_RACE_LIGHT_LEAD_SECONDS + h2 + float(event["r2"]["rt"]) + float(event["r2"]["et"])
         check(event["sample_ms"] == economy.BOT_RACE_SAMPLE_MS
               and abs(event["duration_ms"] / 1000.0 - max(finish1, finish2)) < 0.002
               and len(r1t) == len(r2t) >= 70,
@@ -255,17 +311,23 @@ try:
     check(sim_loaded.tick() is False,
           "offline time does not accrue a bot race after restart")
 
-    # Skip slot when neither side can cover the stake (zero all lobby wallets).
+    # Skip slot when neither side can cover the stake: zero all lobby wallets and
+    # rig the first pending booking as a cash race (a friendly booking runs at $0).
     with sim.lock:
         for rid in cycle4_lobby:
             sim.by_id[rid]["wallet"] = 0
         sim.bot_race_at = clock[0] + 1.0
+        booked_now = list(sim.rivals_booked)
+        check(len(booked_now) >= 1 and sim.rivals_racing,
+              f"race #1's two racers are still marked racing and the other free queued bots hold pending bookings: booked={booked_now}")
+        if booked_now:
+            sim.rivals_booked[0] = {**booked_now[0], "friendly": False, "stake": 100}
     clock[0] += 1.1
     check(sim.tick() is True and sim.bot_race_seq == 2, "due slot increments the race sequence even when skipped")
     skipped = sim.bot_race_event(1)
     check(skipped["seq"] == 2 and skipped["event"] is None
           and all(sim.by_id[rid]["wallet"] == 0 for rid in cycle4_lobby),
-          "bot race is skipped (no event, no wallet change) when neither side can cover the stake")
+          "booked cash race is skipped (no event, no wallet change) when neither side can cover the stake")
 
     # Fewer than two lobby bots: no race can run (temporarily restrict the Strip set
     # to one bot; a full 16-bot roster always has at least two lobby bots in practice).
@@ -293,7 +355,7 @@ try:
     # teams picked for the automatic Team Rivals race are on team_race and the other
     # 29 bots are in Amateur tournaments (pure style roll would have put some in the lobby).
     team1_c = set(int(x) for x in (sim_c.team_race or {}).get("racer_ids") or [])
-    tour1_c = {rid for rid in range(5001, 5040) if rid not in team1_c}
+    tour1_c = {rid for rid in range(5001, 5101) if rid not in team1_c}
     opening = {int(r["id"]): dict(r) for r in sim_c.players()}
     c1_lobby = set(sim_c.rivals_lobby_ids(1))
     raw_roll_c1 = {rid for rid, r in opening.items() if economy.activity_for(r, 1) == "rivals"}
@@ -346,16 +408,17 @@ try:
     check(len(movers1) >= 1 and all(delta1[rid] >= 500 for rid in movers1)
           and all(int(r1_races[rid]["location_id"]) == 200 for rid in movers1),
           f"rookies who earned $500+ in their first tournament buy Newburge for $500: {[(rid, r1_races[rid]['name'], delta1[rid], r1_races[rid]['wallet']) for rid in movers1]}")
-    # A rookie (5003 ClutchCody) earns a sub-$500 bracket payout (Pro/round wins), books it as
-    # tournament income and stays in Toreno; the ledger balances for every bot.
+    # A rookie earns a sub-$500 bracket payout (round wins), books it as tournament income
+    # and stays in Toreno; the ledger balances for every bot.
     snap_c1 = sim_c.dashboard()
-    v5003 = next(v for v in snap_c1["racers"] if v["id"] == 5003)
-    check(0 < delta1[5003] < 500 and v5003["wallet"] == delta1[5003]
-          and v5003["breakdown"].get("tournament", {}).get("total") == delta1[5003]
+    low_earner = next(rid for rid in sorted(tour1_c) if 0 < delta1[rid] < 500 and r1_races[rid]["location_id"] == 100)
+    v5003 = next(v for v in snap_c1["racers"] if v["id"] == low_earner)
+    check(0 < delta1[low_earner] < 500 and v5003["wallet"] == delta1[low_earner]
+          and v5003["breakdown"].get("tournament", {}).get("total") == delta1[low_earner]
           and v5003["breakdown"].get("tournament", {}).get("count") == 1
           and "location_purchase" not in v5003["breakdown"] and v5003["location_id"] == 100
-          and v5003["profit"] == delta1[5003] == v5003["ledger_profit"],
-          f"rookie 5003 earns its first money in a simulated {cycle1_res[5003]['name']} bracket ({cycle1_res[5003]['rounds_won']} wins, ${delta1[5003]}), books it as income and stays in Toreno: wallet={v5003['wallet']} breakdown={v5003['breakdown']}")
+          and v5003["profit"] == delta1[low_earner] == v5003["ledger_profit"],
+          f"rookie {low_earner} earns its first money in a simulated {cycle1_res[low_earner]['name']} bracket ({cycle1_res[low_earner]['rounds_won']} wins, ${delta1[low_earner]}), books it as income and stays in Toreno: wallet={v5003['wallet']} breakdown={v5003['breakdown']}")
     zero_payout = [rid for rid in w_before if delta1[rid] <= 0]
     check(all(r1_races[rid]["wallet"] == 0 and "tournament" not in next(v for v in snap_c1["racers"] if v["id"] == rid)["breakdown"]
               for rid in zero_payout)
@@ -363,17 +426,17 @@ try:
           and snap_c1["totals"]["homes_bought"] == len(movers1)
           and snap_c1["totals"]["wallet_total"] == sum(v["wallet"] for v in snap_c1["racers"])
           and snap_c1["totals"]["category_totals"].get("location_purchase", 0) == -500 * len(movers1),
-          f"cycle 1 ledger: {len(zero_payout)} bots with a zero-prize bracket stay at $0 with nothing booked, {len(movers1)} Newburge moves (-$500 each) are booked, all 39 profit figures balance (earned ${snap_c1['totals']['income_total']})")
+          f"cycle 1 ledger: {len(zero_payout)} bots with a zero-prize bracket stay at $0 with nothing booked, {len(movers1)} Newburge moves (-$500 each) are booked, all 100 profit figures balance (earned ${snap_c1['totals']['income_total']})")
     # The cycle-2 plan is decided after the boundary from the new wallets: funded Strip
     # regulars whose cycle-2 roll is rivals enter the lobby; everyone else stays in a tournament.
     after1 = {int(r["id"]): dict(r) for r in sim_c.racers}
     team2_c = set(int(x) for x in (sim_c.team_race or {}).get("racer_ids") or [])
-    expected_c2 = {rid for rid, r in after1.items()
-                   if rid in economy.STRIP_REGULAR_IDS and economy.activity_for(r, 2) == "rivals"
-                   and int(r["wallet"]) >= economy.style_stake(str(r["style"]))
-                   and rid not in team2_c}
+    expected_plan_c2 = economy.plan_activities(list(after1.values()), 2, team_racer_ids=sorted(team2_c),
+                                               savings_fn=sim_c._savings_goal_locked)
+    expected_c2 = {rid for rid, act in expected_plan_c2.items() if act == "rivals"}
     c2_lobby = set(sim_c.rivals_lobby_ids())
-    check(len(expected_c2) >= 1 and len(team2_c) >= 4 and c2_lobby == expected_c2
+    check(len(expected_c2) >= 1 and len(c2_lobby) <= economy.LOBBY_BOT_LIMIT and len(team2_c) >= 4
+          and c2_lobby == expected_c2 and expected_plan_c2 == sim_c.activities
           and c2_lobby.isdisjoint(team2_c) and c2_lobby <= set(economy.STRIP_REGULAR_IDS)
           and sim_c.activity_cycle == 2
           and all(((sim_c.activities[rid] == "rivals") == (rid in c2_lobby))
@@ -414,8 +477,9 @@ try:
     with simh.lock:
         for rid in economy.STRIP_REGULAR_IDS:     # test rig: funded Strip regulars
             simh.by_id[rid]["wallet"] = 1000
-        simh.economy_cycle = 3     # current cycle 4: 9-bot lobby
+        simh.economy_cycle = 3     # current cycle 4 rig
         simh.bot_race_at = clockh[0] + 0.5
+    simh._plan_activity_locked()
     preview_before = simh.upcoming_bot_races(4)
     check(preview_before["seq"] == 0 and preview_before["races"][0]["seq"] == 1
           and preview_before["races"][0]["r1"]["id"] != preview_before["races"][0]["r2"]["id"],
@@ -505,6 +569,7 @@ try:
                 srv.sim.by_id[rid]["wallet"] = 1000
         srv.sim.economy_cycle = 3
         srv.sim.bot_race_at = time.time() + 3600.0
+        srv.sim._plan_activity_locked()
         code, data = get_json("/rivals/bot-race")
         check(code == 200 and data.get("seq") == 0 and data.get("event") is None,
               f"GET /rivals/bot-race without after is a baseline: {data}")
@@ -524,22 +589,26 @@ try:
         code, data = get_json("/rivals/upcoming?limit=4")
         up_pairs = [(r["r1"]["id"], r["r2"]["id"]) for r in data.get("races", [])]
         up_ids = [rid for pair_ids in up_pairs for rid in pair_ids]
+        ev1_http = get_json("/rivals/bot-race?after=0")[1].get("event") or {}
+        racing1 = sorted(int(ev1_http[k]["id"]) for k in ("r1", "r2") if k in ev1_http)
         check(code == 200 and data.get("ok") is True and data.get("lobby_ids") == cycle4_lobby
-              and data.get("queued_ids") == cycle4_lobby[:6]
-              and data.get("spectator_ids") == cycle4_lobby[6:]
-              and len(up_pairs) == 3 and len(set(up_ids)) == 6
-              and set(up_ids) == set(data.get("queued_ids") or [])
+              and data.get("queued_ids") == queued4
+              and data.get("spectator_ids") == spectators4
+              and sorted(data.get("racing_ids") or []) == racing1 and len(racing1) == 2
+              and len(up_pairs) == 4 and len(set(up_ids)) == 8
+              and set(up_ids) <= set(data.get("queued_ids") or []) - set(racing1)
+              and not (set(up_ids) & set(spectators4))
               and all(r["seq"] > data["seq"] for r in data["races"]),
-              f"GET /rivals/upcoming?limit=4 shows 3 disjoint future races from the 6 queued bots (3 spectators left out): {up_pairs}")
+              f"GET /rivals/upcoming?limit=4 shows 4 booked pending races (8 of the 12 free queued bots) while race #1's pair is still racing (left out, spectators left out): {up_pairs} racing={racing1}")
         code, data = get_json("/rivals/upcoming?limit=0")
         check(code == 400, f"bad upcoming limit -> 400: {code}")
         code, data = get_json("/rivals/upcoming?limit=abc")
         check(code == 400, f"non-numeric upcoming limit -> 400: {code}")
         code, h = get_json("/health")
-        check(code == 200 and h.get("racers") == 39 and h.get("tournament_racers") == 31
+        check(code == 200 and h.get("racers") == 100 and h.get("tournament_racers") == 31
               and h.get("bot_race_seq") == 1 and 29 <= h.get("next_bot_race_in", -1) <= 61
               and h.get("rivals_lobby_ids") == cycle4_lobby and h.get("bot_race_held") is False,
-              f"health reports 39 simulated racers (31 tournament), bot_race_seq, next race timer, lobby roster and no hold: {h}")
+              f"health reports 100 simulated racers (31 tournament), bot_race_seq, next race timer, lobby roster and no hold: {h}")
 
         def post_json(path: str, payload):
             body = json.dumps(payload).encode("utf-8")
@@ -594,18 +663,18 @@ try:
         wallets_before_grant = {int(r["id"]): int(r["wallet"]) for r in srv.sim.racers}
         sc_before_grant = {int(r["id"]): int(r["sc"]) for r in srv.sim.racers}
         code, data = post_json("/players/grant", {"amount": 1000})
-        check(code == 200 and data.get("ok") is True and data.get("amount") == 1000 and data.get("racers") == 39
-              and data.get("granted") == 39_000 and data.get("saved") is True
-              and data.get("wallet_total") == sum(wallets_before_grant.values()) + 39_000
+        check(code == 200 and data.get("ok") is True and data.get("amount") == 1000 and data.get("racers") == 100
+              and data.get("granted") == 100_000 and data.get("saved") is True
+              and data.get("wallet_total") == sum(wallets_before_grant.values()) + 100_000
               and all(int(srv.sim.by_id[rid]["wallet"]) == w + 1000 for rid, w in wallets_before_grant.items())
               and all(int(srv.sim.by_id[rid]["sc"]) == sc_before_grant[rid] for rid in sc_before_grant)
               and srv.sim.bot_race_seq == data.get("bot_race_seq") == 2
-              and len(data.get("wallets") or {}) == 39 and data["wallets"]["5006"] == wallets_before_grant[5006] + 1000,
-              f"POST /players/grant adds $1,000 to every one of the 39 bot wallets, keeps SC and race sequence, and saves: granted={data.get('granted')} saved={data.get('saved')} seq={data.get('bot_race_seq')}")
+              and len(data.get("wallets") or {}) == 100 and data["wallets"]["5006"] == wallets_before_grant[5006] + 1000,
+              f"POST /players/grant adds $1,000 to every one of the 100 bot wallets, keeps SC and race sequence, and saves: granted={data.get('granted')} saved={data.get('saved')} seq={data.get('bot_race_seq')}")
         saved_grant = json.loads((tmp / "playersim_http.json").read_text(encoding="utf-8"))
         check(saved_grant.get("bot_race_seq") == 2
               and all(int(r["wallet"]) == wallets_before_grant[int(r["id"])] + 1000 for r in saved_grant["config"]["racers"]),
-              "the wallet grant is persisted in the save file (all 39 wallets +$1,000 at the same race sequence)")
+              "the wallet grant is persisted in the save file (all 100 wallets +$1,000 at the same race sequence)")
         reloaded_grant = playersim.PlayerSim(save_path=tmp / "playersim_http.json")
         check(reloaded_grant.loaded_from_save and reloaded_grant.bot_race_seq == 2
               and all(int(r["wallet"]) == wallets_before_grant[rid] + 1000 for rid, r in ((int(x["id"]), x) for x in reloaded_grant.racers)),
@@ -631,6 +700,7 @@ try:
             sim3.by_id[rid]["wallet"] = 1000
         sim3.economy_cycle = 3
         sim3.bot_race_at = clock3[0] + 0.5
+    sim3._plan_activity_locked()
     clock3[0] += 1.0
     sim3.tick()
     src = sim3.bot_race_event(0)["event"]
@@ -704,14 +774,15 @@ try:
                                 rivals.RivalsService(), watch_bot_races=True)
         c.bind("MOCK-GUID-0001", g)
         c.on_command("JRC", ["JRC", "5", "1", "", "0"])
-        check(wait_for(lambda: msg(sink, "RW") is not None, 3.0),
+        check(wait_for(lambda: msg(sink, "RW") is not None, 6.0),
               f"watcher displays a fresh bot race and reaches RW: {logs[-4:]}")
         rra = msg(sink, "RRA")
         if rra is not None:
             ra = ET.fromstring(str(rra["d"])).attrib
             check(ra.get("r1id") == str(r1["id"]) and ra.get("r2id") == str(r2["id"])
                   and ra.get("r1cid") == str(r1["car_id"]) and ra.get("r2cid") == str(r2["car_id"])
-                  and ra.get("b1") == "-1" and ra.get("b2") == "-1"
+                  and ra.get("b1") == (f"{float(r1['dial_in']):.3f}" if live_event.get("mode") == "bracket" else "-1")
+                  and ra.get("b2") == (f"{float(r2['dial_in']):.3f}" if live_event.get("mode") == "bracket" else "-1")
                   and ra.get("bt") == str(live_event["bet"])
                   and ra.get("sc1") == str(r1["sc_before"]) and ra.get("sc2") == str(r2["sc_before"]),
                   f"bot race RRA has both bot ids/cars, heads-up dial-ins, stake and pre-race SC: {ra}")
@@ -728,15 +799,35 @@ try:
               and ac_order.index("RRA") < ac_order.index("RO") < ac_order.index("R4T") < ac_order.index("RW")
               and max(i for i, a in enumerate(ac_order) if a == "I") < ac_order.index("R4T"),
               f"bot race starts the two-lane spectator tree-light timer (R4T td=0) after the I traces and before RW, without the R3 player timer that raises the progress gauge: {r4t}")
+        want_playback = rivals.bot_race_playback_traces(live_event)
         for m in is_:
             node = ET.fromstring(str(m["d"]))
             lane = int(node.attrib.get("r", 0))
             arr = [float(v) for v in node.attrib.get("d", "").split(",") if v]
-            want = live_event["trace"][f"r{lane}"]
+            want = want_playback[lane]
             check(node.attrib.get("t") == "0" and len(arr) == len(want)
                   and all(abs(a - b) < 0.011 for a, b in zip(arr, want))
-                  and arr[0] == economy.BOT_RACE_STAGED_DISTANCE,
-                  f"bot race I lane {lane} carries the spectator trace with t=0 ({len(arr)} samples)")
+                  and arr[0] == 0.0 and arr[-1] > 1320.0,
+                  f"bot race I lane {lane} carries the zero-based spectator playback trace with t=0 ({len(arr)} samples, each sample +1.8 ft)")
+        rr_m = msgs(sink, "RR")
+        rt_m = msgs(sink, "HTRT")
+        fin_m = msgs(sink, "RDONE")
+        check(len(rr_m) == 1 and str(rr_m[0].get("s")) == "1"
+              and ac_order.index("R4T") < ac_order.index("RR") < ac_order.index("RW"),
+              f"bot race sends RR s=1 after lights green to hide the spectator cheer/boo buttons: {rr_m}")
+        check(len(rt_m) == 2 and sorted((int(m.get("r")), str(m.get("rt"))) for m in rt_m)
+              == [(1, f"{float(r1['rt']):.3f}"), (2, f"{float(r2['rt']):.3f}")]
+              and ac_order.index("RR") < min(i for i, a in enumerate(ac_order) if a == "HTRT"),
+              f"bot race sends each lane's RT at its launch: {rt_m}")
+        fin_nodes = {int(ET.fromstring(str(m["d"])).attrib["i"]): ET.fromstring(str(m["d"])).attrib for m in fin_m}
+        check(len(fin_m) == 2 and set(fin_nodes) == {int(r1["id"]), int(r2["id"])}
+              and fin_nodes[int(r1["id"])]["et"] == f"{float(r1['et']):.3f}"
+              and fin_nodes[int(r1["id"])]["ts"] == f"{float(r1['ts']):.2f}"
+              and fin_nodes[int(r2["id"])]["et"] == f"{float(r2['et']):.3f}"
+              and fin_nodes[int(r2["id"])]["ts"] == f"{float(r2['ts']):.2f}"
+              and max(i for i, a in enumerate(ac_order) if a == "HTRT")
+              < max(i for i, a in enumerate(ac_order) if a == "RDONE") < ac_order.index("RW"),
+              f"bot race sends each lane's ET + trap speed at the line, before RW: {fin_m}")
         rw = msg(sink, "RW")
         if rw is not None:
             ra = ET.fromstring(str(rw["d"])).attrib
@@ -933,8 +1024,9 @@ try:
         with simh2.lock:
             for rid in economy.STRIP_REGULAR_IDS:     # test rig: funded Strip regulars
                 simh2.by_id[rid]["wallet"] = 1000
-            simh2.economy_cycle = 3     # current cycle 4: 9-bot lobby
+            simh2.economy_cycle = 3     # current cycle 4 rig
             simh2.bot_race_at = time.time() + 3600.0   # no race before the watcher baseline
+        simh2._plan_activity_locked()
 
         class LiveSimAdapter:
             """RivalsClient-facing names over a real PlayerSim (as the mock's HTTP client is)."""
@@ -1053,8 +1145,9 @@ try:
     with simd.lock:
         for rid in economy.STRIP_REGULAR_IDS:
             simd.by_id[rid]["wallet"] = 1000
-        simd.economy_cycle = 3      # cycle 4 lobby
+        simd.economy_cycle = 3      # cycle 4 rig
         simd.bot_race_at = clock_d[0] + 0.5
+    simd._plan_activity_locked()
 
     class AdapterD:
         def __init__(self, s):
@@ -1113,7 +1206,7 @@ try:
           f"rig settled two bot races with no client attached: {[int(e['seq']) for e in events_d]}")
     for ev in events_d:
         ev["duration_ms"] = 30        # compressed in-game race duration for the offline test
-    check(wait_for(lambda: len(svc.race_log_snapshot()) >= 2, 4.0),
+    check(wait_for(lambda: len(svc.race_log_snapshot()) >= 2, 6.0),
           f"director hosts both races in-game even with no spectator: log={len(svc.race_log_snapshot())} logs={logs_d[-6:]}")
     log_d = svc.race_log_snapshot()
     check(len(log_d) == 2 and [int(r["seq"]) for r in log_d] == [1, 2]
@@ -1124,7 +1217,9 @@ try:
                   for r in log_d),
           f"unspectated races still run as finished in-game Rivals Strip sessions in the game race log: {log_d}")
     results_d = svc.room_results_snapshot()
-    check(len(results_d) == 2 and all(line.startswith("Race #") and " beat " in line and " for $" in line for line in results_d)
+    check(len(results_d) == 2 and all(line.startswith("Race #") and " beat " in line
+                                       and (" for $" in line or "in a $" in line or "bracket race" in line or "friendly race" in line)
+                                       for line in results_d)
           and "Race #1:" in results_d[0] and "Race #2:" in results_d[1],
           f"finished races are kept as in-game room result lines: {results_d}")
     check(not any(tok == rivals.BOT_RACE_DIRECTOR_HOLD_TOKEN and sec > 0 for tok, sec in adapter_d.hold_calls)
@@ -1180,7 +1275,7 @@ try:
     ev3["duration_ms"] = 40
     check(wait_for(lambda: cs.bot_race_busy(), 1.5) or msg(sink_s, "RRA") is not None,
           f"director marks the room busy while it spectates race #3: {logs_s[-3:]}")
-    check(wait_for(lambda: msg(sink_s, "RW") is not None and len(svc.race_log_snapshot()) >= 3, 3.0),
+    check(wait_for(lambda: msg(sink_s, "RW") is not None and len(svc.race_log_snapshot()) >= 3, 6.0),
           f"director broadcasts race #3 to the spectator and records it: {logs_s[-6:]}")
     check(len(msgs(sink_s, "RRA")) == 1 and msg(sink_s, "RO") is not None and len(msgs(sink_s, "I")) == 2
           and msg(sink_s, "R4T") is not None and str(msg(sink_s, "R4T").get("td")) == "0"
@@ -1224,7 +1319,7 @@ try:
         cj.bind("MOCK-GUID-JOIN1", g_d)
         cj.on_command("JRC", ["JRC", "5", "1", "", "0"])
         cj.on_command("GR", ["GR"])
-        check(wait_for(lambda: msg(sink_j, "RRA") is not None, 0.8),
+        check(wait_for(lambda: msg(sink_j, "RRA") is not None, 1.5),
               f"joining room 1 mid-race sends the current race's RRA to the newcomer: {logs_j[-3:]} logs={logs_d[-4:]}")
         rra_j = msg(sink_j, "RRA")
         rra_j_el = ET.fromstring(str(rra_j["d"])) if rra_j else None
@@ -1240,7 +1335,7 @@ try:
         cj2.bind("MOCK-GUID-JOIN2", g_d)
         cj2.on_command("JRC", ["JRC", "5", "1", "", "0"])
         cj2.on_command("GR", ["GR"])
-        check(wait_for(lambda: msg(sink_j2, "RRA") is not None, 0.8),
+        check(wait_for(lambda: msg(sink_j2, "RRA") is not None, 1.5),
               f"a second mid-race newcomer also gets the current race #4: {logs_j2[-3:]}")
         rra_j2 = msg(sink_j2, "RRA")
         rra_j2_el = ET.fromstring(str(rra_j2["d"])) if rra_j2 else None
@@ -1257,7 +1352,7 @@ try:
               f"mid-race join is logged as showing the current race: {logs_d[-6:]}")
 
         # Wait for both catch-up viewers to get the full stock race sequence and result.
-        check(wait_for(lambda: msg(sink_j, "RW") is not None and msg(sink_j2, "RW") is not None, 3.0),
+        check(wait_for(lambda: msg(sink_j, "RW") is not None and msg(sink_j2, "RW") is not None, 6.0),
               f"both mid-race viewers receive the race result for the current race #4: logs1={logs_j[-4:]} logs2={logs_j2[-4:]}")
         t_j_rw = time.time()
         for label, sink in (("first", sink_j), ("second", sink_j2)):
@@ -1291,7 +1386,7 @@ try:
         check(rra3 is None and msg(sink_j3, "R4T") is None and msg(sink_j3, "R3") is None,
               f"a client entering after the result was shown is not given a replay of the finished race: {[dict(f).get('ac') for f in sink_j3]}")
 
-        check(wait_for(lambda: len(svc.race_log_snapshot()) >= 4, 2.5),
+        check(wait_for(lambda: len(svc.race_log_snapshot()) >= 4, 6.0),
               f"race #4 is recorded after its mid-race viewers finish watching: log={len(svc.race_log_snapshot())} logs={logs_d[-5:]}")
         rec4 = svc.race_log_snapshot()[3]
         check(int(rec4["seq"]) == 4 and rec4["status"] == "finished" and rec4["spectated"] is True

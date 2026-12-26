@@ -1,0 +1,6 @@
+clickc 540 470
+wait 1000
+shotc work/captures/m52_21_picked.png
+clickc 505 301
+wait 1500
+shotc work/captures/m52_22_car.png

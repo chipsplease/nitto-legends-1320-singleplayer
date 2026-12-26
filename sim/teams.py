@@ -13,9 +13,11 @@ Rules agreed with the user (2026-12-20):
   the mock; joining/applying has no SC minimum.  (The stock Create Team page text
   is baked into the SWF and still shows the old wording; the server enforces
   100 SC.)
-* The 39 simulated players are seeded into six teams immediately as existing mock
-  history (the chosen bot founders are exempt from the 100 SC check).  Some bots
-  are leaders, a few are co-leaders or dealers, the rest are regular members.
+* The 100 simulated players are seeded into ten teams of ten immediately as existing
+  mock history (Milestone 51: the original six teams 2, 4, 9, 10, 11, 12 are topped
+  up and four new teams 13-16 added, so every bot belongs to exactly one team).
+  The chosen bot founders are exempt from the 100 SC check.  Some bots are leaders,
+  a few are co-leaders or dealers, the rest are regular members.
 * Team identities: ``Pure Insanity`` and ``Bloody Duckies`` and the anime-avatar
   team use the three original team avatars cached in ``cache/teamAvatars`` (ids
   2, 4, 9 from the GitHub cache repo ``Nev-l/nitto-legends-cache``).  The id-4
@@ -39,7 +41,7 @@ Transaction history types follow ``Lookup.transactionName`` in the client:
 
 Team play additions (TEAMS_VERSION 2): Team Rivals races, team chat rooms,
 team leadership elections, team badges/trophies, custom team avatar tracking
-and new bot-founded teams after the initial six.  All values remain mock
+and new bot-founded teams after the initial ten seeded teams.  All values remain mock
 simulator state, not recovered original server records.  The original game
 guide listed team racing as "Coming Soon" and the client's election UI was for
 moderator elections, so the rules here are explicit local-sandbox rules.
@@ -103,12 +105,18 @@ BADGE_BY_ID = {int(v["i"]): dict(v, key=k) for k, v in BADGE_CATALOG.items()}
 BOT_TEAM_NAMES = (
     "Back Alley Kings", "Carbon Dawn", "Eastside Echo", "Torque Theory", "Violet Vipers",
     "Static Kings", "Chrome Saints", "Night Owls", "Redline Rejects", "Late Shift Legends",
+    # Milestone 51: six more mock names so the ten seeded teams use the first ten and
+    # bot-founded teams still have unused names to pick from.
+    "Asphalt Angels", "Midnight Mufflers", "Octane Outlaws", "Garage Ghosts",
+    "Twin Turbo Tribe", "Sunday Drivers",
 )
 BOT_TEAM_MOTTOS = (
     "Built after midnight, tuned by sunrise.", "Loud pipes, quiet confidence.",
     "Our block, our strip.", "Torque is a love language.", "Violet lights, redline nights.",
     "Noise complaints welcome.", "Chrome up, heads down.", "We race when the city sleeps.",
     "Rejected by everyone but the finish line.", "The late shift always shows up.",
+    "Halos polished, tires warm.", "Quiet cars finish last.", "Wanted in three towns.",
+    "You hear us before you see us.", "Two spools, one family.", "Weekend warriors, weekday dreams.",
 )
 BOT_CHAT_LINES = (
     "Who's running the strip tonight?",
@@ -133,52 +141,84 @@ BOT_REPLY_LINES = (
     "Count me in for the next challenge.",
 )
 
-# Six bot teams covering the 39 simulated racers.  Leader ids were chosen from
-# the regulars who had earned the most street credit in the live simulation on
-# 2026-12-20; the rest of each roster is a fixed mock grouping (not based on
-# where the racers live).  Teams 2/4/9 use the original cached team avatars.
+# Ten bot teams covering the 100 simulated racers (Milestone 51): ten members
+# each, every bot on exactly one team.  The original six teams (ids 2, 4, 9, 10,
+# 11, 12) keep their names, leaders and original members and were topped up to
+# ten with new 5040+ bots; teams 13-16 are four new mock teams using the unused
+# BOT_TEAM_NAMES entries.  Teams 2/4/9 use the original cached team avatars; the
+# rest use mock crests.  Leader ids on the original six are the bots that earned
+# the most street credit in the old live simulation on 2026-12-20; the rest is a
+# fixed mock grouping (not based on where the racers live).
 BOT_TEAM_TEMPLATES: tuple[dict[str, Any], ...] = (
     {
         "id": 2, "name": "Pure Insanity", "avatar": 2, "color": "F97316",
         "comment": "No brakes, no regrets.", "days_ago": 842,
         "leader": 5035, "co": (5034,), "dealers": (5006,),
-        "members": (5001, 5007, 5010, 5013, 5018, 5023),
+        "members": (5001, 5007, 5010, 5013, 5018, 5023, 5042),
         "source": "cached original team avatar 2.jpg; name read from the avatar; motto/date/colour mock",
     },
     {
         "id": 9, "name": "Bloody Duckies", "avatar": 9, "color": "DC2626",
         "comment": "Quack first. Ask later.", "days_ago": 773,
         "leader": 5032, "co": (5038,), "dealers": (5008,),
-        "members": (5004, 5009, 5012, 5017, 5021),
+        "members": (5004, 5009, 5012, 5017, 5021, 5043, 5046),
         "source": "cached original team avatar 9.jpg; name read from the avatar; motto/date/colour mock",
     },
     {
         "id": 4, "name": "Neon Ronin", "avatar": 4, "color": "8B5CF6",
         "comment": "Discipline in the dark.", "days_ago": 466,
         "leader": 5003, "co": (), "dealers": (5011,),
-        "members": (5014, 5016, 5020, 5025, 5028),
+        "members": (5014, 5016, 5020, 5025, 5028, 5040, 5044, 5041),
         "source": "cached original team avatar 4.jpg (no legible name); team name/motto/date/colour mock",
     },
     {
         "id": 10, "name": "Redline Dreams", "avatar": 10, "color": "E11D48",
         "comment": "Still chasing the redline.", "days_ago": 1487,
         "leader": 5005, "co": (5019,), "dealers": (),
-        "members": (5015, 5022, 5027, 5031),
+        "members": (5015, 5022, 5027, 5031, 5047, 5051, 5045, 5048),
         "source": "team name from archived 2011 Team Spotlight news; mock crest/motto/date/colour",
     },
     {
         "id": 11, "name": "Midnight Motors", "avatar": 11, "color": "2563EB",
         "comment": "The night is ours.", "days_ago": 231,
         "leader": 5039, "co": (), "dealers": (5024,),
-        "members": (5026, 5030, 5037),
+        "members": (5026, 5030, 5037, 5052, 5057, 5050, 5049, 5055),
         "source": "fully mock team name, crest, motto, date and colour",
     },
     {
         "id": 12, "name": "Golden Hour", "avatar": 12, "color": "EAB308",
         "comment": "Last light, first across.", "days_ago": 96,
         "leader": 5002, "co": (), "dealers": (),
-        "members": (5029, 5033, 5036),
+        "members": (5029, 5033, 5036, 5053, 5058, 5054, 5056, 5060, 5061),
         "source": "fully mock team name, crest, motto, date and colour",
+    },
+    {
+        "id": 13, "name": "Eastside Echo", "avatar": 13, "color": "0D9488",
+        "comment": "Our block, our strip.", "days_ago": 620,
+        "leader": 5059, "co": (5062,), "dealers": (5063,),
+        "members": (5064, 5065, 5066, 5067, 5068, 5069, 5073),
+        "source": "Milestone 51: fully mock team name, crest, motto, date and colour",
+    },
+    {
+        "id": 14, "name": "Carbon Dawn", "avatar": 14, "color": "DB2777",
+        "comment": "Loud pipes, quiet confidence.", "days_ago": 388,
+        "leader": 5070, "co": (5071,), "dealers": (5072,),
+        "members": (5074, 5075, 5076, 5077, 5078, 5079, 5081),
+        "source": "Milestone 51: fully mock team name, crest, motto, date and colour",
+    },
+    {
+        "id": 15, "name": "Violet Vipers", "avatar": 15, "color": "65A30D",
+        "comment": "Violet lights, redline nights.", "days_ago": 154,
+        "leader": 5080, "co": (5082,), "dealers": (5083,),
+        "members": (5084, 5085, 5086, 5087, 5088, 5089, 5091),
+        "source": "Milestone 51: fully mock team name, crest, motto, date and colour",
+    },
+    {
+        "id": 16, "name": "Torque Theory", "avatar": 16, "color": "475569",
+        "comment": "Torque is a love language.", "days_ago": 57,
+        "leader": 5090, "co": (5092,), "dealers": (5093,),
+        "members": (5094, 5095, 5096, 5097, 5098, 5099, 5100),
+        "source": "Milestone 51: fully mock team name, crest, motto, date and colour",
     },
 )
 
@@ -1909,7 +1949,7 @@ def _auto_team_rivals(block: dict[str, Any], racers: list[dict[str, Any]], now: 
     return _run_team_rivals(block, racers, t1, t2, now, cycle, bracket, seed)
 
 
-# --- new bot-founded teams after the initial six ------------------------------
+# --- new bot-founded teams after the initial ten seeded teams -----------------
 
 def maybe_found_bot_team(block: dict[str, Any], racers: list[dict[str, Any]], now: float,
                          cycle: int) -> dict[str, Any] | None:

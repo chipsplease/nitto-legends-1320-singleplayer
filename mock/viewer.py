@@ -116,6 +116,9 @@ def build_directory(sim_players: list[dict[str, Any]] | None,
             "id": key, "name": str(p.get("name") or f"Racer {rid}"), "kind": "sim",
             "sc": _int(p.get("sc", 0)), "lid": _int(p.get("location_id", 100), 100) or 100,
             "w": max(0, _int(p.get("wins", 0))), "l": max(0, _int(p.get("losses", 0))),
+            # Milestone 53: simulated players are members by default (old callers
+            # without the flag still get True); human accounts keep their own flag.
+            "member": True if p.get("member") is None else bool(p.get("member")),
             "bg": "000000", "ti": ti, "tn": tn,
         })
     for h in human_players or []:
@@ -135,6 +138,7 @@ def build_directory(sim_players: list[dict[str, Any]] | None,
             # Local mock accounts track W/L in GameState.wins/losses (Rivals races +
             # 24/7 tournament rounds); old saves default to 0-0.
             "w": max(0, _int(h.get("wins", 0))), "l": max(0, _int(h.get("losses", 0))),
+            "member": bool(h.get("member", False)),
             "bg": "000000", "ti": ti, "tn": tn,
         })
     out.sort(key=lambda e: (e["name"].lower(), _int(e["id"], 0), e["kind"]))
@@ -191,7 +195,7 @@ def user_xml(entry: dict[str, Any]) -> str:
         "i": xml_escape(entry.get("id", "")), "u": xml_escape(entry.get("name", "")),
         "sc": _int(entry.get("sc", 0)), "lid": lid,
         "w": _int(entry.get("w", 0)), "l": _int(entry.get("l", 0)), "bg": entry.get("bg") or "000000",
-        "mb": 0, "ti": _int(entry.get("ti", 0)), "tn": xml_escape(entry.get("tn", "")),
+        "mb": 1 if entry.get("member") else 0, "ti": _int(entry.get("ti", 0)), "tn": xml_escape(entry.get("tn", "")),
         "vip": 0, "r": 0, "act": 0, "t": 0,
     }
     attrs = " ".join(f'{k}="{v}"' for k, v in a.items())

@@ -840,6 +840,152 @@ def _apply_candidate(racer: dict[str, Any], cand: dict[str, Any], catalog: dict[
     return purchases
 
 
+def merge_fitted_parts(fitted: Any, incoming: Any, catalog: dict[str, Any]) -> tuple[list[dict[str, Any]], list[dict[str, Any]], list[dict[str, Any]]]:
+    """Merge parts that arrive with a bought/traded car into an existing fitted build.
+
+    Returns ``(new_fitted, incoming_kept, removed_bot_parts)``.  Incoming parts from
+    the same category replace the bot's part, conflicts drop the bot's part, and a
+    complete turbo/supercharger set replaces the bot's other forced-induction system
+    (and headers), as the garage system wizard does.  Factory stock internals and
+    unknown ids are ignored.  Nothing is mutated here.
+    """
+    parts_table = (catalog or {}).get("parts") or {}
+    systems = (catalog or {}).get("systems") or DEFAULT_SYSTEMS
+    cur = normalize_fitted(fitted, catalog) if catalog else []
+    cur_map = {int(item["cat"]): item for item in cur}
+    inc_by_cat: dict[int, dict[str, Any]] = {}
+    for raw in (incoming or []):
+        if isinstance(raw, dict):
+            pid = _int(raw.get("part_id", raw.get("id", 0)))
+        else:
+            pid = _int(raw)
+        part = parts_table.get(pid)
+        if part is None or part.get("stock") or str(part.get("ptype", "c")) not in ("c", "e"):
+            continue
+        cat = _int(part["cat"])
+        if cat <= 0:
+            continue
+        item = _fit_record(part)
+        item["town_name"] = "Used Cars"
+        inc_by_cat[cat] = item
+    inc_items = [inc_by_cat[c] for c in sorted(inc_by_cat)]
+    if not inc_items:
+        return cur, [], []
+    inc_sys = _active_system(inc_items, catalog)
+    cur_sys = _active_system(cur, catalog)
+    inc_cats = {int(i["cat"]) for i in inc_items}
+    skip_incoming: set[int] = set()
+    if inc_sys == 1 and cur_sys in (2, 3):
+        # The car brings no FI system of its own (maybe just headers): keep the bot's kit.
+        skip_incoming.update(set(systems.get(1, [])) & inc_cats)
+    kept = [i for i in inc_items if int(i["cat"]) not in skip_incoming]
+    drop: set[int] = set()
+    if inc_sys in (2, 3):
+        for sid in (1, 2, 3):
+            if sid != inc_sys:
+                drop.update(int(c) for c in systems.get(sid, []))
+    for item in kept:
+        cat = int(item["cat"])
+        cat_def = (catalog.get("categories") or {}).get(cat, {})
+        drop.add(cat)
+        drop.update(int(c) for c in cat_def.get("conflicts", []))
+    # Requirements are checked against the resulting build (all parts of one real car
+    # satisfy them; a partial snapshot could not).
+    while True:
+        trial: dict[int, dict[str, Any]] = {c: v for c, v in cur_map.items() if c not in drop}
+        for item in kept:
+            trial[int(item["cat"])] = item
+        missing = []
+        for item in kept:
+            cat_def = (catalog.get("categories") or {}).get(int(item["cat"]), {})
+            if any(int(req) not in trial for req in cat_def.get("req", [])):
+                missing.append(int(item["cat"]))
+        if not missing:
+            break
+        bad = set(missing)
+        for cid in missing:
+            drop.discard(cid)          # leave the bot's own part in that slot if it had one
+        kept = [i for i in kept if int(i["cat"]) not in bad]
+        if not kept:
+            return cur, [], []
+    new_map: dict[int, dict[str, Any]] = {c: v for c, v in cur_map.items() if c not in drop}
+    for item in kept:
+        new_map[int(item["cat"])] = item
+    incoming_ids = {int(i["part_id"]) for i in kept}
+    removed = [cur_map[c] for c in sorted(cur_map)
+               if c in drop and int(cur_map[c]["part_id"]) not in incoming_ids]
+    return [new_map[c] for c in sorted(new_map)], kept, removed
+
+
+def merge_parts_into_racer(racer: dict[str, Any], incoming: Any, catalog: dict[str, Any],
+                           now: float | None = None, cycle: int | None = None,
+                           reason: str = "Replaced by parts that came with a used car") -> dict[str, Any]:
+    """Give a bot the installed parts that came with a car it bought or traded for.
+
+    Replaced or conflicting parts the bot already had move to its spare parts (never
+    duplicated); the bot's stats are recomputed.  Returns the parts added and removed.
+    """
+    if not catalog or not catalog.get("loaded"):
+        return {"added": [], "added_ids": [], "removed": []}
+    fitted = normalize_fitted(racer.get("parts_fitted"), catalog)
+    new_fitted, kept, removed = merge_fitted_parts(fitted, incoming, catalog)
+    if not kept and not removed:
+        return {"added": [], "added_ids": [], "removed": []}
+    spares = list(racer.get("parts_spare") or [])
+    spare_ids = {_int(s.get("part_id", s.get("id", 0))) for s in spares if isinstance(s, dict)}
+    fit_ids = {_int(i["part_id"]) for i in new_fitted}
+    new_names = [str(i["name"]) for i in kept]
+    new_ids = [int(i["part_id"]) for i in kept]
+    for old in removed:
+        pid = _int(old["part_id"])
+        if pid in fit_ids or pid in spare_ids:
+            continue
+        spare = dict(old)
+        spare.update({
+            "removed_at": (float(now) if now is not None else None),
+            "removed_cycle": (int(cycle) if cycle is not None else None),
+            "replaced_by": new_names, "replaced_by_ids": new_ids, "reason": reason,
+        })
+        spares.append(spare)
+        spare_ids.add(pid)
+    if len(spares) > MAX_SPARE_TRACKED:
+        spares = spares[-MAX_SPARE_TRACKED:]
+    racer["parts_spare"] = spares
+    racer["parts_fitted"] = new_fitted
+    apply_stats_to_racer(racer, catalog)
+    return {
+        "added": new_names, "added_ids": new_ids,
+        "removed": [str(o["name"]) for o in removed],
+    }
+
+
+def savings_goal_for(racer: dict[str, Any], catalog: dict[str, Any], town_id: int, town_name: str = "",
+                     next_home_fee: int = 0, town_ladder: Any | None = None) -> int:
+    """Cash a bot is banking toward right now: 0 when it is free to spend.
+
+    Home savers bank the next neighborhood's cash move-in fee. Kit savers bank
+    the cheapest complete turbo/supercharger kit reachable from their town,
+    falling back to the next home fee where no kit is sold (for example Toreno).
+    A kit saver that already has a turbo or supercharger fitted has reached its
+    goal and spends freely again (0), as AMBITION_INFO says. Free spenders
+    always return 0. Milestone 51: PlayerSim also uses this goal to keep a bot
+    that is short of its goal out of cash Rivals races, so the savings it is
+    banking cannot be lost at the Strip before it can buy the kit or home.
+    """
+    ambition = ambition_for(_int(racer.get("id")))
+    if ambition == "spender":
+        return 0
+    home_goal = max(0, _int(next_home_fee))
+    if ambition == "home":
+        return home_goal
+    fitted = normalize_fitted(racer.get("parts_fitted"), catalog)
+    if _active_system(fitted, catalog or {}) in FI_SINGLE_ALLOWED:
+        return 0
+    kit_cost = cheapest_fi_kit_cost(catalog or {}, fitted, _int(town_id), town_name=town_name,
+                                    town_ladder=town_ladder)
+    return int(kit_cost if kit_cost > 0 else home_goal)
+
+
 def buy_parts_for_bot(racer: dict[str, Any], catalog: dict[str, Any], town_id: int, town_name: str,
                       now: float, cycle: int, rng: random.Random,
                       max_parts: int = MAX_PARTS_PER_BOUNDARY,
@@ -868,12 +1014,8 @@ def buy_parts_for_bot(racer: dict[str, Any], catalog: dict[str, Any], town_id: i
     result["ambition"] = ambition
     fitted = normalize_fitted(racer.get("parts_fitted"), catalog)
     kit_cost = cheapest_fi_kit_cost(catalog, fitted, town_id, town_name=town_name, town_ladder=town_ladder)
-    if ambition == "home":
-        goal = max(0, _int(next_home_fee))
-    elif ambition == "kit":
-        goal = kit_cost if kit_cost > 0 else max(0, _int(next_home_fee))
-    else:
-        goal = 0
+    goal = savings_goal_for(racer, catalog, town_id, town_name, next_home_fee=next_home_fee,
+                            town_ladder=town_ladder)
     # While still short of the goal, bank everything. At or above it, release the
     # reserve so the shopping step can buy the goal (home purchases already happened
     # earlier at this boundary).
@@ -883,7 +1025,7 @@ def buy_parts_for_bot(racer: dict[str, Any], catalog: dict[str, Any], town_id: i
         result["skipped"] = "saving toward goal"
         return result
     # A kit saver that just reached its target buys the complete kit first.
-    kit_goal_due = bool(goal > 0 and kit_cost > 0 and goal == kit_cost)
+    kit_goal_due = bool(ambition == "kit" and goal > 0 and kit_cost > 0 and goal == kit_cost)
     reserve = 0
     if goal > 0:
         result["goal"] = int(goal)

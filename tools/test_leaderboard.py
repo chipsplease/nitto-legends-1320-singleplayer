@@ -299,9 +299,9 @@ check(g.sim.dashboard_calls >= 8, "each leaderboard request reads the simulator 
 # EmbeddedPlayerSim and HttpPlayerSimClient dashboard bridge
 embedded = server.EmbeddedPlayerSim()
 emb_dash = embedded.dashboard()
-check(isinstance(emb_dash, dict) and emb_dash.get("ok") is True and len(emb_dash.get("racers") or []) == 39
+check(isinstance(emb_dash, dict) and emb_dash.get("ok") is True and len(emb_dash.get("racers") or []) == 100
       and "best_et" in (emb_dash["racers"][0].get("timing") or {}),
-      "EmbeddedPlayerSim.dashboard() exposes the 39 simulated racer views with timing fields for the leaderboard")
+      "EmbeddedPlayerSim.dashboard() exposes the 100 simulated racer views with timing fields for the leaderboard")
 check(callable(server.HttpPlayerSimClient.dashboard)
       and '"GET", "/dashboard"' in Path(server.__file__).read_text(encoding="utf-8"),
       "HttpPlayerSimClient.dashboard() is wired to GET /dashboard")
@@ -350,8 +350,8 @@ for rep in ("sc", "ba", "ks", "fc"):
         real_counts[rep] = sum(len(list(g)) for g in root)
     else:
         real_counts[rep] = sum(len(list(g)) for g in root)
-check(real_counts["sc"] == 40 and real_counts["ba"] == 40 and real_counts["fc"] == 39,
-      f"real embedded leaderboard: 39 simulated players + Tester on SC/BA, 39 simulated cars on Fastest Cars: {real_counts}")
+check(real_counts["sc"] == 101 and real_counts["ba"] == 101 and real_counts["fc"] == 100,
+      f"real embedded leaderboard: 100 simulated players + Tester on SC/BA, 100 simulated cars on Fastest Cars: {real_counts}")
 check(real_counts["ks"] == 0, f"fresh embedded rookies have no bot-race win streak yet so KOTH is empty: {real_counts['ks']}")
 src_server = Path(server.__file__).read_text(encoding="utf-8")
 check("reply = state.handle_http(action, params, accounts=STORE.accounts)" in src_server

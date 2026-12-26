@@ -55,17 +55,17 @@ racers = cfg["racers"]
 by_rid = {int(r["id"]): r for r in racers}
 
 # ------------------------------------------------------------ roster file
-check(len(racers) == 39 and [int(r["id"]) for r in racers] == list(range(5001, 5040)),
-      f"roster keeps the 39 slots 5001-5039: {len(racers)} racers")
+check(len(racers) == 100 and [int(r["id"]) for r in racers] == list(range(5001, 5101)),
+      f"roster holds the 100 bots 5001-5100: {len(racers)} racers")
 check([int(r["id"]) for r in racers if r.get("tournament", True)] == list(range(5001, 5032))
-      and [int(r["id"]) for r in racers if r.get("tournament", True) is False] == list(range(5032, 5040)),
-      "31 tournament-ladder bots (5001-5031) plus 8 extra Rivals Strip regular slots (5032-5039)")
+      and [int(r["id"]) for r in racers if r.get("tournament", True) is False] == list(range(5032, 5101)),
+      "31 tournament-ladder bots (5001-5031) plus 69 extra Rivals Strip bots (5032-5100)")
 names = [str(r["name"]) for r in racers]
-check(len(set(names)) == 39 and "Tester" not in names and not (set(names) & OLD_NAMES),
-      f"all 39 bots have new, distinct names; none is an old bot or Tester: {names[:5]} ...")
+check(len(set(names)) == 100 and "Tester" not in names and not (set(names) & OLD_NAMES),
+      f"all 100 bots have distinct names; none is an old bot or Tester: {names[:5]} ...")
 check(all(int(r["wallet"]) == 0 and int(r["sc"]) == 0 and int(r["cars_owned"]) == 1
           and int(r.get("location_id", 100)) == 100 for r in racers),
-      "all 39 rookies start with $0 wallet, 0 SC, Toreno and exactly one car")
+      "all 100 rookies start with $0 wallet, 0 SC, Toreno and exactly one car")
 check(starter_names == {"Scion tC", "Acura Integra GSR", "Nissan Sentra SE-R"},
       f"starter showroom still lists the three fresh-account cars: {sorted(starter_names)}")
 check(all(int(r["model"]) in starters and float(r["weight"]) == float(models[int(r["model"])]["weight"])
@@ -77,12 +77,26 @@ check({int(r["model"]) for r in racers} == set(starters),
 check(all(roster.RT_RANGE[0] <= float(r["rt"]) <= roster.RT_RANGE[1]
           and roster.ET_OFFSET_RANGE[0] <= float(r["et_offset"]) <= roster.ET_OFFSET_RANGE[1] for r in racers),
       "driver RT / ET offset placeholders sit inside the documented ranges")
-strip_racers = [r for r in racers if int(r["id"]) in economy.STRIP_REGULAR_IDS]
-check(collections.Counter(str(r["style"]) for r in strip_racers) == collections.Counter(
-    {"hustler": 4, "grinder": 4, "saver": 4, "high_roller": 4})
+style_counts = collections.Counter(str(r["style"]) for r in racers)
+check(style_counts == collections.Counter({"hustler": 25, "grinder": 25, "saver": 25, "high_roller": 25})
       and {str(r["style"]) for r in racers} == set(economy.STYLES)
-      and all(str(r["style"]) in economy.STYLES for r in racers),
-      f"all four placeholder styles are used; the 16 Strip slots have 4 of each: {dict(collections.Counter(str(r['style']) for r in strip_racers))}")
+      and all(int(r["id"]) in economy.STRIP_REGULAR_IDS for r in racers)
+      and economy.LOBBY_BOT_LIMIT == 20,
+      f"all four placeholder styles are used, 25 bots each; every bot may roll into the 20-bot Rivals lobby: {dict(style_counts)}")
+# Milestone 51 balance: the random driver numbers and starter cars are dealt evenly
+# across styles, so no style is handed a worse roster by luck.
+style_groups = collections.defaultdict(list)
+for r in racers:
+    style_groups[str(r["style"])].append(r)
+rt_means = {st: sum(float(r["rt"]) for r in g) / len(g) for st, g in style_groups.items()}
+off_means = {st: sum(float(r["et_offset"]) for r in g) / len(g) for st, g in style_groups.items()}
+model_mix = {st: collections.Counter(int(r["model"]) for r in g) for st, g in style_groups.items()}
+check(max(rt_means.values()) - min(rt_means.values()) <= 0.01
+      and max(off_means.values()) - min(off_means.values()) <= 0.01
+      and all(min(c.get(m, 0) for m in starters) >= 7 for c in model_mix.values())
+      and max(collections.Counter(int(r["model"]) for r in racers).values())
+      - min(collections.Counter(int(r["model"]) for r in racers).values()) <= 1,
+      f"balanced roster: every style has the same average reaction time / ET offset and a similar starter-car mix: rt={ {k: round(v, 4) for k, v in rt_means.items()} } et_offset={ {k: round(v, 4) for k, v in off_means.items()} } models={ {k: dict(v) for k, v in model_mix.items()} }")
 check(cfg.get("rookie_roster", {}).get("seed") == roster.DEFAULT_SEED
       and cfg["rookie_roster"].get("start_wallet") == 0 and cfg["rookie_roster"].get("start_sc") == 0
       and "placeholder" in cfg["_note"].lower() and "not recovered" in cfg["_note"].lower()
@@ -92,11 +106,13 @@ regen = roster.generate_rookies(cfg["rookie_roster"]["seed"])
 check(regen["racers"] == racers and regen["starter_models"] == starters,
       "sim/tournaments.json racers are exactly what the generator produces for its recorded seed")
 
-# Random starter cars, colours and driver numbers across seeds (slot 5001 as the probe).
-probe = [roster.generate_rookies(f"probe-{i}")["racers"][0] for i in range(40)]
+# Random starter cars, colours and driver numbers across seeds (whole roster as the probe;
+# the fair draft means one fixed slot only ever draws one talent tier, so variety is checked
+# across all 100 bots of each seed).
+probe = [p for i in range(12) for p in roster.generate_rookies(f"probe-{i}")["racers"]]
 check({p["model"] for p in probe} == set(starters) and len({p["color"] for p in probe}) >= 3
       and len({p["rt"] for p in probe}) >= 25 and len({p["et_offset"] for p in probe}) >= 25,
-      f"across seeds bot 5001 draws all three starter models, several colours and varied RT/ET: models={sorted({p['model'] for p in probe})} colours={sorted({p['color'] for p in probe})}")
+      f"across seeds the roster draws all three starter models, several colours and varied RT/ET: models={sorted({p['model'] for p in probe})} colours={sorted({p['color'] for p in probe})} rt_values={len({p['rt'] for p in probe})}")
 first = roster.generate_rookies("determinism-check")
 second = roster.generate_rookies("determinism-check")
 check(first["racers"] == second["racers"] and first["racers"] != roster.generate_rookies("determinism-check-2")["racers"],
@@ -121,9 +137,9 @@ try:
           and {str(r["color"]) for r in only_integra} <= set(models[1]["swatches"]),
           "generator reads the starter list and swatches from newplayer.json/dealer.json (one-model rig gives only that car)")
     via_config = playersim.PlayerSim(config_path=tmp_cfg, save_path=None, now_fn=lambda: 1_800_000_000.0)
-    check(len(via_config.racers) == 39 and via_config.by_id[5001]["name"] == written["racers"][0]["name"]
+    check(len(via_config.racers) == 100 and via_config.by_id[5001]["name"] == written["racers"][0]["name"]
           and all(r["wallet"] == 0 and r["sc"] == 0 for r in via_config.racers),
-          "PlayerSim loads a written rookie config with all 39 bots at $0 / 0 SC")
+          "PlayerSim loads a written rookie config with all 100 bots at $0 / 0 SC")
 
     # ------------------------------------------------------------ wallet-gated activity rule
     check(economy.activity_for({"id": 5001, "style": "hustler"}, 1) == "rivals",
@@ -139,12 +155,19 @@ try:
           and economy.planned_activity({"id": 5003, "style": "saver", "wallet": 14}, 1) == "tournament"
           and economy.planned_activity({"id": 5003, "style": "saver", "wallet": 15}, 1) == "rivals",
           "stake threshold is per style (high roller $100, saver $15: $14 sits out, $15 enters when the roll says rivals)")
-    check(all(economy.planned_activity({"id": rid, "style": "hustler", "wallet": 10 ** 6}, 4) == "tournament"
-              for rid in range(5009, 5032)),
-          "non-Strip ladder bots never enter the Rivals lobby, even when rich")
+    rich = [dict(r, wallet=10 ** 6) for r in racers]
+    plan_rich = economy.plan_activities(rich, 4)
+    rich_lobby = [rid for rid, act in plan_rich.items() if act == "rivals"]
+    rich_styles = collections.Counter(str(by_rid[rid]["style"]) for rid in rich_lobby)
+    rich_candidates = [r for r in rich if economy.planned_activity(r, 4) == "rivals"]
+    cap_lobby = economy.select_lobby_bots(rich_candidates, 4)
+    check(len(rich_lobby) == economy.LOBBY_BOT_LIMIT == 20 and cap_lobby == set(rich_lobby)
+          and rich_styles == collections.Counter({"hustler": 5, "grinder": 5, "saver": 5, "high_roller": 5})
+          and len(rich) - len(rich_lobby) == 80,
+          f"rich roster of 100: the Rivals lobby holds exactly 20 bots picked 5 per style and the other 80 go to tournaments: {dict(rich_styles)}")
     check(all(v == "tournament" for cycle in (1, 2, 3, 4)
               for v in economy.plan_activities(racers, cycle).values()),
-          "39 rookies at $0 plan all-tournament cycles in every early cycle")
+          "100 rookies at $0 plan all-tournament cycles in every early cycle")
     check(all(economy.can_afford_rivals({"style": st, "wallet": economy.style_stake(st)})
               and not economy.can_afford_rivals({"style": st, "wallet": economy.style_stake(st) - 1})
               for st in economy.STYLES),
@@ -158,10 +181,10 @@ try:
     t0 = snap0["totals"]
     team1_ids = set(int(x) for x in (sim.team_race or {}).get("racer_ids") or [])
     tour1_ids = {rid for rid, act in sim.activities.items() if act == "tournament"}
-    check(len(team1_ids) >= 4 and len(tour1_ids) == 39 - len(team1_ids)
+    check(len(team1_ids) >= 4 and len(tour1_ids) == 100 - len(team1_ids)
           and set(sim.activities.values()) == {"team_race", "tournament"},
           f"cycle 1: one whole-team Team Rivals pairing ({len(team1_ids)} racers) plus {len(tour1_ids)} tournament racers; no Rivals lobby")
-    check(snap0["source"] == "live" and snap0["sim_online"] is True and len(snap0["racers"]) == 39
+    check(snap0["source"] == "live" and snap0["sim_online"] is True and len(snap0["racers"]) == 100
           and t0["wallet_total"] == t0["opening_total"] == 0
           and t0["profit_total"] == t0["ledger_profit_total"] == t0["income_total"] == t0["spending_total"] == 0
           and t0["homes_bought"] == t0["cars_bought"] == t0["bots_with_home"] == 0
@@ -169,7 +192,7 @@ try:
           and t0["race_wins_total"] == t0["race_losses_total"] == 0
           and snap0["ledger"]["races_total"] == 0 and snap0["ledger"]["started_at"] == clock[0]
           and snap0["ledger"]["rent_next_at"] == clock[0] + 7 * 86400,
-          f"fresh rookie dashboard: 39 bots, total cash $0, opening $0, profit $0, income $0, spending $0, 0 homes/cars/races, {len(team1_ids)} team racers: { {k: t0[k] for k in ('wallet_total', 'opening_total', 'profit_total', 'income_total', 'spending_total', 'homes_bought', 'cars_bought', 'bots_in_lobby', 'bots_in_team_race')} }")
+          f"fresh rookie dashboard: 100 bots, total cash $0, opening $0, profit $0, income $0, spending $0, 0 homes/cars/races, {len(team1_ids)} team racers: { {k: t0[k] for k in ('wallet_total', 'opening_total', 'profit_total', 'income_total', 'spending_total', 'homes_bought', 'cars_bought', 'bots_in_lobby', 'bots_in_team_race')} }")
     check(all(v["opening_wallet"] == 0 and v["wallet"] == 0 and v["sc"] == 0 and v["cars_owned"] == 1
               and v["activity"] == ("team_race" if v["id"] in team1_ids else "tournament")
               and v["in_lobby"] is False and v["in_team_race"] is (v["id"] in team1_ids)
@@ -179,20 +202,20 @@ try:
               and not v["breakdown"] and v["wins"] == 0 and v["losses"] == 0
               for v in snap0["racers"]),
           "every rookie row: $0 opening/wallet, 0 SC, one starter car from the showroom trio, Toreno, tournament or team-race activity for the cycle, empty ledger")
-    check([(l["name"], l["bots"]) for l in snap0["locations"]][0] == ("Toreno", 39)
+    check([(l["name"], l["bots"]) for l in snap0["locations"]][0] == ("Toreno", 100)
           and all(l["bots"] == 0 for l in snap0["locations"][1:]),
-          f"all 39 rookies live in Toreno: {[(l['name'], l['bots']) for l in snap0['locations']]}")
+          f"all 100 rookies live in Toreno: {[(l['name'], l['bots']) for l in snap0['locations']]}")
     check(sim.rivals_players() == [] and sim.summary()["rivals_lobby_ids"] == []
           and all(sim.player(rid)["activity"] == ("team_race" if rid in team1_ids else "tournament")
-                  and sim.player(rid)["in_lobby"] is False for rid in range(5001, 5040)),
-          "nobody is in the Rivals lobby at the start; the cycle-1 team racers are on team_race and the other 29 bots are in tournaments")
+                  and sim.player(rid)["in_lobby"] is False for rid in range(5001, 5101)),
+          "nobody is in the Rivals lobby at the start; the cycle-1 team racers are on team_race and the other 80 bots are in tournaments")
     saved0 = json.loads(save_file.read_text(encoding="utf-8"))
     check(saved0.get("activity", {}).get("cycle") == 1
           and set((saved0.get("activity", {}).get("bots") or {}).values()) == {"tournament", "team_race"}
-          and len(saved0["activity"]["bots"]) == 39
+          and len(saved0["activity"]["bots"]) == 100
           and (saved0["activity"].get("team_race") or {}).get("racer_ids") == sorted(team1_ids)
           and all(int(r["wallet"]) == 0 and int(r["sc"]) == 0 for r in saved0["config"]["racers"]),
-          "fresh save stores the cycle-1 plan (whole-team pair + tournament racers) and 39 zero-wallet/zero-SC racers")
+          "fresh save stores the cycle-1 plan (whole-team pair + tournament racers) and 100 zero-wallet/zero-SC racers")
 
     # A bot-race slot that comes due in the opening cycle is skipped: no race, no wallet move, no W-L.
     with sim.lock:
@@ -203,7 +226,7 @@ try:
           and all(b["wins"] == 0 and b["losses"] == 0 for b in sim.ledger["bots"].values()),
           "a due bot-race slot in the opening all-tournament cycle is skipped at $0: sequence counts it, nothing moves")
 
-    # First 6-minute boundary: all 39 earn their style's tournament payout (floored at $0),
+    # First 6-minute boundary: all 100 earn their style's tournament payout (floored at $0),
     # each tournament bot gets a mock time slip, anyone who reaches $500 buys Newburge for
     # $500, then bots spend what is left on parts from the shop in their current town;
     # finally the cycle-2 plan opens the lobby for funded Strip regulars who rolled rivals.
@@ -218,6 +241,8 @@ try:
     t1 = snap1["totals"]
     view1 = {v["id"]: v for v in snap1["racers"]}
     delta1 = {rid: (int(cycle1_results[rid]["prize"]) if rid in tour1_ids else 0) for rid in by_rid}
+    wins1 = {rid: int(cycle1_results[rid]["rounds_won"]) for rid in tour1_ids}
+    expected_slips1 = sum(wins1.values())
     catalog = carparts.load_catalog(ROOT / "mock" / "parts.json")
 
     def after_home(rid: int) -> tuple[int, int]:
@@ -287,16 +312,15 @@ try:
     check(not bad_parts, f"all cycle-1 part purchases came from the bot's town shop, exclude crate engines, and are tracked in fitted/spare/history lists: {bad_parts[:4]}")
     check(len({e["name"] for v in snap1["racers"] for e in (v.get("parts_history") or [])}) >= 2,
           "the first parts run is varied: at least two different parts were bought across the roster")
-    check(t1["timing_runs_total"] == len(tour1_ids) and snap1["timing"]["times_total"] == len(tour1_ids)
-          and len(snap1["recent_times"]) == len(tour1_ids)
-          and all((v["timing"]["runs"] == (1 if v["id"] in tour1_ids else 0)) for v in snap1["racers"])
-          and all(v["timing"]["best_et"] is not None and v["timing"]["best_ts"] is not None
-                  for v in snap1["racers"] if v["id"] in tour1_ids)
-          and all(v["timing"]["best_et"] is None for v in snap1["racers"] if v["id"] not in tour1_ids)
-          and t1["fastest_et"] == min(view1[rid]["timing"]["best_et"] for rid in tour1_ids)
-          and t1["best_trap"] == max(view1[rid]["timing"]["best_ts"] for rid in tour1_ids)
+    check(t1["timing_runs_total"] == expected_slips1 and snap1["timing"]["times_total"] == expected_slips1
+          and len(snap1["recent_times"]) == min(70, expected_slips1)
+          and all((v["timing"]["runs"] == wins1.get(v["id"], 0)) for v in snap1["racers"])
+          and all((v["timing"]["best_et"] is not None and v["timing"]["best_ts"] is not None)
+                  == (wins1.get(v["id"], 0) > 0) for v in snap1["racers"])
+          and t1["fastest_et"] == min(view1[rid]["timing"]["best_et"] for rid in tour1_ids if wins1[rid] > 0)
+          and t1["best_trap"] == max(view1[rid]["timing"]["best_ts"] for rid in tour1_ids if wins1[rid] > 0)
           and all(t["source"] == "tournament" and t["cycle"] == 1 for t in snap1["recent_times"]),
-          f"cycle 1 records one tournament time slip for each of the {len(tour1_ids)} tournament bots (none for the {len(team1_ids)} team racers) and keeps best ET/trap: fastest ET {t1['fastest_et']} ({t1['fastest_et_bot']}), best trap {t1['best_trap']} ({t1['best_trap_bot']})")
+          f"cycle 1 records one tournament time slip per won round by the tournament bots ({expected_slips1} slips over {len(tour1_ids)} brackets; none for round-1 exits or the {len(team1_ids)} team racers) and keeps best ET/trap: fastest ET {t1['fastest_et']} ({t1['fastest_et_bot']}), best trap {t1['best_trap']} ({t1['best_trap_bot']})")
     zero_bots = [v for v in snap1["racers"] if delta1[v["id"]] <= 0]
     check(all(v["wallet"] == 0 and "tournament" not in v["breakdown"] and v["profit"] == 0 == v["ledger_profit"] for v in zero_bots)
           and all(v["profit"] == v["ledger_profit"] for v in snap1["racers"]),
@@ -305,11 +329,12 @@ try:
           "no W-L and still 0 SC after the first tournament cycle")
     after1 = {rid: dict(sim.by_id[rid]) for rid in by_rid}
     team2_ids = set(int(x) for x in (sim.team_race or {}).get("racer_ids") or [])
-    expected_c2 = {rid for rid, r in after1.items()
-                   if rid in economy.STRIP_REGULAR_IDS and sim.activities.get(rid) == "rivals"
-                   and int(r["wallet"]) >= economy.style_stake(str(r["style"]))}
+    expected_c2 = {rid for rid, act in economy.plan_activities(
+        list(after1.values()), 2, team_racer_ids=sorted(team2_ids),
+        savings_fn=sim._savings_goal_locked).items() if act == "rivals"}
     lobby2 = set(sim.rivals_lobby_ids())
-    check(len(expected_c2) >= 1 and lobby2 == expected_c2
+    check(len(expected_c2) >= 1 and 1 <= len(lobby2) <= economy.LOBBY_BOT_LIMIT
+          and lobby2 == expected_c2
           and len(team2_ids) >= 4 and team2_ids.isdisjoint(lobby2)
           and all(sim.activities[rid] == "team_race" for rid in team2_ids)
           and all(((sim.activities[rid] == "team_race") == (rid in team2_ids))
@@ -318,21 +343,27 @@ try:
           and sim.activity_cycle == 2 and t1["bots_in_lobby"] == len(lobby2)
           and t1["bots_in_team_race"] == len(team2_ids)
           and all(v["in_lobby"] == (v["id"] in lobby2) for v in snap1["racers"]),
-          f"cycle 2: the plan made after the boundary puts {len(lobby2)} funded Strip regular(s) in the Rivals lobby and {len(team2_ids)} on team_race; the rest enter tournaments: lobby={sorted(lobby2)} team={sorted(team2_ids)}")
-    check(all(int(after1[rid]["wallet"]) >= economy.style_stake(str(after1[rid]["style"])) for rid in lobby2)
-          and any(rid not in lobby2 and sim.activities[rid] != "team_race"
-                  and int(after1[rid]["wallet"]) < economy.style_stake(str(after1[rid]["style"]))
-                  for rid in economy.STRIP_REGULAR_IDS),
-          "lobby entrants can all cover their own stake; Strip regulars under their stake stay out of the lobby (tournament or team race)")
+          f"cycle 2: the plan made after the boundary puts {len(lobby2)} funded bots in the Rivals lobby (at most 20) and {len(team2_ids)} on team_race; the rest enter tournaments: lobby={sorted(lobby2)} team={sorted(team2_ids)}")
+    lobby_wallets_ok = all(int(after1[rid]["wallet"]) >= economy.style_stake(str(after1[rid]["style"])) for rid in lobby2)
+    lobby_goals_ok = all(sim._savings_goal_locked(after1[rid]) <= int(after1[rid]["wallet"]) for rid in lobby2)
+    outsiders = [rid for rid in economy.STRIP_REGULAR_IDS if rid not in lobby2 and rid not in team2_ids]
+    outsider_reasons = {rid: (int(after1[rid]["wallet"]) < economy.style_stake(str(after1[rid]["style"])),
+                              sim._savings_goal_locked(after1[rid]) > int(after1[rid]["wallet"]),
+                              economy.planned_activity(after1[rid], 2) == "rivals")
+                        for rid in outsiders}
+    check(lobby_wallets_ok and lobby_goals_ok and all(
+              under_stake or saving or (not rolled_rivals) or len(expected_c2) >= economy.LOBBY_BOT_LIMIT
+              for under_stake, saving, rolled_rivals in outsider_reasons.values()),
+          f"lobby entrants can all cover their own stake and are not banking toward a savings goal; every other bot is under stake, saving, did not roll rivals, or was cut by the 20-bot lobby cap: lobby={len(lobby2)}")
     saved1 = json.loads(save_file.read_text(encoding="utf-8"))
     saved_buyers = [r for r in saved1["config"]["racers"] if r.get("parts_fitted")]
     check(saved1["activity"]["cycle"] == 2 and saved1["activity"]["bots"] == {str(rid): sim.activities[rid] for rid in sorted(sim.activities)}
           and (saved1["activity"].get("team_race") or {}).get("racer_ids") == sorted(team2_ids)
           and saved1["economy_cycle"] == 1 and len(saved_buyers) == len(buyers)
           and all(r.get("parts_history") and r.get("stock_weight") and r.get("build_bias") for r in saved_buyers)
-          and saved1["ledger"].get("times_total") == len(tour1_ids)
-          and len(saved1["ledger"].get("times") or []) == len(tour1_ids),
-          "cycle-1 boundary auto-saves payouts, purchases, the cycle-2 single-activity plan (with team pairing), fitted/spare/history parts and the tournament time slips")
+          and saved1["ledger"].get("times_total") == expected_slips1
+          and len(saved1["ledger"].get("times") or []) == expected_slips1,
+          "cycle-1 boundary auto-saves payouts, purchases, the cycle-2 single-activity plan (with team pairing), fitted/spare/history parts and the per-round-won tournament time slips")
 
     # ------------------------------------------------------------ fixed per-cycle plan
     # Mid-cycle a lobby bot can lose its whole bankroll to a human or in a bot race; it must
@@ -392,4 +423,4 @@ finally:
 if FAILS:
     print(f"ROOKIES FAILED: {len(FAILS)} check(s) failed")
     sys.exit(1)
-print("ROOKIES OK: 39 new $0 rookies with random starter cars, all in tournaments at the start, wallet-gated lobby with a fixed saved per-cycle plan, first boundary payouts and dashboard verified")
+print("ROOKIES OK: 100 new $0 rookies (25 per style, fair driver/starter draft) with random starter cars, all in tournaments at the start, wallet-gated 20-bot lobby with a fixed saved per-cycle plan, first boundary payouts and dashboard verified")

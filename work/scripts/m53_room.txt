@@ -1,0 +1,12 @@
+# Milestone 53: map -> Race Track -> Rivals Strip -> join room 1, capture member colours
+wait 1500
+clickc 399 270
+wait 2500
+clickc 420 218
+wait 3500
+shotc work/captures/m53_01_lobby.png
+clickc 690 220
+wait 5000
+shotc work/captures/m53_02_room.png
+wait 4000
+shotc work/captures/m53_03_room.png

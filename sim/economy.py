@@ -2,11 +2,14 @@
 
 Every simulated racer gets a tracked wallet and one of four simple money-making
 styles. One economy cycle is ECONOMY_CYCLE_SECONDS (360 s = about 6 minutes).
-Milestone 27 replaces the old style-based abstract tournament roll with real
+Milestone 27 replaced the old style-based abstract tournament roll with real
 seeded five-round tournament brackets (``sim/tournamentsim.py``): when a bot's
 activity is 'tournament', it enters the highest enabled tier it can realistically
 win (Amateur / Sport / Pro), earns the event's per-round prize for every round it
 wins, and gets the stacked first-place purse only when it wins all five rounds.
+Milestone 47 plays those rounds live inside the cycle in PlayerSim: one round
+every 72 s (final at +6:00), immediate per-round money + time slip, early stop
+on the first loss and one extra Rivals-lobby roll for freed Strip regulars.
 The numbers are mock placeholders, not recovered server data.
 
 Milestone 23: every rookie bot starts with $0, so seed wallets are $0. Activity
@@ -44,18 +47,22 @@ AMATEUR_ROUNDS = 5
 #   2. rivals       - in the Rivals Strip lobby racing heads-up (cash or friendly);
 #   3. team_race    - one of the two whole bot teams picked for that cycle's
 #                     automatic Team Rivals race (no passive cycle payout).
-# Each cycle every Strip regular (5001-5008 and the extra 5032-5039 lobby regulars)
-# rolls a style-weighted chance to be in the Rivals Strip lobby (hustler/high
-# roller 75% Rivals, grinder/saver 25% Rivals); bots not in the lobby are in an
-# Amateur tournament that cycle and receive their style's cycle payout at the
-# 6-minute mark. Lobby bots earn/lose money only through actual heads-up bot
-# races (never a passive payout); friendly races move Street Credit only. Only the
+# Milestone 51 (user request: 100 bots, lobby limited to 20 bots + the player):
+# all 100 simulated players (5001-5100) may roll into the Rivals Strip lobby.
+# Each cycle every bot rolls a style-weighted chance for the lobby (hustler/high
+# roller 75%, grinder/saver 25%) and must cover its own style stake and not be
+# saving toward a home or turbo/supercharger kit. If more bots qualify than the
+# lobby has seats, plan_activities keeps at most LOBBY_BOT_LIMIT (20) of them,
+# picked round-robin across the four styles with a per-cycle seed, and the rest
+# spend the cycle in a tournament. Bots not in the lobby are in a live tournament
+# that cycle; lobby bots earn/lose money only through actual heads-up bot races
+# (never a passive payout); friendly races move Street Credit only. Only the
 # Rivals-activity bots appear in room 1; only match racers appear in Team Rivals
-# Strip room 2 while their match runs. Non-Strip roster racers (5009-5031) are
-# never in the Rivals lobby (tournament, or team race when their team is picked).
-# The extra 5032-5039 regulars are lobby/economy bots outside the 31-seat
-# tournament ladder (they carry tournament=false in sim/tournaments.json).
-STRIP_REGULAR_IDS = frozenset(range(5001, 5009)) | frozenset(range(5032, 5040))
+# Strip room 2 while their match runs. 5001-5031 are the 31-seat tournament ladder
+# shown by the stock client's 24/7 bracket (tournament=true); 5032-5100 are extra
+# Rivals Strip bots (tournament=false in sim/tournaments.json).
+STRIP_REGULAR_IDS = frozenset(range(5001, 5101))
+LOBBY_BOT_LIMIT = 20            # user rule: at most 20 simulated bots in Rivals Strip room 1
 HEAD_TO_HEAD_STYLES = frozenset({"hustler", "high_roller"})
 RIVALS_CHANCE_PCT = {"hustler": 75, "high_roller": 75, "grinder": 25, "saver": 25}
 # Style-based friendly preference (user-confirmed): cautious styles ask for a
@@ -66,9 +73,14 @@ RIVALS_FRIENDLY_CHANCE_PCT = {"grinder": 50, "saver": 50, "hustler": 10, "high_r
 
 # Bot races between lobby bots flow every 30-60 s of live server time; both
 # bots must cover the higher of their two style stakes or the slot is skipped.
-# Heads-up only; SC uses sim/streetcred.py's symmetric rule.
+# SC uses sim/streetcred.py's symmetric rule. Milestone 49 (user-confirmed): each
+# bot race rolls a seeded coin - about half are bracket dial-in races and half are
+# heads-up. In a bracket race each bot dials its own bt (the same dial-in it uses
+# when a human challenges it to a bracket race) and sprays nitrous like a heads-up
+# pass, so a sprayed run can break out under the dial-in.
 BOT_RACE_MIN_GAP_SECONDS = 30
 BOT_RACE_MAX_GAP_SECONDS = 60
+BOT_RACE_BRACKET_CHANCE = 0.5  # placeholder, user-confirmed: about half, seeded roll
 STYLE_STAKES: dict[str, int] = {
     "grinder": 25,
     "hustler": 50,
@@ -110,10 +122,11 @@ STYLES: dict[str, dict[str, Any]] = {
 }
 STYLE_ORDER = ("grinder", "hustler", "saver", "high_roller")
 
-# Placeholder personalities for the sixteen Rivals Strip regular slots (first 8
-# + extra 5032-5039), four of each style. Ladder slots 5009-5031 cycle through
-# the styles by roster index. These are invented mock personalities for the
-# Milestone 23 rookie roster, not recovered original bot data.
+# Placeholder personalities for the 32 explicitly styled slots (5001-5008,
+# 5032-5055): eight of each style. The other slots (5009-5031, 5056-5100) cycle
+# through the styles by roster index (grinder, hustler, saver, high_roller).
+# Together the 100-bot roster holds exactly 25 bots of each style. These are
+# invented mock personalities for the roster, not recovered original bot data.
 _RIVALS_STYLE_BY_ID: dict[int, str] = {
     5001: "hustler",       # TurboTrent
     5002: "grinder",       # BlazinBella
@@ -131,11 +144,28 @@ _RIVALS_STYLE_BY_ID: dict[int, str] = {
     5037: "high_roller",   # RedeyeRico
     5038: "grinder",       # LugnutLena
     5039: "saver",         # FlagDropFinn
+    # 5040-5055: four more bots of each style (Milestone 51, 100-bot roster)
+    5040: "grinder",       # BoostBrandt
+    5041: "hustler",       # HoodieHana
+    5042: "saver",         # NitroNate
+    5043: "high_roller",   # CamCamille
+    5044: "grinder",       # DuallyDante
+    5045: "hustler",       # RedlineRuby
+    5046: "saver",         # TorqueTori
+    5047: "high_roller",   # PistonPablo
+    5048: "grinder",       # TurboTessa
+    5049: "hustler",       # OctaneOwen
+    5050: "saver",         # BackfireBex
+    5051: "high_roller",   # DynoDamon
+    5052: "grinder",       # ClutchKira
+    5053: "hustler",       # SparkySam
+    5054: "saver",         # IdleIvy
+    5055: "high_roller",   # BurnoutBlake
 }
 
 
 def style_for_racer(racer_id: int, index: int = 0) -> str:
-    """Deterministic default style: fixed for the 16 Strip slots, else roster-index cycle."""
+    """Deterministic default style: fixed for the 32 explicit slots, else roster-index cycle."""
     rid = int(racer_id)
     if rid in _RIVALS_STYLE_BY_ID:
         return _RIVALS_STYLE_BY_ID[rid]
@@ -205,6 +235,28 @@ def can_afford_rivals(racer: dict[str, Any]) -> bool:
     return wallet >= style_stake(style)
 
 
+def released_lobby_roll(racer: dict[str, Any], cycle: int) -> bool:
+    """One extra Rivals-lobby chance for a Strip regular freed by an early exit.
+
+    Milestone 47: when a Strip regular loses a tournament round and stops early,
+    it gets one extra seeded roll of the same style chance it rolls at cycle start
+    (hustler/high roller 75%, grinder/saver 25%). The caller still checks that the
+    bot's wallet covers its own stake (can_afford_rivals). Non-Strip roster racers
+    always fail this roll; they stay out of the lobby for the rest of the cycle.
+    The roll is deterministic for (racer id, cycle) so saves and tests repeat.
+    """
+    try:
+        rid = int(racer.get("id", 0))
+    except (TypeError, ValueError):
+        return False
+    if rid not in STRIP_REGULAR_IDS:
+        return False
+    style = str(racer.get("style") or "").strip().lower()
+    chance = int(RIVALS_CHANCE_PCT.get(style, RIVALS_CHANCE_PCT["hustler"]))
+    digest = hashlib.sha256(f"released-lobby:{rid}:{int(cycle)}".encode("ascii")).digest()
+    return int.from_bytes(digest[:4], "big") % 100 < chance
+
+
 def planned_activity(racer: dict[str, Any], cycle: int) -> str:
     """Activity for a cycle at the moment it is decided: roll + wallet check.
 
@@ -218,18 +270,100 @@ def planned_activity(racer: dict[str, Any], cycle: int) -> str:
     return "rivals" if can_afford_rivals(racer) else "tournament"
 
 
+def select_lobby_bots(racers: list[dict[str, Any]], cycle: int,
+                      limit: int = LOBBY_BOT_LIMIT) -> set[int]:
+    """Choose at most ``limit`` bots for the Rivals Strip lobby from this cycle's candidates.
+
+    Deterministic per cycle. Bots are taken round-robin across the four styles
+    (the style order and each style's ids are shuffled with the cycle seed), so
+    a full lobby keeps a mix of all styles instead of being filled by the two
+    aggressive styles, and every bot gets its turn across cycles. With no more
+    candidates than seats every candidate is returned.
+    """
+    cand = [r for r in (racers or []) if isinstance(r, dict) and r.get("id") is not None]
+    limit = max(0, int(limit))
+    ids = [int(r["id"]) for r in cand]
+    if len(ids) <= limit:
+        return set(ids)
+    rng = random.Random(f"nitto-lobby-pick:{int(cycle)}")
+    buckets: dict[str, list[int]] = {st: [] for st in STYLE_ORDER}
+    for r in cand:
+        rid = int(r["id"])
+        st = str(r.get("style") or "").strip().lower()
+        if st not in buckets:
+            st = normalize_style(st, rid)
+        buckets[st].append(rid)
+    order = list(STYLE_ORDER)
+    rng.shuffle(order)
+    queues: dict[str, list[int]] = {}
+    for st in STYLE_ORDER:
+        q = list(buckets[st])
+        rng.shuffle(q)
+        queues[st] = q
+    chosen: list[int] = []
+    while len(chosen) < limit:
+        moved = False
+        for st in order:
+            if len(chosen) >= limit:
+                break
+            q = queues[st]
+            if q:
+                chosen.append(q.pop())
+                moved = True
+        if not moved:
+            break
+    return set(chosen)
+
+
 def plan_activities(racers: list[dict[str, Any]], cycle: int,
-                    team_racer_ids: Any | None = None) -> dict[int, str]:
+                    team_racer_ids: Any | None = None,
+                    savings_fn: Any | None = None,
+                    lobby_limit: int | None = None) -> dict[int, str]:
     """Decide every racer's single activity for one cycle from the wallets right now.
 
     ``team_racer_ids`` are the bot racers on the two whole teams picked for that
     cycle's Team Rivals match; they get ``team_race`` instead of the individual
     Rivals/tournament roll, so nobody is in a tournament bracket, the Rivals
     lobby and a team match at the same time.
+
+    ``savings_fn(racer) -> int`` (optional, mock PlayerSim passes its savings
+    goal: next home fee or the complete turbo/supercharger kit) keeps a bot
+    that is short of its goal out of cash Rivals races for the cycle: it spends
+    the cycle in a tournament instead of gambling the money it is saving.
+
+    Milestone 51: at most ``LOBBY_BOT_LIMIT`` (20) bots get the Rivals Strip
+    lobby each cycle. When more bots qualify, ``select_lobby_bots`` picks them
+    round-robin across styles with a per-cycle seed and the others go to a
+    tournament for the cycle.
     """
     team_ids = {int(x) for x in (team_racer_ids or ())}
-    return {int(r["id"]): ("team_race" if int(r["id"]) in team_ids else planned_activity(r, cycle))
-            for r in racers}
+    limit = LOBBY_BOT_LIMIT if lobby_limit is None else max(0, int(lobby_limit))
+    plan: dict[int, str] = {}
+    candidates: list[dict[str, Any]] = []
+    for racer in racers:
+        rid = int(racer["id"])
+        if rid in team_ids:
+            plan[rid] = "team_race"
+            continue
+        act = planned_activity(racer, cycle)
+        if act == "rivals" and savings_fn is not None:
+            try:
+                goal = max(0, int(savings_fn(racer) or 0))
+            except Exception:
+                goal = 0
+            wallet = max(0, int(racer.get("wallet", 0) or 0))
+            if goal > wallet:
+                act = "tournament"
+        plan[rid] = act
+        if act == "rivals":
+            candidates.append(racer)
+    if len(candidates) > limit:
+        chosen = select_lobby_bots(candidates, cycle, limit)
+        for racer in candidates:
+            rid = int(racer["id"])
+            if rid not in chosen:
+                plan[rid] = "tournament"
+    return plan
 
 
 def in_rivals_lobby(racer: dict[str, Any], cycle: int) -> bool:
@@ -367,6 +501,86 @@ def race_rng(seq: int) -> random.Random:
     return random.Random(f"nitto-bot-race-{int(seq)}")
 
 
+def race_bracket(rng: random.Random) -> bool:
+    """Seeded coin for one bot race: True = bracket dial-in, False = heads-up."""
+    return rng.random() < BOT_RACE_BRACKET_CHANCE
+
+
+def bracket_launch_delays(dial1: float, dial2: float) -> tuple[float, float]:
+    """Seconds each lane waits past the first green before its own reaction clock starts.
+
+    Bracket racing gives the slower car (the higher dial-in) the head start: the
+    quicker-dial car leaves ``abs(dial1 - dial2)`` seconds later.
+    """
+    d1, d2 = float(dial1), float(dial2)
+    return max(0.0, d2 - d1), max(0.0, d1 - d2)
+
+
+def judge_bracket(perf1: dict[str, Any], perf2: dict[str, Any], dial1: float, dial2: float,
+                  rng: random.Random) -> dict[str, Any]:
+    """Judge one bot-vs-bot bracket dial-in race (user-confirmed Milestone 49 rules).
+
+    Lowest ``rt + et - dial-in`` wins. A red light (rt < 0) loses. A breakout
+    (et quicker than the dial-in) loses; if both bots break out, the one closer
+    to its dial-in wins. A dead-even tie goes to the lower reaction time and,
+    if still level, to a seeded pick from the race RNG (the same rng used for
+    the race, so the preview and the settlement agree). ``rng`` is only drawn
+    when a seeded pick is actually needed.
+    """
+    rt1, et1 = float(perf1["rt"]), float(perf1["et"])
+    rt2, et2 = float(perf2["rt"]), float(perf2["et"])
+    d1, d2 = float(dial1), float(dial2)
+    total1 = round(rt1 + et1 - d1, 6)
+    total2 = round(rt2 + et2 - d2, 6)
+    foul1, foul2 = rt1 < 0, rt2 < 0
+    breakout1, breakout2 = et1 < d1 - 1e-9, et2 < d2 - 1e-9
+    tie_break = None
+    if foul1 and foul2:
+        win1 = rng.random() < 0.5
+        tie_break = "seeded"
+        winner_reason, loser_reason = "seeded pick after both red-lit", "red light"
+    elif foul1 or foul2:
+        win1 = not foul1
+        winner_reason, loser_reason = "opponent red light", "red light"
+    elif breakout1 and breakout2:
+        gap1, gap2 = abs(d1 - et1), abs(d2 - et2)
+        if abs(gap1 - gap2) > 1e-9:
+            win1 = gap1 < gap2
+            tie_break = "closer_to_dial"
+            winner_reason = "both broke out; closer to dial-in"
+        else:
+            win1 = rng.random() < 0.5
+            tie_break = "seeded"
+            winner_reason = "seeded pick after both broke out"
+        loser_reason = "breakout"
+    elif breakout1 or breakout2:
+        win1 = not breakout1
+        winner_reason, loser_reason = "opponent breakout", "breakout"
+    elif abs(total1 - total2) > 1e-9:
+        win1 = total1 < total2
+        winner_reason, loser_reason = "dial-in total", "slower dial-in total"
+    elif abs(rt1 - rt2) > 1e-9:
+        win1 = rt1 < rt2
+        tie_break = "reaction_time"
+        winner_reason, loser_reason = "dial-in total tie; lower reaction time", "dial-in total tie; slower reaction time"
+    else:
+        win1 = rng.random() < 0.5
+        tie_break = "seeded"
+        winner_reason, loser_reason = "dead heat; seeded pick", "dead heat; seeded pick"
+    return {
+        "win1": bool(win1),
+        "winner_reason": winner_reason,
+        "loser_reason": loser_reason,
+        "tie_break": tie_break,
+        "total1": total1,
+        "total2": total2,
+        "breakout1": bool(breakout1),
+        "breakout2": bool(breakout2),
+        "foul1": bool(foul1),
+        "foul2": bool(foul2),
+    }
+
+
 def nitrous_adjusted(racer: dict[str, Any], et: float, ts: float = 0.0) -> dict[str, Any]:
     """Pure mock nitrous pass estimate for one bot racer.
 
@@ -434,19 +648,22 @@ def race_performance(racer: dict[str, Any], rng: random.Random,
 
 
 def race_delay_samples(rt: float, et: float, duration_s: float,
-                       sample_ms: int = BOT_RACE_SAMPLE_MS) -> list[float]:
+                       sample_ms: int = BOT_RACE_SAMPLE_MS,
+                       launch_delay: float = 0.0) -> list[float]:
     """Distance trace at `sample_ms` intervals for the client spectator controller.
 
     Time 0 is the first sample: the car is staged at BOT_RACE_STAGED_DISTANCE
     while the hidden lights lead-in counts down, launches after
-    BOT_RACE_LIGHT_LEAD_SECONDS + rt, then covers 1320 ft quadratically in et
-    (the same mock curve as the live Rivals opponent stream). Samples continue
+    BOT_RACE_LIGHT_LEAD_SECONDS + launch_delay + rt, then covers 1320 ft
+    quadratically in et (the same mock curve as the live Rivals opponent stream).
+    In a bracket race the quicker-dial lane carries a launch_delay equal to the
+    dial-in gap, so the slower-dial car visibly leaves first. Samples continue
     a little past `duration_s` so the client can extrapolate the finish.
     """
     rt = max(0.0, float(rt))
     et = max(0.01, float(et))
     step = max(1, int(sample_ms)) / 1000.0
-    launch = BOT_RACE_LIGHT_LEAD_SECONDS + rt
+    launch = BOT_RACE_LIGHT_LEAD_SECONDS + max(0.0, float(launch_delay)) + rt
     travel = BOT_RACE_FINISH_FEET - BOT_RACE_STAGED_DISTANCE
     count = max(1, int(math.ceil(max(float(duration_s), 0.0) / step)) + 3)
     out: list[float] = []
@@ -460,14 +677,22 @@ def race_delay_samples(rt: float, et: float, duration_s: float,
     return out
 
 
-def race_traces(r1_perf: dict[str, float], r2_perf: dict[str, float]) -> dict[str, Any]:
-    """Build both spectators' 200 ms distance arrays and total playback duration."""
-    finish1 = BOT_RACE_LIGHT_LEAD_SECONDS + float(r1_perf["rt"]) + float(r1_perf["et"])
-    finish2 = BOT_RACE_LIGHT_LEAD_SECONDS + float(r2_perf["rt"]) + float(r2_perf["et"])
+def race_traces(r1_perf: dict[str, float], r2_perf: dict[str, float],
+                launch_delay1: float = 0.0, launch_delay2: float = 0.0) -> dict[str, Any]:
+    """Build both spectators' 200 ms distance arrays and total playback duration.
+
+    ``launch_delay1`` / ``launch_delay2`` are the bracket handicap delays in
+    seconds (0 for heads-up); they extend the playback duration so the result
+    overlay waits for both cars to cross.
+    """
+    delay1 = max(0.0, float(launch_delay1))
+    delay2 = max(0.0, float(launch_delay2))
+    finish1 = BOT_RACE_LIGHT_LEAD_SECONDS + delay1 + float(r1_perf["rt"]) + float(r1_perf["et"])
+    finish2 = BOT_RACE_LIGHT_LEAD_SECONDS + delay2 + float(r2_perf["rt"]) + float(r2_perf["et"])
     duration_s = round(max(finish1, finish2), 3)
     return {
         "sample_ms": BOT_RACE_SAMPLE_MS,
         "duration_ms": int(round(duration_s * 1000.0)),
-        "r1": race_delay_samples(r1_perf["rt"], r1_perf["et"], duration_s),
-        "r2": race_delay_samples(r2_perf["rt"], r2_perf["et"], duration_s),
+        "r1": race_delay_samples(r1_perf["rt"], r1_perf["et"], duration_s, launch_delay=delay1),
+        "r2": race_delay_samples(r2_perf["rt"], r2_perf["et"], duration_s, launch_delay=delay2),
     }

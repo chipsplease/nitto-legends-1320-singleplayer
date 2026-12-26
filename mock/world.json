@@ -1,7 +1,8 @@
 {
   "_notes": {
     "locations": "Original five neighborhoods. Names, move-in cash fees and parking spaces come from the official game guide (nittoverse.com/map_neighborhoods.aspx). Diamond Point weekly rent ($10,000) is from the liquisearch property-ladder summary. Other weekly rents and all point move-in fees are editable placeholder values chosen for this mock, not recovered original server values.",
-    "impound": "Placeholder impound fees for cars moved out of the garage after moving to a smaller home."
+    "impound": "Placeholder impound fees for cars moved out of the garage after moving to a smaller home.",
+    "usedcar": "Used Cars (classifieds) fees. The original client reveals the rules (six-day listing, non-refundable listing fee, sale commission on the final price, flat secure-trade fee, member and non-member variants) but the live fee amounts were server-side; these dollar amounts and percentages are editable mock placeholders, not recovered server values."
   },
   "locations": [
     {"lid": 100, "name": "Toreno", "move_fee_cash": 0, "move_fee_points": 0, "weekly_rent": 0, "parking_spaces": 1},
@@ -10,5 +11,14 @@
     {"lid": 400, "name": "Vista Heights", "move_fee_cash": 50000, "move_fee_points": 100, "weekly_rent": 2000, "parking_spaces": 15},
     {"lid": 500, "name": "Diamond Point", "move_fee_cash": 500000, "move_fee_points": 1000, "weekly_rent": 10000, "parking_spaces": 100}
   ],
-  "impound": {"release_fee": 100, "daily_fee": 25}
+  "impound": {"release_fee": 100, "daily_fee": 25},
+  "usedcar": {
+    "listing_fee": 50,
+    "member_listing_fee": 25,
+    "sale_fee_pct": 5.0,
+    "member_sale_fee_pct": 3.0,
+    "trade_fee": 100,
+    "member_trade_fee": 50,
+    "listing_days": 6
+  }
 }

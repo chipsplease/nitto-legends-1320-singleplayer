@@ -15,6 +15,7 @@ from __future__ import annotations
 
 import copy
 import json
+import re
 import sys
 import tempfile
 import xml.etree.ElementTree as ET
@@ -74,21 +75,24 @@ tmp = Path(tempfile.mkdtemp(prefix="nitto_teams_"))
 # --------------------------------------------------------------------------- seeded bot teams
 sim = playersim.PlayerSim(save_path=tmp / "fresh.json", now_fn=lambda: clock)
 views = sim.team_views()
-check([t["id"] for t in views] == [2, 4, 9, 10, 11, 12],
-      f"fresh simulator seeds six teams with ids 2,4,9,10,11,12: {[t['id'] for t in views]}")
+check([t["id"] for t in views] == [2, 4, 9, 10, 11, 12, 13, 14, 15, 16],
+      f"fresh simulator seeds ten teams with ids 2,4,9,10,11,12,13,14,15,16: {[t['id'] for t in views]}")
+NEXT_TID = max(t["id"] for t in views) + 1
 check(teams.CREATE_SC_MIN == 100, "team creation threshold is 100 street credit")
 all_members = [m["i"] for t in views for m in t["members"]]
-check(len(all_members) == 39 and len(set(all_members)) == 39 and set(all_members) == {str(r["id"]) for r in sim.racers},
-      "all 39 simulated racers belong to exactly one of the six teams")
+check(len(all_members) == 100 and len(set(all_members)) == 100 and set(all_members) == {str(r["id"]) for r in sim.racers}
+      and all(len(t["members"]) == 10 for t in views),
+      "all 100 simulated racers belong to exactly one of the ten teams (10 members each)")
 role_counts = {r: sum(1 for t in views for m in t["members"] if m["tr"] == r) for r in (1, 2, 3, 4)}
-check(role_counts[1] == 6 and role_counts[2] >= 1 and role_counts[3] >= 1 and role_counts[4] > role_counts[1]
+check(role_counts[1] == 10 and role_counts[2] >= 1 and role_counts[3] >= 1 and role_counts[4] > role_counts[1]
       and all(sum(1 for m in t["members"] if m["tr"] == 1) == 1 for t in views),
       f"each team has one leader, some co-leaders/dealers, most are followers/members: {role_counts}")
 check(all(m["mbp"] >= 0 for t in views for m in t["members"] if m["tr"] == 3)
       and all(m["mbp"] == -1 for t in views for m in t["members"] if m["tr"] != 3),
       "only dealers carry a dealer max-bet percentage (0..100)")
 names = {t["name"] for t in views}
-check({"Pure Insanity", "Bloody Duckies", "Neon Ronin", "Redline Dreams", "Midnight Motors", "Golden Hour"} == names,
+check({"Pure Insanity", "Bloody Duckies", "Neon Ronin", "Redline Dreams", "Midnight Motors", "Golden Hour",
+       "Eastside Echo", "Carbon Dawn", "Violet Vipers", "Torque Theory"} == names,
       f"seeded team names include the cached-team names and mock teams: {sorted(names)}")
 check(all(t["created_at"] <= clock - 14 * 86400 and " " in t["created_date"] for t in views),
       "mock founding dates are backdated with a time part (Viewer does substr to the first space)")
@@ -101,7 +105,7 @@ g = new_state(sc=99, money=5000)
 g.member = False
 check(g.team_command("TC", ["TC", "My Team"]) == ("TCRT", [("s", -5)]),
       "creating with 99 SC is refused (stock-client eligibility code -5)")
-check(g.team_id == 0 and g.handle_http("getteaminfo", {"tid": ["13"]}).find("<t ") < 0,
+check(g.team_id == 0 and g.handle_http("getteaminfo", {"tid": ["99"]}).find("<t ") < 0,
       "refused creation leaves the account team-less and creates no team")
 
 g.sc = 100
@@ -109,19 +113,20 @@ g.member = False
 g.created = False  # account age/membership flags are ignored by the mock rule
 ac, fields = g.team_command("TC", ["TC", "  Iron   Works  "])
 tid = dict(fields).get("id")
-check(ac == "TCRT" and dict(fields).get("s") == 1 and tid == 13 and g.team_id == 13 and g.team_role == 1
+check(ac == "TCRT" and dict(fields).get("s") == 1 and tid == NEXT_TID and g.team_id == NEXT_TID and g.team_role == 1
       and g.team_name == "Iron Works",
       f"100 SC creates a team (free, no membership/age check), cleaned name, leader role 1: {ac} {fields}")
 login = g.login_xml()
-check('ti="13"' in login and 'tr="1"' in login and 'tn="Iron Works"' in login,
+check(f'ti="{NEXT_TID}"' in login and 'tr="1"' in login and 'tn="Iron Works"' in login,
       "login XML carries the account team id/role/name (ti/tr/tn)")
 check(g.team_command("TC", ["TC", "Second Team"]) == ("TCRT", [("s", -1)]), "creating while on a team returns -1")
 
 info_reply = g.handle_http("getteaminfo", {"tid": [str(tid)]})
 info = ET.fromstring(grab_d(info_reply))
 t_node = info.find("t")
-check(info.tag == "teams" and t_node is not None and t_node.attrib["i"] == "13" and t_node.attrib["n"] == "Iron Works"
-      and t_node.attrib["sc"] == "100" and t_node.attrib["tf"] == "0" and t_node.attrib["bg"] == "0D9488"
+check(info.tag == "teams" and t_node is not None and t_node.attrib["i"] == str(NEXT_TID) and t_node.attrib["n"] == "Iron Works"
+      and t_node.attrib["sc"] == "100" and t_node.attrib["tf"] == "0"
+      and bool(re.fullmatch(r"[0-9A-F]{6}", t_node.attrib["bg"]))
       and t_node.attrib["lc"] == "" and " " in t_node.attrib["de"] and t_node.attrib["tw"] == "0" and t_node.attrib["tl"] == "0",
       f"getteaminfo returns the stock Team HQ/Viewer <teams><t ...> shape: {t_node.attrib if t_node is not None else None}")
 tms = t_node.findall("tm") if t_node is not None else []
@@ -374,12 +379,12 @@ lb = ET.fromstring(grab_d(reply))
 rows = lb.findall("rows/r")
 check(lb.attrib["id"] == "ta" and all("m" in r.attrib for r in rows)
       and [int(r.attrib["m"]) for r in rows] == sorted((int(r.attrib["m"]) for r in rows), reverse=True)
-      and next(r for r in rows if r.attrib["n"] == "Neon Ronin").attrib["m"] == "8",
+      and next(r for r in rows if r.attrib["n"] == "Neon Ronin").attrib["m"] == "11",
       f"Biggest Teams uses attr m (member count) sorted descending: {[(r.attrib['n'], r.attrib['m']) for r in rows[:3]]}")
 for rep in ("tmb", "ttw"):
     lb = ET.fromstring(grab_d(v.handle_http("getleaderboard", {"n": [rep], "t": ["All"], "p": ["0"], "cid": ["0"], "b": ["0"]})))
-    check(lb.attrib["id"] == rep and len(lb.findall("rows/r")) == 6 and all("b" in r.attrib for r in lb.findall("rows/r")),
-          f"team board {rep} lists all six teams with attr b")
+    check(lb.attrib["id"] == rep and len(lb.findall("rows/r")) == 10 and all("b" in r.attrib for r in lb.findall("rows/r")),
+          f"team board {rep} lists all ten seeded teams with attr b")
 lb = ET.fromstring(grab_d(v.handle_http("getleaderboard", {"n": ["tft"], "t": ["All"], "p": ["0"], "cid": ["0"], "b": ["1"]})))
 check(lb.attrib["id"] == "tft" and [len(g.findall("r")) for g in lb.findall("rows/g")] == [0, 0, 0],
       "Fastest Teams returns its three empty groups (team races are not simulated yet)")
@@ -408,7 +413,7 @@ check(p2.loaded_from_save and pv["name"] == "Persist Crew" and pv["funds"] == 70
       and any(m["i"] == "1" and m["fu"] == 700 for m in pv["members"])
       and len(pv["applications"]) == 3,
       "team registry (created team, funds, applications) reloads from the save")
-check(all(t["id"] in (2, 4, 9, 10, 11, 12, ptid) for t in p2.team_views()),
+check(all(t["id"] in (2, 4, 9, 10, 11, 12, 13, 14, 15, 16, ptid) for t in p2.team_views()),
       "reload does not duplicate or reseed teams")
 
 # Old save without a teams block: seeded once, then stable.
@@ -419,7 +424,7 @@ legacy_path.write_text(json.dumps(legacy), encoding="utf-8")
 clock3 = [1_800_200_000.0]
 p3 = playersim.PlayerSim(save_path=legacy_path, now_fn=lambda: clock3[0])
 tv3 = p3.team_views()
-check([t["id"] for t in tv3] == [2, 4, 9, 10, 11, 12], "an old save without teams gains the six seeded bot teams on load")
+check([t["id"] for t in tv3] == [2, 4, 9, 10, 11, 12, 13, 14, 15, 16], "an old save without teams gains the ten seeded bot teams on load")
 saved_after = json.loads(legacy_path.read_text(encoding="utf-8"))
 again = playersim.PlayerSim(save_path=legacy_path, now_fn=lambda: clock3[0] + 1)
 saved_again = json.loads(legacy_path.read_text(encoding="utf-8"))
@@ -439,7 +444,7 @@ check(all(r["name"] == tv_p2[i]["name"] and r["funds"] == tv_p2[i]["funds"]
           for i, r in rows_live.items()),
       "dashboard team rows match Team HQ names, leaders, members, SC, funds and W-L")
 mem_bot = {str(m["i"]): str(t["id"]) for t in tv_p2.values() for m in t["members"] if m["kind"] == "bot"}
-check(len(dash_live["racers"]) == 39
+check(len(dash_live["racers"]) == 100
       and all(str(r.get("team_id") or 0) == mem_bot.get(str(r["id"]), "0") for r in dash_live["racers"])
       and all(rows_live.get(r["team_id"], {}).get("name", "") == r.get("team_name", "") for r in dash_live["racers"]),
       "each simulated racer's dashboard team id/name matches the in-game registry")

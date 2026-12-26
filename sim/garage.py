@@ -84,6 +84,30 @@ def _next_slot(spares: list[dict[str, Any]]) -> int:
     return max((int(g.get("slot", 0) or 0) for g in spares), default=0) + 1
 
 
+def _clean_spare_parts(raw: Any) -> list[dict[str, Any]]:
+    """Installed part links kept on a spare car (validated fully by usedcars when listed)."""
+    out: list[dict[str, Any]] = []
+    if not isinstance(raw, (list, tuple)):
+        return out
+    for item in raw:
+        if isinstance(item, dict):
+            try:
+                pid = int(item.get("part_id", item.get("id", 0)) or 0)
+            except (TypeError, ValueError):
+                pid = 0
+            ptype = "e" if str(item.get("ptype") or item.get("pt") or "c").lower() == "e" else "c"
+            color = str(item.get("color") or "0")
+        else:
+            try:
+                pid = int(item or 0)
+            except (TypeError, ValueError):
+                pid = 0
+            ptype, color = "c", "0"
+        if pid > 0:
+            out.append({"part_id": pid, "ptype": ptype, "color": color})
+    return out
+
+
 def normalize_spares(raw: Any, racer_id: int,
                      dealer_models: dict[int, dict[str, Any]] | None = None) -> list[dict[str, Any]]:
     """Validate saved spare-car records and resolve names/ids/colours."""
@@ -116,10 +140,14 @@ def normalize_spares(raw: Any, racer_id: int,
         max_slot = max(max_slot, slot)
         color = _clean_color(item.get("color")) or deterministic_color(int(racer_id), mid, dealer_models)
         name = str(item.get("model_name") or _model_name(mid, dealer_models))
-        out.append({
+        entry = {
             "slot": slot, "car_id": spare_car_id(racer_id, slot), "model": mid,
             "model_name": name, "color": color,
-        })
+        }
+        parts = _clean_spare_parts(item.get("parts"))
+        if parts:
+            entry["parts"] = parts
+        out.append(entry)
     return out
 
 
@@ -148,8 +176,12 @@ def archive_current(racer: dict[str, Any],
 
 def add_spare(racer: dict[str, Any], model: Any, color: Any = "",
               dealer_models: dict[int, dict[str, Any]] | None = None,
-              name: Any = None) -> dict[str, Any] | None:
-    """Add one known spare car (for example a pink-slip win); returns its record."""
+              name: Any = None, parts: Any = None) -> dict[str, Any] | None:
+    """Add one known spare car (for example a pink-slip win); returns its record.
+
+    ``parts`` keeps the installed parts that came with the car (for example a car a
+    bot took in trade); they stay on the spare when it is listed for sale.
+    """
     try:
         rid = int(racer.get("id", 0) or 0)
         mid = int(model)
@@ -168,6 +200,9 @@ def add_spare(racer: dict[str, Any], model: Any, color: Any = "",
         "slot": slot, "car_id": spare_car_id(rid, slot), "model": mid,
         "model_name": resolved_name, "color": resolved_color,
     }
+    kept_parts = _clean_spare_parts(parts)
+    if kept_parts:
+        entry["parts"] = kept_parts
     spares.append(entry)
     racer["garage"] = spares
     return entry
