@@ -8,6 +8,26 @@ The original server software and databases were never available. The mock speaks
 - **[PROTOCOL.md](PROTOCOL.md)** - the recovered HTTP and socket protocol used by the client.
 - **[CACHE_COMPARISON.md](CACHE_COMPARISON.md)** - the read-only cache comparison tool, how to run it and what the 1.003 baseline, Nev-l and other builds share or differ in.
 
+## TL;DR
+
+Clone the repo, extract the 1.003 client from [archive.org/details/nitto-1320-legends](https://archive.org/details/nitto-1320-legends) into `devclient/`, and start the stack:
+
+```powershell
+git clone https://github.com/chipsplease/nitto-legends-1320-singleplayer.git
+cd nitto-legends-1320-singleplayer
+
+# Download the all-versions archive (about 625 MB) and extract the 1.003 client into devclient/
+New-Item -ItemType Directory -Force in | Out-Null
+Invoke-WebRequest https://archive.org/download/nitto-1320-legends/1320LegendsALLVERSIONS.zip -OutFile in/1320LegendsALLVERSIONS.zip
+Expand-Archive in/1320LegendsALLVERSIONS.zip -DestinationPath in
+Expand-Archive in/1320Legends01003.zip -DestinationPath devclient
+
+# Start the simulator, dashboard, game mock and the stock client (logs in as Tester)
+python tools/devrun.py start
+```
+
+The client is not shipped in this repo; after extraction `devclient/NittoLegendsBeta.exe` exists. Both `in/` and `devclient/` are gitignored, so the checkout stays clean. See [Quick start](#quick-start) for running without the client and for the other dev commands.
+
 ## At a glance
 
 - **100 simulated racers** with their own wallets, cars, parts, homes, styles and race results (25 of each money style, dealt a balanced rookie roster).
